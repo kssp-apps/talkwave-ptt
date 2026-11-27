@@ -151,3 +151,4 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 /* short landscape screens: let it scroll instead of squashing */
 @media(max-width:979px) and (max-height:560px){.device{min-height:0}.ptt{flex:none;height:96px}}
 @media(max-width:979px){.ptt-label{font-size:clamp(19px,4.6vw,30px)}.ptt-hint{font-size:clamp(10px,2vw,13px)}.lcd{padding:clamp(10px,2.4vw,18px) clamp(12px,3vw,22px)}.lcd-meter{height:clamp(8px,1.6vw,12px)}}
+.side-ptt.pressed,.radio.talking .side-ptt{transform:translateX(4px);background:linear-gradient(90deg,#16181a,var(--tx));box-shadow:0 0 14px #ff3b2f88}.side-ptt{transition:transform .06s,background .1s}.side-ptt span{width:auto;margin-left:-26px}

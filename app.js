@@ -388,8 +388,10 @@ sidePtt.addEventListener("pointerdown", (event) => {
 });
 ["pointerup", "pointercancel", "lostpointercapture"].forEach((type) => sidePtt.addEventListener(type, stopTalking));
 // Android app: the hardware Volume-down key is a push-to-talk button (sent from MainActivity).
-window.addEventListener("hardwarepttdown", () => beginTalking());
-window.addEventListener("hardwarepttup", () => stopTalking());
+window.addEventListener("hardwarepttdown", () => { sidePtt.classList.add("pressed"); beginTalking(); });
+window.addEventListener("hardwarepttup", () => { sidePtt.classList.remove("pressed"); stopTalking(); });
+sidePtt.addEventListener("pointerdown", () => sidePtt.classList.add("pressed"));
+["pointerup", "pointercancel"].forEach((t) => sidePtt.addEventListener(t, () => sidePtt.classList.remove("pressed")));
 $("#ch-up").addEventListener("click", () => stepChannel(1));
 $("#console-new").addEventListener("click", () => $("#add-channel").click());
 // Desktop shortcuts (Mac, Windows, iPad with keyboard).
