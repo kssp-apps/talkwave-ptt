@@ -84,29 +84,42 @@ enum Tone {
 
     static func play(_ kind: Kind, enabled: Bool) {
         guard enabled else { return }
-        let freqs: [Double] = switch kind {
-        case .inbound: [660, 990]
-        case .outbound: [990, 660]
-        case .start: [880]
-        case .end: [520]
-        case .key: [1400]
+        // Same radio sounds as the web app: (Hz, seconds, gap); 0 Hz = squelch noise.
+        let freqs: [(Double, Double, Double)] = switch kind {
+        case .start: [(1200, 0.045, 0.03), (1200, 0.045, 0.03), (1600, 0.07, 0)]   // talk permit
+        case .end: [(1800, 0.06, 0), (1150, 0.11, 0)]                              // roger beep
+        case .inbound: [(0, 0.07, 0), (1000, 0.05, 0)]                             // squelch opens
+        case .outbound: [(0, 0.22, 0)]                                             // squelch tail
+        case .key: [(2000, 0.025, 0)]                                              // click
         }
         if cache[kind] == nil { cache[kind] = wav(freqs) }
         guard let data = cache[kind], let player = try? AVAudioPlayer(data: data) else { return }
-        player.volume = 0.35
+        player.volume = 0.6
         player.play()
         players.append(player)
         players.removeAll { !$0.isPlaying && $0 !== player }
     }
 
-    private static func wav(_ freqs: [Double]) -> Data {
-        let rate = 22_050.0, toneLength = 0.08, gap = 0.01
+    private static func wav(_ steps: [(Double, Double, Double)]) -> Data {
+        let rate = 22_050.0
         var samples: [Int16] = []
-        for f in freqs {
-            let count = Int(rate * toneLength)
+        var lowpass = 0.0
+        for (f, length, gap) in steps {
+            let count = Int(rate * length)
             for i in 0..<count {
-                let envelope = exp(-Double(i) / Double(count) * 4)
-                samples.append(Int16(sin(2 * .pi * f * Double(i) / rate) * envelope * 12_000))
+                let t = Double(i) / rate
+                let value: Double
+                if f > 0 {
+                    // square wave with 4 ms fade in/out, like a radio's tone generator
+                    let edge = min(1, t / 0.004, (length - t) / 0.008)
+                    value = (sin(2 * .pi * f * t) >= 0 ? 1 : -1) * max(0, edge) * 4_500
+                } else {
+                    // band-limited hiss that decays: squelch burst
+                    let white = Double.random(in: -1...1)
+                    lowpass += (white - lowpass) * 0.55
+                    value = (white - lowpass) * exp(-t / length * 4.6) * 14_000
+                }
+                samples.append(Int16(max(-32_000, min(32_000, value))))
             }
             samples.append(contentsOf: repeatElement(0, count: Int(rate * gap)))
         }
