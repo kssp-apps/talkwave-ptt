@@ -255,22 +255,53 @@ function render() {
 }
 
 /* ---------- sounds ---------- */
+// Radio-style sounds. Each step: [frequency Hz (0 = squelch noise), length s, gap after s].
+// start = talk-permit chirps, end = roger beep, in = squelch opens, out = squelch tail, key = button click.
+const RADIO_SOUNDS = {
+  start: [[1200, 0.045, 0.03], [1200, 0.045, 0.03], [1600, 0.07, 0]],
+  end: [[1800, 0.06, 0], [1150, 0.11, 0]],
+  in: [[0, 0.07, 0], [1000, 0.05, 0]],
+  out: [[0, 0.22, 0]],
+  key: [[2000, 0.025, 0]],
+};
+let noiseBuffer = null;
 function beep(kind) {
   if (!state.beeps) return;
   try {
     audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
-    const tones = { in: [660, 990], out: [990, 660], start: [880], end: [520], key: [1400] }[kind] || [800];
-    tones.forEach((freq, i) => {
-      const osc = audioContext.createOscillator();
-      const gain = audioContext.createGain();
-      const t = audioContext.currentTime + i * 0.09;
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.07, t);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
-      osc.connect(gain).connect(audioContext.destination);
-      osc.start(t);
-      osc.stop(t + 0.09);
-    });
+    const ctx = audioContext;
+    if (!noiseBuffer) {
+      noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 0.4, ctx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    let t = ctx.currentTime + 0.01;
+    for (const [freq, len, gap] of RADIO_SOUNDS[kind] || RADIO_SOUNDS.key) {
+      const gain = ctx.createGain();
+      let src;
+      if (freq) {
+        src = ctx.createOscillator();
+        src.type = "square";
+        src.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.035, t + 0.004);
+        gain.gain.setValueAtTime(0.035, t + len - 0.008);
+        gain.gain.linearRampToValueAtTime(0.0001, t + len);
+      } else {
+        src = ctx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const band = ctx.createBiquadFilter();
+        band.type = "bandpass"; band.frequency.value = 2500; band.Q.value = 0.6;
+        src.connect(band); band.connect(gain);
+        gain.gain.setValueAtTime(0.09, t);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      }
+      if (freq) src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(t);
+      src.stop(t + len + 0.01);
+      t += len + gap;
+    }
   } catch { /* audio unavailable */ }
 }
 
