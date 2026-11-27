@@ -329,7 +329,7 @@ function stopMeter() {
 /* ---------- push to talk ---------- */
 async function beginTalking() {
   if (state.mode !== "idle") return;
-  if (!state.power) { notify("The radio is off. Press ⏻ to turn it on."); return; }
+  if (!state.power) { notify("The radio is off. Tap the power button to turn it on."); return; }
   if (state.talkers.size) {
     notify(`${[...state.talkers.values()][0].name} is talking — wait for them to release.`);
     if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(60);
