@@ -28,6 +28,16 @@ enum AudioRoute {
         #endif
     }
 
+    /// Cheap: only switches loudspeaker/earpiece without resetting the audio session.
+    static func applySpeaker(_ speaker: Bool) {
+        #if os(iOS)
+        let rtc = RTCAudioSession.sharedInstance()
+        rtc.lockForConfiguration()
+        defer { rtc.unlockForConfiguration() }
+        try? rtc.overrideOutputAudioPort(speaker && !hasHeadset() ? .speaker : .none)
+        #endif
+    }
+
     static func current() -> Route {
         #if os(iOS)
         let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
@@ -49,6 +59,11 @@ enum AudioRoute {
 }
 
 enum Microphone {
+    static var isGranted: Bool {
+        if #available(iOS 17.0, macOS 14.0, *) { return AVAudioApplication.shared.recordPermission == .granted }
+        return true
+    }
+
     static func requestAccess() async -> Bool {
         if #available(iOS 17.0, macOS 14.0, *) {
             switch AVAudioApplication.shared.recordPermission {
@@ -65,6 +80,7 @@ enum Microphone {
 enum Tone {
     enum Kind { case inbound, outbound, start, end, key }
     private static var players: [AVAudioPlayer] = []
+    private static var cache: [Kind: Data] = [:]
 
     static func play(_ kind: Kind, enabled: Bool) {
         guard enabled else { return }
@@ -75,7 +91,8 @@ enum Tone {
         case .end: [520]
         case .key: [1400]
         }
-        guard let player = try? AVAudioPlayer(data: wav(freqs)) else { return }
+        if cache[kind] == nil { cache[kind] = wav(freqs) }
+        guard let data = cache[kind], let player = try? AVAudioPlayer(data: data) else { return }
         player.volume = 0.35
         player.play()
         players.append(player)

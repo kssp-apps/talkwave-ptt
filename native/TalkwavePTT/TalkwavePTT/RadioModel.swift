@@ -59,6 +59,8 @@ final class RadioModel: ObservableObject {
     private let pathMonitor = NWPathMonitor()
     private var reconnectTimer: Timer?
     private var meterTimer: Timer?
+    private var meterBusy = false
+    private var connectGeneration = 0
     private var routeObserver: NSObjectProtocol?
     private var headsetDownAt = Date.distantPast
 
@@ -121,11 +123,18 @@ final class RadioModel: ObservableObject {
 
     private func observeAudioRoute() {
         #if os(iOS)
-        routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            // Only react to a device being plugged in or removed; our own override also posts this
+            // notification, and reconfiguring on it caused a feedback loop that froze the UI.
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            let reason = raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
             Task { @MainActor in
                 guard let self else { return }
                 let previous = self.route
-                self.route = AudioRoute.configure(speaker: self.speakerOn)
+                if reason == .newDeviceAvailable || reason == .oldDeviceUnavailable {
+                    AudioRoute.applySpeaker(self.speakerOn)
+                }
+                self.route = AudioRoute.current()
                 guard previous != self.route else { return }
                 switch self.route {
                 case .bluetooth: self.show("Bluetooth headset connected.")
@@ -236,7 +245,8 @@ final class RadioModel: ObservableObject {
     func toggleSpeaker() {
         speakerOn.toggle()
         defaults.set(speakerOn, forKey: "speaker")
-        let route = AudioRoute.configure(speaker: speakerOn)
+        AudioRoute.applySpeaker(speakerOn)
+        let route = AudioRoute.current()
         #if os(macOS)
         voice.setOutputMuted(!speakerOn)
         show(speakerOn ? "Speaker on." : "Channel voice muted.")
@@ -288,12 +298,15 @@ final class RadioModel: ObservableObject {
     // MARK: Realtime connection
 
     func connect() async {
+        connectGeneration &+= 1
+        let generation = connectGeneration
         await disconnect()
-        guard power else { return }
+        guard power, generation == connectGeneration else { return }
         status = .connecting
         connectStartedAt = Date()
         clientId = UUID().uuidString.lowercased()
         await voice.start(clientId: clientId)
+        guard generation == connectGeneration else { return }
         let id = clientId
         let topic = "talkwave:\(current.code)"
         let channel = supabase.realtimeV2.channel(topic) {
@@ -413,9 +426,11 @@ final class RadioModel: ObservableObject {
         guard mode == .idle else { return }
         guard power else { show("The radio is off. Tap the power button to turn it on."); return }
         if let busy = busyName { Haptics.warning(); show("\(busy) is talking — wait for them to release."); return }
-        Task {
-            guard await Microphone.requestAccess() else { show("Allow microphone access to talk."); return }
-            AudioRoute.configure(speaker: speakerOn)
+        if !Microphone.isGranted {
+            Task { if !(await Microphone.requestAccess()) { show("Allow microphone access to talk.") } else { show("Microphone ready. Hold to talk.") } }
+            return
+        }
+        do {
             voice.transmit(true)
             mode = .talking
             talkSeconds = 0
@@ -423,10 +438,13 @@ final class RadioModel: ObservableObject {
             Tone.play(.start, enabled: beeps)
             Haptics.tap()
             meterTimer?.invalidate()
-            meterTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            meterTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
                 Task { @MainActor in
-                    guard let self else { return }
-                    self.micLevel = await self.voice.microphoneLevel()
+                    guard let self, self.mode == .talking, !self.meterBusy else { return }
+                    self.meterBusy = true
+                    let level = await self.voice.microphoneLevel()
+                    self.meterBusy = false
+                    if self.mode == .talking, abs(level - self.micLevel) > 0.03 { self.micLevel = level }
                 }
             }
             talkTimer?.invalidate()
