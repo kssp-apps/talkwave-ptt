@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#1f3a2b" />
+    <title>TalkWave — push to talk</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="radio" id="radio">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>TalkWave</div>
+        <div class="status-pill" id="status-pill"><i></i><span id="status-text">Offline</span></div>
+        <button class="me-button" id="me-button" aria-label="Change your name"><span class="avatar" id="me-avatar">G</span></button>
+      </header>
+
+      <section class="channel-bar" aria-label="Channels">
+        <div class="channel-strip" id="channel-strip" role="tablist"></div>
+        <button class="round-button" id="add-channel" aria-label="Create or join a channel">＋</button>
+      </section>
+
+      <section class="channel-head">
+        <div>
+          <p class="eyebrow">CHANNEL</p>
+          <h1 id="channel-name">Weekend crew</h1>
+          <p class="channel-meta"><span id="online-count">0 online</span> · <span class="code-label">code <b id="channel-code">—</b></span></p>
+        </div>
+        <button class="invite-button" id="invite-button">Invite</button>
+      </section>
+
+      <section class="speaker-stage" aria-live="polite">
+        <div class="speaker-ring" id="speaker-ring">
+          <div class="speaker-avatar" id="speaker-avatar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0h-2a5 5 0 0 1-10 0H5Zm6 8v2h2v-2h-2Z" fill="currentColor"/></svg>
+          </div>
+        </div>
+        <p class="speaker-name" id="speaker-name">Channel is clear</p>
+        <p class="speaker-sub" id="speaker-sub">Hold the button to talk</p>
+        <div class="level" aria-hidden="true"><span id="level-bar"></span></div>
+      </section>
+
+      <section class="ptt-zone">
+        <button class="ptt" id="ptt" aria-label="Hold to talk">
+          <span class="ptt-core">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0h-2a5 5 0 0 1-10 0H5Zm6 8v2h2v-2h-2Z" fill="currentColor"/></svg>
+            <span class="ptt-label" id="ptt-label">HOLD TO TALK</span>
+          </span>
+        </button>
+        <p class="ptt-hint"><kbd>Space</kbd> also works on a keyboard</p>
+      </section>
+
+      <section class="members" aria-label="People in this channel">
+        <div class="members-head"><span>IN CHANNEL</span><button class="sound-toggle" id="sound-toggle" role="switch" aria-checked="true">Beeps on</button></div>
+        <ul class="member-list" id="member-list"></ul>
+      </section>
+    </main>
+
+    <dialog id="channel-dialog">
+      <form method="dialog" id="channel-form">
+        <h2>Create or join a channel</h2>
+        <label>Channel name<input id="new-channel-name" maxlength="28" placeholder="Family group" autocomplete="off" /></label>
+        <label>Invite code <small>(leave empty to create a new private code)</small><input id="new-channel-code" maxlength="24" placeholder="e.g. k7p2-x9qa" autocomplete="off" autocapitalize="off" /></label>
+        <div class="dialog-actions"><button type="button" value="cancel" class="ghost" id="channel-cancel">Cancel</button><button type="submit" value="ok" id="channel-ok">Save</button></div>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status"></div>
+    <script src="config.js"></script>
+    <script src="backend.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

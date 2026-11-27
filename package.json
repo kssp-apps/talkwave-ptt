@@ -1,0 +1,20 @@
+{
+  "name": "talkwave",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Talkwave walkie-talkie: web, Android and iOS (Capacitor)",
+  "scripts": {
+    "build": "rm -rf www && mkdir -p www && cp index.html app.js backend.js config.js styles.css favicon.svg www/",
+    "sync": "npm run build && cap sync",
+    "ios": "npm run sync && cap open ios",
+    "android": "npm run sync && cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/ios": "^8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3"
+  }
+}

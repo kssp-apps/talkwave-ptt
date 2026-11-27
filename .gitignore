@@ -1,0 +1,13 @@
+node_modules/
+www/
+.DS_Store
+.claude/
+ios/App/build/
+ios/App/Pods/
+ios/**/xcuserdata/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.apk

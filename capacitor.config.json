@@ -1,0 +1,7 @@
+{
+  "appId": "app.talkwave.walkie",
+  "appName": "Talkwave",
+  "webDir": "www",
+  "ios": { "contentInset": "always" },
+  "android": { "allowMixedContent": false }
+}

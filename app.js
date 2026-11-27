@@ -1,0 +1,426 @@
+// TalkWave — push-to-talk only. No text chat, no recordings: voice is live while the button is held.
+const config = window.TALKWAVE_CONFIG || {};
+const backend = window.talkwaveBackend;
+const $ = (selector) => document.querySelector(selector);
+const radio = $("#radio");
+const ptt = $("#ptt");
+const pttLabel = $("#ptt-label");
+const MAX_TALK_SECONDS = 60;
+const MIC_IDLE_RELEASE_MS = 45000;
+
+const state = {
+  name: localStorage.getItem("talkwave-display-name") || config.displayName || "Guest",
+  channels: loadChannels(),
+  current: null,
+  members: [],
+  talkers: new Map(), // senderId -> { name, at, timer }
+  mode: "idle", // idle | connecting | talking
+  holding: false,
+  spaceDown: false,
+  beeps: localStorage.getItem("talkwave-beeps") !== "off",
+  stream: null,
+  micReleaseTimer: null,
+  talkStarted: 0,
+  ticker: null,
+  meter: null,
+};
+let audioContext;
+let toastTimer;
+
+window.TALKWAVE_DISPLAY_NAME = state.name;
+
+/* ---------- helpers ---------- */
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+function initial(name) { return escapeHTML((String(name).trim()[0] || "G").toUpperCase()); }
+function notify(message) {
+  const toast = $("#toast");
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+}
+function newCode() {
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  const chars = [...bytes].map((b) => alphabet[b % alphabet.length]).join("");
+  return `${chars.slice(0, 4)}-${chars.slice(4)}`;
+}
+function cleanCode(value) { return String(value || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24); }
+function formatTime(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/* ---------- channels ---------- */
+function loadChannels() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("talkwave-channels") || "[]");
+    if (Array.isArray(saved) && saved.length) return saved.filter((c) => c && c.code && c.name);
+  } catch { /* ignore broken storage */ }
+  return [{ name: "My channel", code: newCode() }];
+}
+function saveChannels() { localStorage.setItem("talkwave-channels", JSON.stringify(state.channels)); }
+
+function renderChannels() {
+  const strip = $("#channel-strip");
+  strip.innerHTML = state.channels.map((c) => {
+    const selected = c.code === state.current?.code;
+    return `<button class="chip" role="tab" aria-selected="${selected}" data-code="${escapeHTML(c.code)}">${escapeHTML(c.name)}${selected && state.talkers.size ? '<span class="dot" aria-label="live"></span>' : ""}</button>`;
+  }).join("");
+  strip.querySelectorAll(".chip").forEach((chip) => chip.addEventListener("click", () => selectChannel(chip.dataset.code)));
+  strip.querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest" });
+}
+
+function selectChannel(code) {
+  const channel = state.channels.find((c) => c.code === code);
+  if (!channel || channel.code === state.current?.code) return;
+  stopTalking();
+  state.current = channel;
+  localStorage.setItem("talkwave-last-channel", code);
+  state.talkers.forEach((t) => clearTimeout(t.timer));
+  state.talkers.clear();
+  state.members = [];
+  $("#channel-name").textContent = channel.name;
+  $("#channel-code").textContent = channel.code;
+  renderChannels();
+  render();
+  connect();
+}
+
+function addChannel(name, code) {
+  code = cleanCode(code) || newCode();
+  name = String(name || "").trim().slice(0, 28) || `Channel ${code.slice(0, 4)}`;
+  let channel = state.channels.find((c) => c.code === code);
+  if (!channel) {
+    channel = { name, code };
+    state.channels.push(channel);
+    saveChannels();
+  }
+  selectChannel(channel.code);
+  return channel;
+}
+
+/* ---------- connection ---------- */
+function setStatus(kind, text) {
+  const pill = $("#status-pill");
+  pill.className = `status-pill ${kind}`;
+  $("#status-text").textContent = text;
+}
+
+function connect() {
+  if (!backend?.configured()) {
+    setStatus("warn", "Demo");
+    state.members = [{ id: "me", name: state.name, self: true }];
+    render();
+    return;
+  }
+  setStatus("", "Connecting…");
+  backend.connect(state.current.code, state.current.name, {
+    onStatus: (status) => {
+      if (status === "connected") setStatus("live", "Live");
+      else if (status === "error") setStatus("warn", "Reconnecting");
+    },
+    onPresence: (members) => {
+      state.members = members;
+      // A speaker who left the channel no longer holds it.
+      const ids = new Set(members.map((m) => m.id));
+      for (const id of [...state.talkers.keys()]) if (!ids.has(id)) releaseTalker(id);
+      render();
+    },
+    onTalking: ({ senderId, name, on, at }) => (on ? addTalker(senderId, name, at) : releaseTalker(senderId)),
+    onError: (message) => notify(message),
+    onVoicePlaybackBlocked: () => notify("Tap anywhere to allow channel audio."),
+  });
+}
+
+/* ---------- who is talking ---------- */
+function addTalker(id, name, at) {
+  const wasClear = state.talkers.size === 0;
+  clearTimeout(state.talkers.get(id)?.timer);
+  // Safety net in case the "released" signal is lost.
+  const timer = setTimeout(() => releaseTalker(id), (MAX_TALK_SECONDS + 5) * 1000);
+  state.talkers.set(id, { name, at, timer });
+  // Two people pressed at once: whoever started first keeps the channel.
+  if (state.mode !== "idle") {
+    const mine = backend?.talkStartedAt?.() || state.talkStarted;
+    const myId = backend?.clientId?.() || "";
+    if (at < mine || (at === mine && id < myId)) {
+      stopTalking();
+      notify(`${name} got the channel first.`);
+    }
+  }
+  if (wasClear && state.mode === "idle") beep("in");
+  render();
+}
+function releaseTalker(id) {
+  const talker = state.talkers.get(id);
+  if (!talker) return;
+  clearTimeout(talker.timer);
+  state.talkers.delete(id);
+  if (state.talkers.size === 0 && state.mode === "idle") beep("out");
+  render();
+}
+
+/* ---------- rendering ---------- */
+function render() {
+  const others = [...state.talkers.values()];
+  const busy = others.length > 0 && state.mode === "idle";
+  radio.classList.toggle("talking", state.mode === "talking");
+  radio.classList.toggle("connecting", state.mode === "connecting");
+  radio.classList.toggle("receiving", busy);
+  radio.classList.toggle("busy", busy);
+
+  const avatar = $("#speaker-avatar");
+  const micSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0h-2a5 5 0 0 1-10 0H5Zm6 8v2h2v-2h-2Z" fill="currentColor"/></svg>';
+  if (state.mode === "talking") {
+    avatar.innerHTML = initial(state.name);
+    $("#speaker-name").textContent = "You're on air";
+  } else if (state.mode === "connecting") {
+    avatar.innerHTML = micSvg;
+    $("#speaker-name").textContent = "Opening microphone…";
+    $("#speaker-sub").textContent = "Keep holding";
+  } else if (busy) {
+    avatar.innerHTML = initial(others[0].name);
+    $("#speaker-name").textContent = `${others[0].name} is talking`;
+    $("#speaker-sub").textContent = "Wait for them to release";
+  } else {
+    avatar.innerHTML = micSvg;
+    $("#speaker-name").textContent = "Channel is clear";
+    $("#speaker-sub").textContent = backend?.configured() ? "Hold the button to talk" : "Demo mode · add Supabase keys to talk with others";
+  }
+  pttLabel.textContent = state.mode === "talking" ? "RELEASE TO END" : state.mode === "connecting" ? "CONNECTING" : busy ? "CHANNEL BUSY" : "HOLD TO TALK";
+
+  const count = state.members.length;
+  $("#online-count").textContent = `${count} online`;
+  const talkingIds = new Set(state.talkers.keys());
+  const list = $("#member-list");
+  list.innerHTML = count
+    ? [...state.members].sort((a, b) => (b.self - a.self) || a.name.localeCompare(b.name)).map((m) => {
+      const speaking = talkingIds.has(m.id) || (m.self && state.mode === "talking");
+      return `<li class="${speaking ? "speaking" : ""}"><span class="avatar">${initial(m.name)}</span><span>${escapeHTML(m.name)}${m.self ? " (you)" : ""}</span><span class="tag">${speaking ? "TALKING" : "ONLINE"}</span></li>`;
+    }).join("")
+    : '<li class="empty">Nobody else is here yet. Share the invite code.</li>';
+
+  $("#me-avatar").textContent = (state.name[0] || "G").toUpperCase();
+  const toggle = $("#sound-toggle");
+  toggle.setAttribute("aria-checked", String(state.beeps));
+  toggle.textContent = state.beeps ? "Beeps on" : "Beeps off";
+  renderChannels();
+}
+
+/* ---------- sounds ---------- */
+function beep(kind) {
+  if (!state.beeps) return;
+  try {
+    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+    const tones = { in: [660, 990], out: [990, 660], start: [880], end: [520] }[kind] || [800];
+    tones.forEach((freq, i) => {
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      const t = audioContext.currentTime + i * 0.09;
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.07, t);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+      osc.connect(gain).connect(audioContext.destination);
+      osc.start(t);
+      osc.stop(t + 0.09);
+    });
+  } catch { /* audio unavailable */ }
+}
+
+/* ---------- microphone ---------- */
+async function getMic() {
+  if (state.stream?.getAudioTracks().some((t) => t.readyState === "live")) return state.stream;
+  state.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  return state.stream;
+}
+function scheduleMicRelease() {
+  clearTimeout(state.micReleaseTimer);
+  state.micReleaseTimer = setTimeout(() => {
+    if (state.mode !== "idle") return;
+    state.stream?.getTracks().forEach((t) => t.stop());
+    state.stream = null;
+  }, MIC_IDLE_RELEASE_MS);
+}
+function startMeter(stream) {
+  try {
+    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+    const analyser = audioContext.createAnalyser();
+    analyser.fftSize = 256;
+    const source = audioContext.createMediaStreamSource(stream);
+    source.connect(analyser);
+    const data = new Uint8Array(analyser.fftSize);
+    const bar = $("#level-bar");
+    const tick = () => {
+      analyser.getByteTimeDomainData(data);
+      let peak = 0;
+      for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
+      bar.style.width = `${Math.min(100, (peak / 64) * 100)}%`;
+      state.meter.frame = requestAnimationFrame(tick);
+    };
+    state.meter = { source, frame: requestAnimationFrame(tick) };
+  } catch { /* meter is optional */ }
+}
+function stopMeter() {
+  if (!state.meter) return;
+  cancelAnimationFrame(state.meter.frame);
+  state.meter.source.disconnect();
+  state.meter = null;
+  $("#level-bar").style.width = "0";
+}
+
+/* ---------- push to talk ---------- */
+async function beginTalking() {
+  if (state.mode !== "idle") return;
+  if (state.talkers.size) {
+    notify(`${[...state.talkers.values()][0].name} is talking — wait for them to release.`);
+    navigator.vibrate?.(60);
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    notify("This browser can't use the microphone. Use HTTPS or the TalkWave app.");
+    return;
+  }
+  state.holding = true;
+  state.mode = "connecting";
+  render();
+  try {
+    const stream = await getMic();
+    if (!state.holding) { state.mode = "idle"; scheduleMicRelease(); render(); return; }
+    state.mode = "talking";
+    state.talkStarted = Date.now();
+    clearTimeout(state.micReleaseTimer);
+    beep("start");
+    navigator.vibrate?.(30);
+    startMeter(stream);
+    if (backend?.isConnected()) backend.startTalking(stream).catch((e) => notify(`Couldn't transmit: ${e.message}`));
+    $("#speaker-sub").textContent = "0:00";
+    state.ticker = setInterval(() => {
+      const elapsed = (Date.now() - state.talkStarted) / 1000;
+      $("#speaker-sub").textContent = `${formatTime(elapsed)} · max ${formatTime(MAX_TALK_SECONDS)}`;
+      if (elapsed >= MAX_TALK_SECONDS) { stopTalking(); notify("Released automatically after 60 seconds."); }
+    }, 250);
+    render();
+    $("#speaker-sub").textContent = `0:00 · max ${formatTime(MAX_TALK_SECONDS)}`;
+  } catch (error) {
+    state.mode = "idle";
+    state.holding = false;
+    render();
+    notify(error.name === "NotAllowedError" ? "Allow microphone access to talk." : "Couldn't open the microphone.");
+  }
+}
+
+function stopTalking() {
+  state.holding = false;
+  if (state.mode === "idle") return;
+  const wasTalking = state.mode === "talking";
+  state.mode = "idle";
+  clearInterval(state.ticker);
+  stopMeter();
+  if (backend?.configured()) backend.stopTalking().catch(() => {});
+  if (wasTalking) beep("end");
+  scheduleMicRelease();
+  render();
+}
+
+ptt.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  ptt.setPointerCapture?.(event.pointerId);
+  beginTalking();
+});
+["pointerup", "pointercancel", "lostpointercapture"].forEach((type) => ptt.addEventListener(type, stopTalking));
+ptt.addEventListener("contextmenu", (event) => event.preventDefault());
+ptt.addEventListener("keydown", (event) => { if ((event.key === "Enter") && !event.repeat) beginTalking(); });
+ptt.addEventListener("keyup", (event) => { if (event.key === "Enter") stopTalking(); });
+
+document.addEventListener("keydown", (event) => {
+  if (event.code !== "Space" || event.repeat || state.spaceDown) return;
+  if ($("#channel-dialog").open || ["INPUT", "TEXTAREA"].includes(event.target.tagName)) return;
+  event.preventDefault();
+  state.spaceDown = true;
+  beginTalking();
+});
+document.addEventListener("keyup", (event) => {
+  if (event.code !== "Space" || !state.spaceDown) return;
+  event.preventDefault();
+  state.spaceDown = false;
+  stopTalking();
+});
+window.addEventListener("blur", () => { state.spaceDown = false; stopTalking(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopTalking(); });
+// Browsers only allow audio after a user gesture; resume on the first tap.
+document.addEventListener("pointerdown", () => {
+  audioContext?.state === "suspended" && audioContext.resume();
+  document.querySelectorAll("audio").forEach((a) => a.paused && a.play().catch(() => {}));
+}, { capture: true });
+
+/* ---------- controls ---------- */
+$("#me-button").addEventListener("click", () => {
+  const next = window.prompt("Your name on the channel", state.name)?.trim().slice(0, 32);
+  if (!next || next === state.name) return;
+  state.name = next;
+  window.TALKWAVE_DISPLAY_NAME = next;
+  localStorage.setItem("talkwave-display-name", next);
+  const current = state.current;
+  state.current = null;
+  selectChannel(current.code);
+  notify(`You're now ${next}.`);
+});
+
+$("#sound-toggle").addEventListener("click", () => {
+  state.beeps = !state.beeps;
+  localStorage.setItem("talkwave-beeps", state.beeps ? "on" : "off");
+  render();
+  beep("start");
+});
+
+$("#invite-button").addEventListener("click", async () => {
+  const { name, code } = state.current;
+  const base = config.publicUrl || (location.protocol.startsWith("http") ? `${location.origin}${location.pathname}` : "");
+  const link = base ? `${base}?join=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}` : "";
+  const text = `Join "${name}" on TalkWave — invite code: ${code}${link ? `\n${link}` : ""}`;
+  try {
+    if (navigator.share) await navigator.share({ title: "TalkWave invite", text });
+    else { await navigator.clipboard.writeText(text); notify("Invite copied."); }
+  } catch (error) {
+    if (error.name !== "AbortError") notify(`Invite code: ${code}`);
+  }
+});
+
+const dialog = $("#channel-dialog");
+$("#add-channel").addEventListener("click", () => {
+  $("#new-channel-name").value = "";
+  $("#new-channel-code").value = "";
+  dialog.showModal();
+  $("#new-channel-name").focus();
+});
+$("#channel-cancel").addEventListener("click", () => dialog.close("cancel"));
+$("#channel-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  document.activeElement?.blur();
+  dialog.close("ok");
+});
+dialog.addEventListener("close", () => {
+  if (dialog.returnValue !== "ok") return;
+  const joining = cleanCode($("#new-channel-code").value);
+  const channel = addChannel($("#new-channel-name").value, joining);
+  notify(joining ? `Joined ${channel.name}.` : `Created ${channel.name}. Tap Invite to add people.`);
+});
+
+/* ---------- start ---------- */
+(function start() {
+  const params = new URLSearchParams(location.search);
+  const join = cleanCode(params.get("join"));
+  const last = localStorage.getItem("talkwave-last-channel");
+  if (join) {
+    history.replaceState(null, "", location.pathname);
+    addChannel(params.get("name") || "", join);
+    notify(`Joined ${state.current.name}.`);
+  } else {
+    selectChannel((state.channels.find((c) => c.code === last) || state.channels[0]).code);
+  }
+  saveChannels();
+})();
