@@ -69,6 +69,13 @@ function saveChannels() { localStorage.setItem("talkwave-channels", JSON.stringi
 function renderChannels() {
   const index = state.channels.findIndex((c) => c.code === state.current?.code);
   $("#ch-num").textContent = String(index + 1).padStart(2, "0");
+  const list = $("#console-channels");
+  if (!list) return;
+  list.innerHTML = state.channels.map((c, i) => {
+    const current = c.code === state.current?.code;
+    return `<li><button data-code="${escapeHTML(c.code)}" aria-current="${current}"><span class="num">${String(i + 1).padStart(2, "0")}</span><span>${escapeHTML(c.name)}</span>${current && state.talkers.size ? '<span class="live" aria-label="live"></span>' : ""}<span class="code">${escapeHTML(c.code)}</span></button></li>`;
+  }).join("");
+  list.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => selectChannel(b.dataset.code)));
 }
 function stepChannel(delta) {
   if (state.channels.length < 2) { notify("Only one channel. Press NEW to add or join another."); return; }
@@ -228,6 +235,8 @@ function render() {
       return `<li class="${speaking ? "speaking" : ""}"><span class="avatar">${initial(m.name)}</span><span>${escapeHTML(m.name)}${m.self ? " (you)" : ""}</span><span class="tag">${speaking ? "TALKING" : linkTag(m)}</span></li>`;
     }).join("")
     : '<li class="empty">Nobody else is here yet. Share the invite code.</li>';
+  $("#console-members").innerHTML = list.innerHTML;
+  $("#console-count").textContent = `· ${count}`;
 
   $("#me-avatar").textContent = (state.name[0] || "G").toUpperCase();
   const toggle = $("#sound-toggle");
@@ -382,6 +391,15 @@ sidePtt.addEventListener("pointerdown", (event) => {
 window.addEventListener("hardwarepttdown", () => beginTalking());
 window.addEventListener("hardwarepttup", () => stopTalking());
 $("#ch-up").addEventListener("click", () => stepChannel(1));
+$("#console-new").addEventListener("click", () => $("#add-channel").click());
+// Desktop shortcuts (Mac, Windows, iPad with keyboard).
+document.addEventListener("keydown", (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+  if (document.querySelector("dialog[open]") || ["INPUT", "TEXTAREA"].includes(event.target.tagName)) return;
+  const actions = { ArrowRight: () => stepChannel(1), ArrowLeft: () => stepChannel(-1), n: () => $("#add-channel").click(), i: () => $("#invite-button").click(), b: () => $("#sound-toggle").click() };
+  const action = actions[event.key] || actions[event.key.toLowerCase?.()];
+  if (action) { event.preventDefault(); action(); }
+});
 $("#ch-down").addEventListener("click", () => stepChannel(-1));
 $("#members-key").addEventListener("click", () => { render(); $("#members-dialog").showModal(); });
 ptt.addEventListener("keydown", (event) => { if ((event.key === "Enter") && !event.repeat) beginTalking(); });

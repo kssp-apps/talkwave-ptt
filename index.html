@@ -66,6 +66,24 @@
         </button>
       </div>
 
+      <aside class="console" aria-label="Channel console">
+        <section class="panel">
+          <h2>Channels</h2>
+          <ul class="console-list" id="console-channels"></ul>
+          <button class="panel-button" id="console-new">＋ New or join channel</button>
+        </section>
+        <section class="panel">
+          <h2>In channel <span id="console-count"></span></h2>
+          <ul class="member-list" id="console-members"></ul>
+        </section>
+        <section class="panel shortcuts">
+          <h2>Keyboard</h2>
+          <p><kbd>Space</kbd> hold to talk</p>
+          <p><kbd>←</kbd> <kbd>→</kbd> change channel</p>
+          <p><kbd>N</kbd> new channel · <kbd>I</kbd> invite · <kbd>B</kbd> beeps</p>
+        </section>
+      </aside>
+
       <dialog id="members-dialog" class="members">
         <form method="dialog">
           <div class="members-head"><span>IN CHANNEL</span><button value="close" class="close">✕</button></div>
