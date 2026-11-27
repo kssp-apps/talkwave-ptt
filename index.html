@@ -111,9 +111,15 @@
 
     <dialog id="sound-dialog" class="sound-dialog">
       <form method="dialog">
-        <h2>Radio sounds</h2>
+        <h2>Radio settings</h2>
         <label class="switch-row"><span>Beeps on</span><input type="checkbox" id="sounds-on" /></label>
         <small>Tap a sound to hear it and use it.</small>
+        <fieldset class="ptt-key-choice" id="ptt-key-choice">
+          <legend>Hardware PTT button</legend>
+          <button type="button" data-key="down">Volume down</button>
+          <button type="button" data-key="up">Volume up</button>
+          <button type="button" data-key="off">Off</button>
+        </fieldset>
         <div id="sound-groups"></div>
         <div class="dialog-actions"><button type="button" id="sound-done">Done</button></div>
       </form>

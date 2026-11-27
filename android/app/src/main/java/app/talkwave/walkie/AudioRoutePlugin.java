@@ -73,6 +73,24 @@ public class AudioRoutePlugin extends Plugin {
         return speaker ? "speaker" : "earpiece";
     }
 
+    /** Which hardware key is push-to-talk: "down" (default), "up" or "off". */
+    static int pttKeyCode(Context context) {
+        String key = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("pttKey", "down");
+        if ("up".equals(key)) return android.view.KeyEvent.KEYCODE_VOLUME_UP;
+        if ("off".equals(key)) return -1;
+        return android.view.KeyEvent.KEYCODE_VOLUME_DOWN;
+    }
+
+    @PluginMethod
+    public void setPttKey(PluginCall call) {
+        String key = call.getString("key", "down");
+        if (!"up".equals(key) && !"off".equals(key)) key = "down";
+        getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("pttKey", key).apply();
+        JSObject result = new JSObject();
+        result.put("key", key);
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void setSpeaker(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));

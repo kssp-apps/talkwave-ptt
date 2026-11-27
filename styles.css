@@ -222,3 +222,9 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .side-left .side-ptt.pressed,.side-left .radio.talking .side-ptt{background:linear-gradient(90deg,#5a0f0a,var(--tx));box-shadow:6px 0 20px #ff3b2f99}
 .side-left .side-ptt.aligning{background:linear-gradient(90deg,#3a2a10,var(--ptt));box-shadow:6px 0 20px #e8711d99}
 @media(max-width:979px){.side-left .radio{padding-right:max(12px,env(safe-area-inset-right));padding-left:max(18px,env(safe-area-inset-left))}}
+
+.ptt-key-choice{display:none;border:1px solid #3a3f44;border-radius:12px;padding:8px 10px 10px;margin:0;flex-wrap:wrap;gap:6px}
+.has-audio-route .ptt-key-choice{display:flex}
+.ptt-key-choice legend{font-size:11px;font-weight:800;letter-spacing:1.2px;color:#9aa0a6;text-transform:uppercase;padding:0 4px}
+.ptt-key-choice button{border:1px solid #44494e;background:#2c3034;border-radius:16px;padding:7px 11px;font-size:13px;font-weight:700}
+.ptt-key-choice button[aria-pressed="true"]{border-color:var(--ptt);background:#3a2a1d;color:#ffb27a}

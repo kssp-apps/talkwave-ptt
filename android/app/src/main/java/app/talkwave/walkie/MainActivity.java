@@ -105,10 +105,10 @@ public class MainActivity extends BridgeActivity {
         return true;
     }
 
-    // Volume-down = push-to-talk (hold). Headset buttons may also arrive here instead of the media session.
+    // Chosen volume key (down by default, up, or none) = push-to-talk (hold). Headset buttons may also arrive here instead of the media session.
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN && getBridge() != null) {
+        if (event.getKeyCode() == AudioRoutePlugin.pttKeyCode(this) && getBridge() != null) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 applyRoute();
                 getBridge().triggerWindowJSEvent("hardwarepttdown");

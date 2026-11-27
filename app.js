@@ -583,8 +583,22 @@ function renderSoundDialog() {
     box.append(section);
   }
 }
+// Android app: pick which volume key works as push-to-talk.
+let pttKey = localStorage.getItem("talkwave-ptt-key") || "down";
+function renderPttKey() {
+  document.querySelectorAll("#ptt-key-choice button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.key === pttKey)));
+}
+document.querySelectorAll("#ptt-key-choice button").forEach((button) => button.addEventListener("click", async () => {
+  pttKey = button.dataset.key;
+  localStorage.setItem("talkwave-ptt-key", pttKey);
+  renderPttKey();
+  try { await audioRoute?.setPttKey?.({ key: pttKey }); } catch { /* older app */ }
+  notify(pttKey === "off" ? "Volume keys change the volume again." : `Volume ${pttKey} is now push-to-talk.`);
+}));
+if (audioRoute) audioRoute.setPttKey?.({ key: pttKey }).catch?.(() => {});
 $("#sound-toggle").addEventListener("click", () => {
   renderSoundDialog();
+  renderPttKey();
   $("#sound-dialog").showModal();
 });
 $("#sounds-on").addEventListener("change", (event) => { setBeeps(event.target.checked); if (state.beeps) beep("start"); });
