@@ -307,6 +307,22 @@
     sendTalking(on).catch(() => {});
   }
 
+  // Diagnostics: which network routes (ICE candidates) each link found and whether any pair works.
+  async function linkStats() {
+    const out = [];
+    for (const [id, peer] of peers) {
+      const report = await peer.pc.getStats();
+      const local = [], remote = [], pairs = [];
+      report.forEach((s) => {
+        if (s.type === "local-candidate") local.push(`${s.candidateType}/${s.protocol}`);
+        if (s.type === "remote-candidate") remote.push(`${s.candidateType}/${s.protocol}`);
+        if (s.type === "candidate-pair") pairs.push(s.state);
+      });
+      out.push({ id, state: peer.pc.connectionState, ice: peer.pc.iceConnectionState, local, remote, pairs });
+    }
+    return out;
+  }
+
   function links() {
     return [...peers.entries()].map(([id, peer]) => ({ id, state: peer.pc.connectionState }));
   }
@@ -319,6 +335,7 @@
     transmit,
     setAudible,
     links,
+    linkStats,
     isConnected: () => roomConnected,
     clientId: () => clientId,
     talkStartedAt: () => talkStartedAt,
