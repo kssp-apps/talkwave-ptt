@@ -1,24 +1,30 @@
+// Talkwave-PTT realtime + voice engine.
+// Supabase Realtime carries presence, "who is talking" and WebRTC signalling; voice flows peer to peer.
+// For instant push-to-talk the microphone track stays attached to every peer link while the app is open,
+// and pressing the button only flips track.enabled (silence <-> live audio). No renegotiation on press.
 (() => {
   const config = window.TALKWAVE_CONFIG || {};
+  const ICE_SERVERS = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+  const LINK_TIMEOUT_MS = 8000;
+  const SIGNAL_HOLD_MS = 10000;
+
   let client;
   let activeChannel;
   let clientId;
   let callbacks = {};
   let sdkPromise;
   let roomConnected = false;
-  let talkingStream;
-  let peerConnections = new Map();
-  let remoteAudio = new Map();
-  let pendingCandidates = new Map();
-  let talkGeneration = 0;
+  let micTrack = null; // attached to all peers; enabled only while transmitting
+  let transmitting = false;
+  let talkStartedAt = 0;
+  let watchdog = null;
+  const peers = new Map(); // peerId -> { pc, audio, created, lastRepair, candidates: [] }
+  let heldSignals = []; // signals from peers we have not seen in presence yet
   let audibleIds = new Set();
 
-  function setAudible(ids) {
-    audibleIds = new Set(ids);
-    remoteAudio.forEach((audio, id) => { audio.muted = !audibleIds.has(id); });
-  }
-
   const configured = () => Boolean(config.supabaseUrl && config.supabasePublishableKey);
+  const shouldOffer = (peerId) => clientId.localeCompare(peerId) > 0;
+  const isPresent = (id) => Boolean(activeChannel?.presenceState()[id]);
 
   function loadSdk() {
     if (window.supabase?.createClient) return Promise.resolve(window.supabase);
@@ -27,25 +33,96 @@
       const script = document.createElement("script");
       script.src = "vendor/supabase.js"; // bundled copy, no third-party CDN at runtime
       script.async = true;
-      script.onload = () => window.supabase?.createClient ? resolve(window.supabase) : reject(new Error("Supabase client did not load."));
+      script.onload = () => (window.supabase?.createClient ? resolve(window.supabase) : reject(new Error("Supabase client did not load.")));
       script.onerror = () => reject(new Error("Couldn’t load the realtime client."));
       document.head.append(script);
     });
     return sdkPromise;
   }
 
-  async function disconnect() {
-    roomConnected = false;
-    talkingStream?.getTracks().forEach((track) => track.stop());
-    talkingStream = undefined;
-    peerConnections.forEach((connection) => connection.close());
-    peerConnections.clear();
-    pendingCandidates.clear();
-    remoteAudio.forEach((audio) => audio.remove());
-    remoteAudio.clear();
-    const channel = activeChannel;
-    activeChannel = undefined;
-    if (channel && client) await client.removeChannel(channel);
+  /* ---------- audio output ---------- */
+  // While someone holds the channel only they are audible (stops anyone streaming over the lock).
+  // When the channel is clear everyone is audible, so the first syllable is never cut off waiting for a signal.
+  function applyAudible() {
+    peers.forEach((peer, id) => {
+      if (peer.audio) peer.audio.muted = audibleIds.size > 0 && !audibleIds.has(id);
+    });
+  }
+  function setAudible(ids) {
+    audibleIds = new Set(ids);
+    applyAudible();
+  }
+
+  /* ---------- peer links ---------- */
+  function audioSender(pc) {
+    return pc.getTransceivers().find((t) => t.receiver.track?.kind === "audio")?.sender || pc.getSenders()[0];
+  }
+  async function attachMic(pc) {
+    const sender = audioSender(pc);
+    if (sender && sender.track !== micTrack) await sender.replaceTrack(micTrack).catch(() => {});
+  }
+
+  function dropPeer(peerId) {
+    const peer = peers.get(peerId);
+    if (!peer) return;
+    peer.pc.onconnectionstatechange = null;
+    peer.pc.close();
+    peer.audio?.remove();
+    peers.delete(peerId);
+    callbacks.onLinks?.();
+  }
+
+  function createPeer(peerId) {
+    if (peers.has(peerId)) return peers.get(peerId);
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, bundlePolicy: "max-bundle" });
+    const peer = { pc, audio: null, created: Date.now(), lastRepair: 0, candidates: [] };
+    peers.set(peerId, peer);
+    // Only the offering side creates the audio line; the answering side reuses the one from the offer.
+    if (shouldOffer(peerId)) {
+      pc.addTransceiver("audio", { direction: "sendrecv" });
+      attachMic(pc);
+    }
+    pc.onicecandidate = ({ candidate }) => {
+      if (candidate) sendSignal(peerId, { type: "ice", candidate: candidate.toJSON() }).catch(() => {});
+    };
+    pc.ontrack = (event) => {
+      // Play incoming voice as soon as it arrives: no extra jitter buffering.
+      try { event.receiver.jitterBufferTarget = 0; } catch { /* not supported */ }
+      try { event.receiver.playoutDelayHint = 0; } catch { /* not supported */ }
+      if (!peer.audio) {
+        peer.audio = document.createElement("audio");
+        peer.audio.autoplay = true;
+        peer.audio.playsInline = true;
+        peer.audio.setAttribute("aria-label", "Live channel voice");
+        document.body.append(peer.audio);
+      }
+      peer.audio.srcObject = event.streams[0] || new MediaStream([event.track]);
+      applyAudible();
+      peer.audio.play().catch(() => callbacks.onVoicePlaybackBlocked?.());
+    };
+    pc.onconnectionstatechange = () => callbacks.onLinks?.();
+    callbacks.onLinks?.();
+    return peer;
+  }
+
+  async function sendOffer(peerId, peer) {
+    if (peer.pc.signalingState !== "stable" || peer.offering) return;
+    peer.offering = true;
+    try {
+      await peer.pc.setLocalDescription(await peer.pc.createOffer());
+      await sendSignal(peerId, { type: "offer", description: peer.pc.localDescription });
+    } catch (error) {
+      callbacks.onError?.(`Couldn’t start voice link: ${error.message}`);
+    } finally {
+      peer.offering = false;
+    }
+  }
+
+  async function restartPeer(peerId) {
+    dropPeer(peerId);
+    const peer = createPeer(peerId);
+    peer.lastRepair = Date.now();
+    await sendOffer(peerId, peer);
   }
 
   async function sendSignal(to, signal) {
@@ -53,113 +130,95 @@
     await activeChannel.send({ type: "broadcast", event: "rtc-signal", payload: { from: clientId, to, signal } });
   }
 
-  const shouldOffer = (peerId) => clientId.localeCompare(peerId) > 0;
-
-  function createPeer(peerId) {
-    if (peerConnections.has(peerId)) return peerConnections.get(peerId);
-    const connection = new RTCPeerConnection({
-      iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-    });
-    // Only the offering side creates the audio line; the answering side reuses the one from the offer.
-    if (shouldOffer(peerId)) connection.addTransceiver("audio", { direction: "sendrecv" });
-    connection.onicecandidate = ({ candidate }) => {
-      if (candidate) sendSignal(peerId, { type: "ice", candidate: candidate.toJSON() }).catch((error) => callbacks.onError?.(error.message));
-    };
-    connection.ontrack = (event) => {
-      let audio = remoteAudio.get(peerId);
-      if (!audio) {
-        audio = document.createElement("audio");
-        audio.autoplay = true;
-        audio.playsInline = true;
-        audio.setAttribute("aria-label", "Live channel voice");
-        document.body.append(audio);
-        remoteAudio.set(peerId, audio);
-      }
-      audio.srcObject = event.streams[0] || new MediaStream([event.track]);
-      // Only the person who currently holds the channel is audible; this stops anyone streaming past the speaker lock.
-      audio.muted = !audibleIds.has(peerId);
-      audio.play().catch(() => callbacks.onVoicePlaybackBlocked?.());
-    };
-    connection.onconnectionstatechange = () => {
-      if (connection.connectionState === "failed") callbacks.onError?.("Peer voice connection failed. Try again on another network.");
-      if (["closed", "failed"].includes(connection.connectionState)) {
-        connection.close();
-        peerConnections.delete(peerId);
-        remoteAudio.get(peerId)?.remove();
-        remoteAudio.delete(peerId);
-      }
-    };
-    if (talkingStream) {
-      const track = talkingStream.getAudioTracks()[0];
-      if (track) connection.getSenders().find((sender) => sender.track?.kind === "audio" || sender.track === null)?.replaceTrack(track).catch((error) => callbacks.onError?.(error.message));
-    }
-    peerConnections.set(peerId, connection);
-    return connection;
-  }
-
-  async function handleSignal({ from, to, signal }) {
-    if (to !== clientId || !from || !signal) return;
-    const connection = createPeer(from);
+  async function handleSignal({ from, signal }) {
     try {
+      if (signal.type === "request-offer") {
+        if (shouldOffer(from)) await restartPeer(from);
+        return;
+      }
       if (signal.type === "offer") {
-        await connection.setRemoteDescription(signal.description);
-        // Answer as send-and-receive so both people can talk on this connection.
-        connection.getTransceivers().forEach((transceiver) => { transceiver.direction = "sendrecv"; });
-        if (talkingStream) {
-          const track = talkingStream.getAudioTracks()[0];
-          const sender = connection.getTransceivers()[0]?.sender;
-          if (track && sender) await sender.replaceTrack(track);
+        // A fresh offer always replaces whatever link we had with that peer.
+        const existing = peers.get(from);
+        if (existing && (existing.pc.signalingState !== "stable" || existing.pc.remoteDescription)) dropPeer(from);
+        const peer = createPeer(from);
+        await peer.pc.setRemoteDescription(signal.description);
+        peer.pc.getTransceivers().forEach((t) => { t.direction = "sendrecv"; });
+        await attachMic(peer.pc);
+        await flushCandidates(peer);
+        await peer.pc.setLocalDescription(await peer.pc.createAnswer());
+        await sendSignal(from, { type: "answer", description: peer.pc.localDescription });
+      } else if (signal.type === "answer") {
+        const peer = peers.get(from);
+        if (peer?.pc.signalingState === "have-local-offer") {
+          await peer.pc.setRemoteDescription(signal.description);
+          await flushCandidates(peer);
         }
-        await flushCandidates(from, connection);
-        const answer = await connection.createAnswer();
-        await connection.setLocalDescription(answer);
-        await sendSignal(from, { type: "answer", description: connection.localDescription });
-      } else if (signal.type === "answer" && connection.signalingState === "have-local-offer") {
-        await connection.setRemoteDescription(signal.description);
-        await flushCandidates(from, connection);
       } else if (signal.type === "ice" && signal.candidate) {
-        if (connection.remoteDescription) await connection.addIceCandidate(signal.candidate);
-        else pendingCandidates.set(from, [...(pendingCandidates.get(from) || []), signal.candidate]);
+        const peer = peers.get(from) || createPeer(from);
+        if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(signal.candidate).catch(() => {});
+        else peer.candidates.push(signal.candidate);
       }
     } catch (error) {
-      callbacks.onError?.(`Voice connection setup failed: ${error.message}`);
+      callbacks.onError?.(`Voice link setup failed: ${error.message}`);
     }
   }
 
-  async function flushCandidates(peerId, connection) {
-    const candidates = pendingCandidates.get(peerId) || [];
-    pendingCandidates.delete(peerId);
-    for (const candidate of candidates) await connection.addIceCandidate(candidate);
+  async function flushCandidates(peer) {
+    const list = peer.candidates.splice(0);
+    for (const candidate of list) await peer.pc.addIceCandidate(candidate).catch(() => {});
   }
 
-  async function syncPeers(channel) {
-    if (channel !== activeChannel || !roomConnected) return;
-    const peerIds = Object.keys(channel.presenceState()).filter((id) => id !== clientId);
-    for (const [peerId, connection] of peerConnections) {
-      if (!peerIds.includes(peerId)) {
-        connection.close();
-        peerConnections.delete(peerId);
-        remoteAudio.get(peerId)?.remove();
-        remoteAudio.delete(peerId);
-        pendingCandidates.delete(peerId);
-      }
+  function receiveSignal(payload) {
+    if (!payload || payload.to !== clientId || typeof payload.from !== "string" || !payload.signal) return;
+    // Presence can arrive a moment after a new member's first signals: hold them briefly instead of dropping.
+    if (isPresent(payload.from)) handleSignal(payload);
+    else heldSignals.push({ payload, at: Date.now() });
+  }
+  function releaseHeldSignals() {
+    const now = Date.now();
+    const keep = [];
+    for (const item of heldSignals) {
+      if (isPresent(item.payload.from)) handleSignal(item.payload);
+      else if (now - item.at < SIGNAL_HOLD_MS) keep.push(item);
     }
-    for (const peerId of peerIds) {
-      const connection = createPeer(peerId);
-      // One side offers based on the stable client IDs, avoiding simultaneous initial offers.
-      if (shouldOffer(peerId) && connection.signalingState === "stable" && !connection.localDescription && !connection.offerStarting) {
-        connection.offerStarting = true;
-        try {
-          const offer = await connection.createOffer();
-          await connection.setLocalDescription(offer);
-          await sendSignal(peerId, { type: "offer", description: connection.localDescription });
-        } catch (error) {
-          callbacks.onError?.(`Couldn’t start voice connection: ${error.message}`);
-        } finally {
-          connection.offerStarting = false;
-        }
-      }
+    heldSignals = keep;
+  }
+
+  function syncPeers() {
+    if (!activeChannel || !roomConnected) return;
+    const ids = Object.keys(activeChannel.presenceState()).filter((id) => id !== clientId);
+    for (const id of [...peers.keys()]) if (!ids.includes(id)) dropPeer(id);
+    for (const id of ids) {
+      const peer = createPeer(id);
+      if (shouldOffer(id) && !peer.pc.localDescription) sendOffer(id, peer);
     }
+    releaseHeldSignals();
+  }
+
+  // Repairs links that never connected or dropped (lost signal, network change, peer restarted).
+  function checkLinks() {
+    if (!activeChannel || !roomConnected) return;
+    releaseHeldSignals();
+    const now = Date.now();
+    peers.forEach((peer, id) => {
+      const state = peer.pc.connectionState;
+      const healthy = state === "connected" || state === "connecting" && now - peer.created < LINK_TIMEOUT_MS;
+      if (healthy || now - Math.max(peer.created, peer.lastRepair) < LINK_TIMEOUT_MS) return;
+      peer.lastRepair = now;
+      if (shouldOffer(id)) restartPeer(id);
+      else sendSignal(id, { type: "request-offer" }).catch(() => {});
+    });
+  }
+
+  /* ---------- channel ---------- */
+  async function disconnect() {
+    roomConnected = false;
+    clearInterval(watchdog);
+    [...peers.keys()].forEach(dropPeer);
+    heldSignals = [];
+    const channel = activeChannel;
+    activeChannel = undefined;
+    if (channel && client) await client.removeChannel(channel);
   }
 
   async function connect(roomId, roomName, listeners = {}) {
@@ -176,33 +235,37 @@
       });
       clientId = crypto.randomUUID ? crypto.randomUUID() : `guest-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const channel = client.channel(`talkwave:${roomId}`, {
-        config: { broadcast: { self: false }, presence: { key: clientId }, private: false },
+        config: { broadcast: { self: false, ack: false }, presence: { key: clientId }, private: false },
       });
       activeChannel = channel;
       channel
         .on("broadcast", { event: "talking" }, ({ payload }) => {
           if (!payload || typeof payload.senderId !== "string" || payload.senderId === clientId) return;
-          // Ignore senders who are not in the channel's presence list (spoofed IDs).
-          if (!channel.presenceState()[payload.senderId]) return;
+          if (!isPresent(payload.senderId)) return; // ignore spoofed sender IDs
           const now = Date.now();
           const at = Number(payload.at);
-          payload.at = Number.isFinite(at) && Math.abs(now - at) < 10000 ? at : now;
-          callbacks.onTalking?.({ senderId: payload.senderId, name: String(payload.name || "Guest").slice(0, 32), on: Boolean(payload.on), at: Number(payload.at) || Date.now() });
+          callbacks.onTalking?.({
+            senderId: payload.senderId,
+            name: String(payload.name || "Guest").slice(0, 32),
+            on: Boolean(payload.on),
+            at: Number.isFinite(at) && Math.abs(now - at) < 10000 ? at : now,
+          });
         })
-        .on("broadcast", { event: "rtc-signal" }, ({ payload }) => { if (payload && channel.presenceState()[payload.from]) handleSignal(payload); })
+        .on("broadcast", { event: "rtc-signal" }, ({ payload }) => receiveSignal(payload))
         .on("presence", { event: "sync" }, () => {
           if (channel !== activeChannel) return;
           const state = channel.presenceState();
           const members = Object.entries(state).map(([id, metas]) => ({ id, name: String(metas[0]?.name || "Guest").slice(0, 32), self: id === clientId }));
           callbacks.onPresence?.(members);
-          syncPeers(channel);
+          syncPeers();
         })
         .subscribe(async (status, error) => {
-          // Ignore late callbacks from a room the user already left.
-          if (channel !== activeChannel) return;
+          if (channel !== activeChannel) return; // late callback from a room we left
           if (status === "SUBSCRIBED") {
             roomConnected = true;
             callbacks.onStatus?.("connected");
+            clearInterval(watchdog);
+            watchdog = setInterval(checkLinks, 2000);
             try {
               await channel.track({ name: window.TALKWAVE_DISPLAY_NAME || "Guest", online_at: new Date().toISOString() });
             } catch (trackError) {
@@ -222,43 +285,42 @@
     }
   }
 
-  let talkStartedAt = 0;
+  /* ---------- microphone and talking ---------- */
+  // Attach (or detach with null) the microphone to every link. The track stays muted until transmit(true).
+  async function setMic(stream) {
+    const track = stream?.getAudioTracks()[0] || null;
+    if (track) track.enabled = transmitting;
+    micTrack = track;
+    await Promise.all([...peers.values()].map((peer) => attachMic(peer.pc)));
+  }
+
   function sendTalking(on) {
     if (!activeChannel || !roomConnected) return Promise.resolve();
     if (on) talkStartedAt = Date.now();
     return activeChannel.send({ type: "broadcast", event: "talking", payload: { senderId: clientId, name: window.TALKWAVE_DISPLAY_NAME || "Guest", on, at: talkStartedAt } });
   }
 
-  async function startTalking(stream) {
-    if (!roomConnected) return false;
-    sendTalking(true).catch(() => {});
-    const generation = ++talkGeneration;
-    talkingStream = stream;
-    const track = stream.getAudioTracks()[0];
-    if (!track) return false;
-    await Promise.all([...peerConnections.values()].map((connection) => {
-      const sender = connection.getSenders().find((item) => item.track?.kind === "audio" || item.track === null);
-      return sender ? sender.replaceTrack(track) : Promise.resolve();
-    }));
-    if (generation !== talkGeneration) {
-      await Promise.all([...peerConnections.values()].map((connection) => {
-        const sender = connection.getSenders().find((item) => item.track === track);
-        return sender ? sender.replaceTrack(null) : Promise.resolve();
-      }));
-      return false;
-    }
-    return true;
+  // Instant: no renegotiation, just unmute the already-attached track.
+  function transmit(on) {
+    transmitting = on;
+    if (micTrack) micTrack.enabled = on;
+    sendTalking(on).catch(() => {});
   }
 
-  async function stopTalking() {
-    talkGeneration++;
-    talkingStream = undefined;
-    sendTalking(false).catch(() => {});
-    await Promise.all([...peerConnections.values()].map((connection) => {
-      const sender = connection.getSenders().find((item) => item.track?.kind === "audio");
-      return sender ? sender.replaceTrack(null) : Promise.resolve();
-    }));
+  function links() {
+    return [...peers.entries()].map(([id, peer]) => ({ id, state: peer.pc.connectionState }));
   }
 
-  window.talkwaveBackend = { configured, setAudible, connect, disconnect, startTalking, stopTalking, isConnected: () => roomConnected, peers: () => [...peerConnections.entries()].map(([id, c]) => ({ id, state: c.connectionState, senders: c.getSenders().map((s) => s.track?.readyState || "none") })), clientId: () => clientId, talkStartedAt: () => talkStartedAt };
+  window.talkwaveBackend = {
+    configured,
+    connect,
+    disconnect,
+    setMic,
+    transmit,
+    setAudible,
+    links,
+    isConnected: () => roomConnected,
+    clientId: () => clientId,
+    talkStartedAt: () => talkStartedAt,
+  };
 })();

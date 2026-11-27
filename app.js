@@ -6,7 +6,6 @@ const radio = $("#radio");
 const ptt = $("#ptt");
 const pttLabel = $("#ptt-label");
 const MAX_TALK_SECONDS = 60;
-const MIC_IDLE_RELEASE_MS = 45000;
 
 const state = {
   name: localStorage.getItem("talkwave-display-name") || config.displayName || "Guest",
@@ -19,7 +18,6 @@ const state = {
   spaceDown: false,
   beeps: localStorage.getItem("talkwave-beeps") !== "off",
   stream: null,
-  micReleaseTimer: null,
   talkStarted: 0,
   ticker: null,
   meter: null,
@@ -135,6 +133,7 @@ function connect() {
       render();
     },
     onTalking: ({ senderId, name, on, at }) => (on ? addTalker(senderId, name, at) : releaseTalker(senderId)),
+    onLinks: () => renderSoon(),
     onError: (message) => notify(message),
     onVoicePlaybackBlocked: () => notify("Tap anywhere to allow channel audio."),
   });
@@ -169,6 +168,19 @@ function releaseTalker(id) {
 }
 
 /* ---------- rendering ---------- */
+let renderQueued = false;
+function renderSoon() {
+  if (renderQueued) return;
+  renderQueued = true;
+  setTimeout(() => { renderQueued = false; render(); }, 0);
+}
+function linkTag(member) {
+  if (member.self || !backend?.isConnected()) return "ONLINE";
+  const link = backend.links().find((l) => l.id === member.id);
+  if (!link || link.state === "new" || link.state === "connecting") return "LINKING…";
+  if (link.state === "connected") return "ONLINE";
+  return "NO VOICE";
+}
 function render() {
   backend?.setAudible?.([...state.talkers.keys()]);
   const others = [...state.talkers.values()];
@@ -205,7 +217,7 @@ function render() {
   list.innerHTML = count
     ? [...state.members].sort((a, b) => (b.self - a.self) || a.name.localeCompare(b.name)).map((m) => {
       const speaking = talkingIds.has(m.id) || (m.self && state.mode === "talking");
-      return `<li class="${speaking ? "speaking" : ""}"><span class="avatar">${initial(m.name)}</span><span>${escapeHTML(m.name)}${m.self ? " (you)" : ""}</span><span class="tag">${speaking ? "TALKING" : "ONLINE"}</span></li>`;
+      return `<li class="${speaking ? "speaking" : ""}"><span class="avatar">${initial(m.name)}</span><span>${escapeHTML(m.name)}${m.self ? " (you)" : ""}</span><span class="tag">${speaking ? "TALKING" : linkTag(m)}</span></li>`;
     }).join("")
     : '<li class="empty">Nobody else is here yet. Share the invite code.</li>';
 
@@ -237,18 +249,29 @@ function beep(kind) {
 }
 
 /* ---------- microphone ---------- */
+const micLive = () => Boolean(state.stream?.getAudioTracks().some((t) => t.readyState === "live"));
+// The mic is opened once and kept attached (muted) to every voice link while the app is in the
+// foreground, so pressing the button is instant. It is fully released when the app is backgrounded.
+let micPromise = null;
 async function getMic() {
-  if (state.stream?.getAudioTracks().some((t) => t.readyState === "live")) return state.stream;
-  state.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  return state.stream;
+  if (micLive()) return state.stream;
+  micPromise ||= navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+    .then(async (stream) => {
+      state.stream = stream;
+      await backend?.setMic?.(stream);
+      return stream;
+    })
+    .finally(() => { micPromise = null; });
+  return micPromise;
 }
-function scheduleMicRelease() {
-  clearTimeout(state.micReleaseTimer);
-  state.micReleaseTimer = setTimeout(() => {
-    if (state.mode !== "idle") return;
-    state.stream?.getTracks().forEach((t) => t.stop());
-    state.stream = null;
-  }, MIC_IDLE_RELEASE_MS);
+function releaseMic() {
+  backend?.setMic?.(null);
+  state.stream?.getTracks().forEach((t) => t.stop());
+  state.stream = null;
+}
+async function warmMic() {
+  if (micLive() || document.hidden || !navigator.mediaDevices?.getUserMedia) return;
+  try { await getMic(); } catch { /* asked again on first press */ }
 }
 function startMeter(stream) {
   try {
@@ -290,18 +313,20 @@ async function beginTalking() {
     return;
   }
   state.holding = true;
-  state.mode = "connecting";
-  render();
+  if (!micLive()) {
+    state.mode = "connecting";
+    render();
+  }
   try {
     const stream = await getMic();
-    if (!state.holding) { state.mode = "idle"; scheduleMicRelease(); render(); return; }
+    if (!state.holding) { state.mode = "idle"; render(); return; }
+    // Go live first, before any UI work, so the first word is not lost.
+    backend?.transmit?.(true);
     state.mode = "talking";
     state.talkStarted = Date.now();
-    clearTimeout(state.micReleaseTimer);
     beep("start");
     navigator.vibrate?.(30);
     startMeter(stream);
-    if (backend?.isConnected()) backend.startTalking(stream).catch((e) => notify(`Couldn't transmit: ${e.message}`));
     $("#speaker-sub").textContent = "0:00";
     state.ticker = setInterval(() => {
       const elapsed = (Date.now() - state.talkStarted) / 1000;
@@ -325,9 +350,8 @@ function stopTalking() {
   state.mode = "idle";
   clearInterval(state.ticker);
   stopMeter();
-  if (backend?.configured()) backend.stopTalking().catch(() => {});
+  backend?.transmit?.(false);
   if (wasTalking) beep("end");
-  scheduleMicRelease();
   render();
 }
 
@@ -359,13 +383,12 @@ window.addEventListener("blur", () => { state.spaceDown = false; stopTalking(); 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) return;
   stopTalking();
-  // Don't keep the microphone open in the background.
-  clearTimeout(state.micReleaseTimer);
-  state.stream?.getTracks().forEach((t) => t.stop());
-  state.stream = null;
+  releaseMic(); // never keep the microphone open in the background
 });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) warmMic(); });
 // Browsers only allow audio after a user gesture; resume on the first tap.
 document.addEventListener("pointerdown", () => {
+  warmMic();
   audioContext?.state === "suspended" && audioContext.resume();
   document.querySelectorAll("audio").forEach((a) => a.paused && a.play().catch(() => {}));
 }, { capture: true });
@@ -442,3 +465,6 @@ dialog.addEventListener("close", () => {
   }
   saveChannels();
 })();
+
+// If microphone access was granted before, get the mic ready right away.
+navigator.permissions?.query({ name: "microphone" }).then((status) => { if (status.state === "granted") warmMic(); }).catch(() => {});
