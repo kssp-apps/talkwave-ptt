@@ -156,3 +156,10 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .side-ptt.aligning{width:34px;background:linear-gradient(270deg,#3a2a10,var(--ptt));box-shadow:-6px 0 20px #e8711d99;cursor:ns-resize}
 .side-ptt.aligning span{color:#2a1405}
 @media(hover:hover) and (pointer:fine){.side-ptt{display:none}}
+.side-ptt{width:30px}
+.side-ptt span{display:flex;align-items:center;gap:6px}
+.side-ptt b{font-size:14px;font-weight:900;letter-spacing:2px;color:#e8ebe6}
+.side-ptt small{font-size:9px;font-weight:800;letter-spacing:1px;color:#9aa0a6}
+.side-ptt.pressed,.radio.talking .side-ptt{width:36px}
+.side-ptt.pressed small,.radio.talking .side-ptt small{color:#ffd6d2}
+.side-ptt.aligning{width:40px}.side-ptt.aligning b,.side-ptt.aligning small{color:#2a1405}
