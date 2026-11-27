@@ -191,3 +191,9 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .power-key:active{transform:translateY(2px);box-shadow:0 1px 3px #000a,inset 0 0 0 3px #0e1011,inset 0 0 0 5px #3a3f44,0 0 0 2px #000}
 .device-top{padding-bottom:10px}
 #speaker-sub{transition:color .2s}
+/* slimmer side PTT key that stays clear of the radio body */
+.side-ptt{width:14px;border-radius:8px 0 0 8px}
+.side-ptt b{font-size:9px;letter-spacing:1.5px}
+.side-ptt.pressed,.radio.talking .side-ptt{width:18px}
+.side-ptt.aligning{width:22px}
+@media(max-width:979px){.radio{padding-right:max(18px,env(safe-area-inset-right))}}
