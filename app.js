@@ -466,15 +466,23 @@ function setSideTop(percent) {
   return value;
 }
 setSideTop(Number(localStorage.getItem("talkwave-side-top")) || SIDE_DEFAULT);
+// Which screen edge the key sits on: right (default) or left for phones with the volume rocker on the left.
+function setSideEdge(edge) {
+  document.documentElement.classList.toggle("side-left", edge === "left");
+  localStorage.setItem("talkwave-side-edge", edge);
+}
+setSideEdge(localStorage.getItem("talkwave-side-edge") === "left" ? "left" : "right");
 $("#brand").addEventListener("click", () => {
   aligning = !aligning;
   sidePtt.classList.toggle("aligning", aligning);
-  notify(aligning ? "Drag the orange side key until it sits next to your Volume-down button, then tap the name again." : "Side key position saved.");
+  notify(aligning ? "Drag the orange side key next to your Volume-down button. Drag it across the screen to switch it to the left or right edge. Tap the name again when done." : "Side key position saved.");
 });
 sidePtt.addEventListener("pointermove", (event) => {
   if (!aligning || !event.buttons) return;
   const value = setSideTop((event.clientY / window.innerHeight) * 100);
   localStorage.setItem("talkwave-side-top", value.toFixed(1));
+  const edge = event.clientX < window.innerWidth / 2 ? "left" : "right";
+  if (document.documentElement.classList.contains("side-left") !== (edge === "left")) setSideEdge(edge);
 });
 sidePtt.addEventListener("pointerdown", (event) => {
   if (aligning) { event.preventDefault(); sidePtt.setPointerCapture?.(event.pointerId); return; }
