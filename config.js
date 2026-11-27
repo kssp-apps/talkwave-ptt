@@ -5,5 +5,5 @@ window.TALKWAVE_CONFIG = Object.freeze({
   supabasePublishableKey: "sb_publishable_gGk99xzW5DxLI_MjLpCSUQ_aN0PL2Cu",
   displayName: "Guest",
   // Public web address of this app (e.g. https://talkwave.pages.dev). Used for invite links.
-  publicUrl: "https://kssp-apps.github.io/talkwave-site/",
+  publicUrl: "https://kssp-apps.github.io/talkwave-ptt/",
 });
