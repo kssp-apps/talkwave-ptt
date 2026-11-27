@@ -3,9 +3,12 @@
   "appName": "Talkwave-PTT",
   "webDir": "www",
   "ios": {
-    "contentInset": "always"
+    "contentInset": "never",
+    "backgroundColor": "#111314"
   },
   "android": {
-    "allowMixedContent": false
-  }
+    "allowMixedContent": false,
+    "backgroundColor": "#111314"
+  },
+  "backgroundColor": "#111314"
 }
