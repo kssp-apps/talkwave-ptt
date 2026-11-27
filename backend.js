@@ -79,9 +79,26 @@
   // When the channel is clear everyone is audible, so the first syllable is never cut off waiting for a signal.
   function applyAudible() {
     peers.forEach((peer, id) => {
-      if (peer.audio) peer.audio.muted = audibleIds.size > 0 && !audibleIds.has(id);
+      if (peer.audio) peer.audio.muted = outputMuted || (audibleIds.size > 0 && !audibleIds.has(id));
     });
   }
+  let outputMuted = false;
+  let playbackBlocked = false;
+  // Try to (re)start every incoming voice stream. Browsers only allow this after the user has tapped the page.
+  function resumeAudio() {
+    peers.forEach((peer) => {
+      if (!peer.audio || !peer.audio.paused) return;
+      peer.audio.play().then(() => { playbackBlocked = false; }).catch(() => {
+        playbackBlocked = true;
+        callbacks.onVoicePlaybackBlocked?.();
+      });
+    });
+  }
+  function setOutputMuted(muted) {
+    outputMuted = muted;
+    applyAudible();
+  }
+
   function setAudible(ids) {
     audibleIds = new Set(ids);
     applyAudible();
@@ -132,7 +149,7 @@
       }
       peer.audio.srcObject = event.streams[0] || new MediaStream([event.track]);
       applyAudible();
-      peer.audio.play().catch(() => callbacks.onVoicePlaybackBlocked?.());
+      peer.audio.play().then(() => { playbackBlocked = false; }).catch(() => { playbackBlocked = true; callbacks.onVoicePlaybackBlocked?.(); });
     };
     pc.onconnectionstatechange = () => callbacks.onLinks?.();
     callbacks.onLinks?.();
@@ -372,6 +389,9 @@
     links,
     linkStats,
     relayAvailable: () => relayAvailable,
+    resumeAudio,
+    setOutputMuted,
+    playbackBlocked: () => playbackBlocked,
     isConnected: () => roomConnected,
     clientId: () => clientId,
     talkStartedAt: () => talkStartedAt,

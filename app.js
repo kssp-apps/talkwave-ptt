@@ -154,7 +154,7 @@ function connect() {
     onTalking: ({ senderId, name, on, at }) => (on ? addTalker(senderId, name, at) : releaseTalker(senderId)),
     onLinks: () => renderSoon(),
     onError: (message) => notify(message),
-    onVoicePlaybackBlocked: () => notify("Tap anywhere to allow channel audio."),
+    onVoicePlaybackBlocked: () => { state.audioBlocked = true; renderSoon(); },
   });
 }
 
@@ -175,6 +175,7 @@ function addTalker(id, name, at) {
     }
   }
   if (wasClear && state.mode === "idle") beep("in");
+  backend?.resumeAudio?.(); // make sure the speaker's voice is actually playing
   render();
 }
 function releaseTalker(id) {
@@ -217,10 +218,10 @@ function render() {
     $("#speaker-sub").textContent = "KEEP HOLDING";
   } else if (busy) {
     $("#speaker-name").textContent = `RX ◂ ${name(others[0].name)}`;
-    $("#speaker-sub").textContent = "CHANNEL BUSY";
+    $("#speaker-sub").textContent = state.audioBlocked ? "TAP SCREEN FOR SOUND" : "CHANNEL BUSY";
   } else {
     $("#speaker-name").textContent = "READY";
-    $("#speaker-sub").textContent = backend?.configured() ? "HOLD PTT TO TALK" : "DEMO · NO SERVER";
+    $("#speaker-sub").textContent = state.audioBlocked ? "TAP SCREEN FOR SOUND" : backend?.configured() ? "HOLD PTT TO TALK" : "DEMO · NO SERVER";
   }
   pttLabel.textContent = state.mode === "talking" ? "ON AIR" : state.mode === "connecting" ? "WAIT" : busy ? "BUSY" : "HOLD TO TALK";
   const modeTag = $("#mode-tag");
@@ -460,6 +461,8 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) warm
 // Browsers only allow audio after a user gesture; resume on the first tap.
 document.addEventListener("pointerdown", () => {
   warmMic();
+  backend?.resumeAudio?.();
+  if (state.audioBlocked) { state.audioBlocked = false; renderSoon(); }
   audioContext?.state === "suspended" && audioContext.resume();
   document.querySelectorAll("audio").forEach((a) => a.paused && a.play().catch(() => {}));
 }, { capture: true });
@@ -633,3 +636,25 @@ setInterval(ensureConnected, 15000);
 // Apply the saved power state on launch.
 if (state.power) keepAlive(true);
 else { document.documentElement.classList.add("powered-off"); setPower(false); }
+
+/* ---------- web: speaker on / mute (browsers can't pick the earpiece) ---------- */
+if (!audioRoute) {
+  let speakerOn = localStorage.getItem("talkwave-speaker") !== "off";
+  const applyWebSpeaker = () => {
+    backend?.setOutputMuted?.(!speakerOn);
+    $("#route-tag").textContent = speakerOn ? "SPK" : "MUTE";
+    const key = $("#speaker-toggle");
+    key.setAttribute("aria-checked", String(speakerOn));
+    key.setAttribute("aria-label", speakerOn ? "Mute channel voice" : "Turn speaker on");
+    key.textContent = speakerOn ? "SPKR" : "MUTE";
+  };
+  applyWebSpeaker();
+  $("#speaker-toggle").addEventListener("click", () => {
+    speakerOn = !speakerOn;
+    localStorage.setItem("talkwave-speaker", speakerOn ? "on" : "off");
+    applyWebSpeaker();
+    backend?.resumeAudio?.();
+    beep("key");
+    notify(speakerOn ? "Speaker on." : "Channel voice muted.");
+  });
+}
