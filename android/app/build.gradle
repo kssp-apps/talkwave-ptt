@@ -1,5 +1,9 @@
 apply plugin: 'com.android.application'
 
+def uploadKeyFile = new File(System.getProperty("user.home"), ".talkwave-keys/keystore.properties")
+def uploadKey = new Properties()
+if (uploadKeyFile.exists()) uploadKeyFile.withInputStream { uploadKey.load(it) }
+
 android {
     namespace = "app.talkwave.walkie"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,8 +20,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (uploadKeyFile.exists()) {
+            release {
+                storeFile file(uploadKey["storeFile"])
+                storePassword uploadKey["storePassword"]
+                keyAlias uploadKey["keyAlias"]
+                keyPassword uploadKey["keyPassword"]
+            }
+        }
+    }
     buildTypes {
         release {
+            if (uploadKeyFile.exists()) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
