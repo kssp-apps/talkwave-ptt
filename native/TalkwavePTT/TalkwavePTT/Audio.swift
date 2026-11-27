@@ -82,17 +82,54 @@ enum Tone {
     private static var players: [AVAudioPlayer] = []
     private static var cache: [Kind: Data] = [:]
 
+    /// Choices shown under the BEEP key (same list as the web app). Step = (Hz, seconds, gap);
+    /// 0 Hz = squelch noise, negative Hz = soft sine instead of a square tone.
+    typealias Step = (Double, Double, Double)
+    struct Group { let kind: Kind; let key: String; let title: String; let options: [(String, [Step])] }
+    static let groups: [Group] = [
+        Group(kind: .start, key: "start", title: "Press to talk", options: [
+            ("Talk-permit chirps", [(1200, 0.045, 0.03), (1200, 0.045, 0.03), (1600, 0.07, 0)]),
+            ("Single beep", [(1000, 0.08, 0)]),
+            ("Quick double beep", [(910, 0.06, 0.04), (910, 0.06, 0)]),
+            ("Rising chirp", [(800, 0.04, 0), (1100, 0.04, 0), (1500, 0.05, 0)]),
+            ("Soft blip", [(-1300, 0.07, 0)]),
+            ("None", [])]),
+        Group(kind: .end, key: "end", title: "Release (roger beep)", options: [
+            ("High-low two-tone", [(1800, 0.06, 0), (1150, 0.11, 0)]),
+            ("Classic roger beep", [(1500, 0.15, 0)]),
+            ("Low-high two-tone", [(1000, 0.07, 0), (1600, 0.09, 0)]),
+            ("Quindar tone", [(-2525, 0.25, 0)]),
+            ("Static tail", [(0, 0.22, 0)]),
+            ("None", [])]),
+        Group(kind: .inbound, key: "in", title: "Someone starts talking", options: [
+            ("Static burst + click", [(0, 0.07, 0), (1000, 0.05, 0)]),
+            ("Static burst", [(0, 0.09, 0)]),
+            ("Soft double beep", [(880, 0.05, 0.03), (-1320, 0.06, 0)]),
+            ("None", [])]),
+        Group(kind: .outbound, key: "out", title: "Someone stops talking", options: [
+            ("Static tail", [(0, 0.22, 0)]),
+            ("Roger beep + static", [(1500, 0.1, 0), (0, 0.18, 0)]),
+            ("Short static", [(0, 0.1, 0)]),
+            ("None", [])]),
+    ]
+
+    static func choice(_ key: String) -> Int { UserDefaults.standard.integer(forKey: "sound.\(key)") }
+    static func setChoice(_ key: String, _ index: Int) {
+        UserDefaults.standard.set(index, forKey: "sound.\(key)")
+        cache.removeAll()
+    }
+
     static func play(_ kind: Kind, enabled: Bool) {
         guard enabled else { return }
-        // Same radio sounds as the web app: (Hz, seconds, gap); 0 Hz = squelch noise.
-        let freqs: [(Double, Double, Double)] = switch kind {
-        case .start: [(1200, 0.045, 0.03), (1200, 0.045, 0.03), (1600, 0.07, 0)]   // talk permit
-        case .end: [(1800, 0.06, 0), (1150, 0.11, 0)]                              // roger beep
-        case .inbound: [(0, 0.07, 0), (1000, 0.05, 0)]                             // squelch opens
-        case .outbound: [(0, 0.22, 0)]                                             // squelch tail
-        case .key: [(2000, 0.025, 0)]                                              // click
+        let steps: [Step]
+        if let group = groups.first(where: { $0.kind == kind }) {
+            let index = choice(group.key)
+            steps = group.options.indices.contains(index) ? group.options[index].1 : group.options[0].1
+        } else {
+            steps = [(2000, 0.025, 0)] // key click
         }
-        if cache[kind] == nil { cache[kind] = wav(freqs) }
+        guard !steps.isEmpty else { return }
+        if cache[kind] == nil { cache[kind] = wav(steps) }
         guard let data = cache[kind], let player = try? AVAudioPlayer(data: data) else { return }
         player.volume = 0.6
         player.play()
@@ -100,7 +137,7 @@ enum Tone {
         players.removeAll { !$0.isPlaying && $0 !== player }
     }
 
-    private static func wav(_ steps: [(Double, Double, Double)]) -> Data {
+    private static func wav(_ steps: [Step]) -> Data {
         let rate = 22_050.0
         var samples: [Int16] = []
         var lowpass = 0.0
@@ -109,10 +146,11 @@ enum Tone {
             for i in 0..<count {
                 let t = Double(i) / rate
                 let value: Double
-                if f > 0 {
-                    // square wave with 4 ms fade in/out, like a radio's tone generator
-                    let edge = min(1, t / 0.004, (length - t) / 0.008)
-                    value = (sin(2 * .pi * f * t) >= 0 ? 1 : -1) * max(0, edge) * 4_500
+                if f != 0 {
+                    // square wave (or soft sine for negative Hz) with short fades, like a radio's tone generator
+                    let edge = max(0, min(1, t / 0.004, (length - t) / 0.008))
+                    let wave = sin(2 * .pi * abs(f) * t)
+                    value = f > 0 ? (wave >= 0 ? 1 : -1) * edge * 4_500 : wave * edge * 11_000
                 } else {
                     // band-limited hiss that decays: squelch burst
                     let white = Double.random(in: -1...1)

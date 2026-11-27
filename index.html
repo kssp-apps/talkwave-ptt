@@ -84,7 +84,7 @@
           <h2>Keyboard</h2>
           <p><kbd>Space</kbd> hold to talk</p>
           <p><kbd>←</kbd> <kbd>→</kbd> change channel</p>
-          <p><kbd>N</kbd> new channel · <kbd>I</kbd> invite · <kbd>B</kbd> beeps</p>
+          <p><kbd>N</kbd> new channel · <kbd>I</kbd> invite · <kbd>B</kbd> sounds</p>
           <p class="site-links"><a href="download/">Get the apps</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a></p>
         </section>
       </aside>
@@ -106,6 +106,16 @@
         <label>Channel name<input id="new-channel-name" maxlength="28" placeholder="Family group" autocomplete="off" /></label>
         <label>Invite code <small>(leave empty to create a new private code)</small><input id="new-channel-code" maxlength="24" placeholder="e.g. k7p2-x9qa" autocomplete="off" autocapitalize="off" /></label>
         <div class="dialog-actions"><button type="button" value="cancel" class="ghost" id="channel-cancel">Cancel</button><button type="submit" value="ok" id="channel-ok">Save</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="sound-dialog" class="sound-dialog">
+      <form method="dialog">
+        <h2>Radio sounds</h2>
+        <label class="switch-row"><span>Beeps on</span><input type="checkbox" id="sounds-on" /></label>
+        <small>Tap a sound to hear it and use it.</small>
+        <div id="sound-groups"></div>
+        <div class="dialog-actions"><button type="button" id="sound-done">Done</button></div>
       </form>
     </dialog>
 

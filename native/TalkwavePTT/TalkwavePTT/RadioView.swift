@@ -98,6 +98,7 @@ struct RadioView: View {
     @State private var showNew = false
     @State private var showUsers = false
     @State private var showName = false
+    @State private var showSounds = false
     @State private var draftName = ""
 
     var body: some View {
@@ -113,7 +114,7 @@ struct RadioView: View {
                 KeyButton(title: "NEW", tint: .accent, pill: true) { showNew = true }
                 if compact { KeyButton(title: "USERS", tint: .accent, pill: true) { showUsers = true } }
                 ShareLink(item: radio.inviteText()) { KeyLabel(title: "INVITE", pill: true) }.buttonStyle(.plain)
-                KeyButton(title: "BEEP", tint: radio.beeps ? .keyInk : .gray, pill: true) { radio.toggleBeeps() }
+                KeyButton(title: "BEEP", tint: radio.beeps ? .keyInk : .gray, pill: true) { showSounds = true }
                 KeyButton(title: radio.speakerOn ? "SPKR" : speakerOffLabel, tint: radio.speakerOn ? .keyInk : Color(red: 0.5, green: 0.83, blue: 1), pill: true) { radio.toggleSpeaker() }
             }
             PTTBar().frame(maxHeight: compact ? .infinity : 150).frame(minHeight: 110)
@@ -133,6 +134,7 @@ struct RadioView: View {
         .saturation(radio.power ? 1 : 0.2)
         .sheet(isPresented: $showNew) { NewChannelSheet() }
         .sheet(isPresented: $showUsers) { MembersSheet() }
+        .sheet(isPresented: $showSounds) { SoundsSheet() }
         .alert("Your name on the channel", isPresented: $showName) {
             TextField("Name", text: $draftName)
             Button("Save") { radio.setName(draftName) }
@@ -540,5 +542,46 @@ struct ConsoleView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 18).fill(Color(red: 0.11, green: 0.12, blue: 0.13).opacity(0.9)))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.keyHi))
+    }
+}
+
+
+/// BEEP key: pick the radio sound for each moment, any time.
+struct SoundsSheet: View {
+    @EnvironmentObject var radio: RadioModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var choices: [String: Int] = Dictionary(uniqueKeysWithValues: Tone.groups.map { ($0.key, Tone.choice($0.key)) })
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Beeps on", isOn: Binding(get: { radio.beeps }, set: { if $0 != radio.beeps { radio.toggleBeeps() } }))
+                        .tint(.ptt)
+                } footer: { Text("Tap a sound to hear it and use it.") }
+                ForEach(Tone.groups, id: \.key) { group in
+                    Section(group.title) {
+                        ForEach(group.options.indices, id: \.self) { index in
+                            Button {
+                                choices[group.key] = index
+                                Tone.setChoice(group.key, index)
+                                Tone.play(group.kind, enabled: true)
+                            } label: {
+                                HStack {
+                                    Text(group.options[index].0).foregroundStyle(.primary)
+                                    Spacer()
+                                    if choices[group.key] == index { Image(systemName: "checkmark").foregroundStyle(Color.ptt) }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Radio sounds")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .frame(minWidth: 360, minHeight: 520)
     }
 }

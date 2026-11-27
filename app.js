@@ -255,18 +255,51 @@ function render() {
 }
 
 /* ---------- sounds ---------- */
-// Radio-style sounds. Each step: [frequency Hz (0 = squelch noise), length s, gap after s].
-// start = talk-permit chirps, end = roger beep, in = squelch opens, out = squelch tail, key = button click.
-const RADIO_SOUNDS = {
-  start: [[1200, 0.045, 0.03], [1200, 0.045, 0.03], [1600, 0.07, 0]],
-  end: [[1800, 0.06, 0], [1150, 0.11, 0]],
-  in: [[0, 0.07, 0], [1000, 0.05, 0]],
-  out: [[0, 0.22, 0]],
-  key: [[2000, 0.025, 0]],
+// Radio-style sounds, chosen per moment from the BEEP key. Each step: [Hz (0 = squelch noise), length s, gap s, wave].
+const SOUND_OPTIONS = {
+  start: { title: "Press to talk", options: [
+    ["Talk-permit chirps", [[1200, 0.045, 0.03], [1200, 0.045, 0.03], [1600, 0.07, 0]]],
+    ["Single beep", [[1000, 0.08, 0]]],
+    ["Quick double beep", [[910, 0.06, 0.04], [910, 0.06, 0]]],
+    ["Rising chirp", [[800, 0.04, 0], [1100, 0.04, 0], [1500, 0.05, 0]]],
+    ["Soft blip", [[1300, 0.07, 0, "sine"]]],
+    ["None", []],
+  ] },
+  end: { title: "Release (roger beep)", options: [
+    ["High-low two-tone", [[1800, 0.06, 0], [1150, 0.11, 0]]],
+    ["Classic roger beep", [[1500, 0.15, 0]]],
+    ["Low-high two-tone", [[1000, 0.07, 0], [1600, 0.09, 0]]],
+    ["Quindar tone", [[2525, 0.25, 0, "sine"]]],
+    ["Static tail", [[0, 0.22, 0]]],
+    ["None", []],
+  ] },
+  in: { title: "Someone starts talking", options: [
+    ["Static burst + click", [[0, 0.07, 0], [1000, 0.05, 0]]],
+    ["Static burst", [[0, 0.09, 0]]],
+    ["Soft double beep", [[880, 0.05, 0.03], [1320, 0.06, 0, "sine"]]],
+    ["None", []],
+  ] },
+  out: { title: "Someone stops talking", options: [
+    ["Static tail", [[0, 0.22, 0]]],
+    ["Roger beep + static", [[1500, 0.1, 0], [0, 0.18, 0]]],
+    ["Short static", [[0, 0.1, 0]]],
+    ["None", []],
+  ] },
 };
+const KEY_CLICK = [[2000, 0.025, 0]];
+const soundChoice = (() => { try { return JSON.parse(localStorage.getItem("talkwave-sounds")) || {}; } catch { return {}; } })();
+function soundSteps(kind) {
+  if (kind === "key") return KEY_CLICK;
+  const group = SOUND_OPTIONS[kind];
+  if (!group) return KEY_CLICK;
+  return (group.options[soundChoice[kind] ?? 0] || group.options[0])[1];
+}
 let noiseBuffer = null;
-function beep(kind) {
-  if (!state.beeps) return;
+function beep(kind, force = false) {
+  if (!state.beeps && !force) return;
+  playSteps(soundSteps(kind));
+}
+function playSteps(steps) {
   try {
     audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
     const ctx = audioContext;
@@ -276,16 +309,17 @@ function beep(kind) {
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
     let t = ctx.currentTime + 0.01;
-    for (const [freq, len, gap] of RADIO_SOUNDS[kind] || RADIO_SOUNDS.key) {
+    for (const [freq, len, gap, wave] of steps) {
       const gain = ctx.createGain();
       let src;
       if (freq) {
         src = ctx.createOscillator();
-        src.type = "square";
+        src.type = wave || "square";
         src.frequency.value = freq;
+        const level = wave ? 0.12 : 0.035;
         gain.gain.setValueAtTime(0.0001, t);
-        gain.gain.linearRampToValueAtTime(0.035, t + 0.004);
-        gain.gain.setValueAtTime(0.035, t + len - 0.008);
+        gain.gain.linearRampToValueAtTime(level, t + 0.004);
+        gain.gain.setValueAtTime(level, t + len - 0.008);
         gain.gain.linearRampToValueAtTime(0.0001, t + len);
       } else {
         src = ctx.createBufferSource();
@@ -511,12 +545,42 @@ $("#me-button").addEventListener("click", () => {
   notify(`You're now ${next}.`);
 });
 
-$("#sound-toggle").addEventListener("click", () => {
-  state.beeps = !state.beeps;
-  localStorage.setItem("talkwave-beeps", state.beeps ? "on" : "off");
+function setBeeps(on) {
+  state.beeps = on;
+  localStorage.setItem("talkwave-beeps", on ? "on" : "off");
   render();
-  beep("start");
+}
+function renderSoundDialog() {
+  $("#sounds-on").checked = state.beeps;
+  const box = $("#sound-groups");
+  box.replaceChildren();
+  for (const [kind, group] of Object.entries(SOUND_OPTIONS)) {
+    const section = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.textContent = group.title;
+    section.append(legend);
+    group.options.forEach(([label], index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.setAttribute("aria-pressed", String((soundChoice[kind] ?? 0) === index));
+      button.addEventListener("click", () => {
+        soundChoice[kind] = index;
+        localStorage.setItem("talkwave-sounds", JSON.stringify(soundChoice));
+        section.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(i === index)));
+        beep(kind, true);
+      });
+      section.append(button);
+    });
+    box.append(section);
+  }
+}
+$("#sound-toggle").addEventListener("click", () => {
+  renderSoundDialog();
+  $("#sound-dialog").showModal();
 });
+$("#sounds-on").addEventListener("change", (event) => { setBeeps(event.target.checked); if (state.beeps) beep("start"); });
+$("#sound-done").addEventListener("click", () => $("#sound-dialog").close());
 
 $("#invite-button").addEventListener("click", async () => {
   const { name, code } = state.current;

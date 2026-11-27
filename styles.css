@@ -204,3 +204,14 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
   .console{width:var(--device-w,380px);height:var(--device-h,auto);max-height:none;overflow:auto}
   .console .panel:nth-child(2){flex:1;overflow:auto}
 }
+
+/* radio sounds picker */
+.sound-dialog{width:min(420px,calc(100vw - 24px));max-height:calc(100dvh - 40px)}
+.sound-dialog form{max-height:calc(100dvh - 40px);overflow:auto}
+.sound-dialog .switch-row{flex-direction:row;align-items:center;justify-content:space-between;font-size:15px}
+.sound-dialog .switch-row input{width:22px;height:22px;accent-color:var(--ptt)}
+#sound-groups{display:flex;flex-direction:column;gap:12px}
+#sound-groups fieldset{border:1px solid #3a3f44;border-radius:12px;padding:8px 10px 10px;margin:0;display:flex;flex-wrap:wrap;gap:6px}
+#sound-groups legend{font-size:11px;font-weight:800;letter-spacing:1.2px;color:#9aa0a6;text-transform:uppercase;padding:0 4px}
+#sound-groups button{border:1px solid #44494e;background:#2c3034;border-radius:16px;padding:7px 11px;font-size:13px;font-weight:700}
+#sound-groups button[aria-pressed="true"]{border-color:var(--ptt);background:#3a2a1d;color:#ffb27a}
