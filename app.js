@@ -1,5 +1,7 @@
 // Talkwave-PTT — push-to-talk only. No text chat, no recordings: voice is live while the button is held.
 const config = window.TALKWAVE_CONFIG || {};
+// Inside the Android/iOS app there is no keyboard hint to show.
+if (window.Capacitor?.isNativePlatform?.()) document.documentElement.classList.add("native-app");
 const backend = window.talkwaveBackend;
 const $ = (selector) => document.querySelector(selector);
 const radio = $("#radio");
