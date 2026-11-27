@@ -35,8 +35,9 @@ struct ContentView: View {
                 if wide {
                     HStack(alignment: .center, spacing: 32) {
                         RadioView(compact: false).frame(width: min(420, geo.size.width * 0.45))
-                        ConsoleView().frame(width: 340)
+                        ConsoleView().frame(width: min(420, geo.size.width * 0.45)).frame(maxHeight: .infinity)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(32)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -149,15 +150,15 @@ struct RadioView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Circle()
-                .fill(radio.mode == .talking ? Color.tx : radio.busyName != nil ? Color.rx : Color(white: 0.12))
-                .frame(width: 11, height: 11)
-                .shadow(color: radio.mode == .talking ? .tx : radio.busyName != nil ? .rx : .clear, radius: 6)
             Image(systemName: "flipphone").foregroundStyle(Color.ptt).font(.system(size: 15, weight: .bold))
             Text("Talkwave-PTT").font(.system(size: compact ? 17 : 15, weight: .bold)).foregroundStyle(radio.aligningSideKey ? Color.ptt : Color(white: 0.8))
                 .lineLimit(1).minimumScaleFactor(0.6).layoutPriority(1)
                 .onTapGesture { if compact { radio.toggleAlignSideKey() } }
             Spacer()
+            Circle()
+                .fill(radio.mode == .talking ? Color.tx : radio.busyName != nil ? Color.rx : Color(white: 0.12))
+                .frame(width: 11, height: 11)
+                .shadow(color: radio.mode == .talking ? .tx : radio.busyName != nil ? .rx : .clear, radius: 6)
             PowerButton()
             Button { draftName = radio.name; showName = true } label: {
                 Text(String(radio.name.prefix(1)).uppercased())
@@ -214,10 +215,10 @@ struct PowerButton: View {
     var body: some View {
         Button { radio.togglePower() } label: {
             Image(systemName: "power")
-                .font(.system(size: 19, weight: .bold))
+                .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(radio.power ? Color.rx : Color.tx)
                 .shadow(color: radio.power ? .rx : .tx, radius: 5)
-                .frame(width: 44, height: 44)
+                .frame(width: 38, height: 38)
                 .background(Circle().fill(RadialGradient(colors: [Color(white: 0.35), Color(white: 0.15), Color(white: 0.08)], center: .init(x: 0.35, y: 0.3), startRadius: 0, endRadius: 30)))
                 .overlay(Circle().stroke(Color.black, lineWidth: 2))
                 .overlay(Circle().inset(by: 4).stroke(Color(white: 0.24), lineWidth: 1.5))
