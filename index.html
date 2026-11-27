@@ -14,7 +14,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Talkwave-PTT" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=mwzblsa6" />
   </head>
   <body>
     <main class="radio" id="radio">
@@ -38,7 +38,7 @@
             <span class="lcd-tag" id="status-pill"><span id="status-text">OFF</span></span>
             <span class="lcd-tag" id="mode-tag">RX</span>
             <span class="lcd-tag beep-tag" id="beep-tag">♪</span>
-            <span class="lcd-tag native-only" id="route-tag">SPK</span>
+            <span class="lcd-tag" id="route-tag">SPK</span>
             <span class="battery" aria-hidden="true"><i></i></span>
           </div>
           <div class="lcd-main">
@@ -60,7 +60,7 @@
           <button class="key key-fn" id="members-key" aria-label="Show members">USERS</button>
           <button class="key key-fn" id="invite-button" aria-label="Invite">INVITE</button>
           <button class="key key-fn" id="sound-toggle" role="switch" aria-checked="true">BEEP</button>
-          <button class="key key-fn native-only" id="speaker-toggle" role="switch" aria-checked="true" aria-label="Loudspeaker">SPKR</button>
+          <button class="key key-fn" id="speaker-toggle" role="switch" aria-checked="true" aria-label="Loudspeaker">SPKR</button>
         </div>
 
         <button class="ptt" id="ptt" aria-label="Hold to talk">
@@ -108,8 +108,8 @@
     </dialog>
 
     <div id="toast" class="toast" role="status"></div>
-    <script src="config.js"></script>
-    <script src="backend.js"></script>
-    <script src="app.js"></script>
+    <script src="config.js?v=mwzblsa6"></script>
+    <script src="backend.js?v=mwzblsa6"></script>
+    <script src="app.js?v=mwzblsa6"></script>
   </body>
 </html>
