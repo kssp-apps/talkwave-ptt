@@ -1,7 +1,11 @@
 {
   "appId": "app.talkwave.walkie",
-  "appName": "Talkwave",
+  "appName": "Talkwave-PTT",
   "webDir": "www",
-  "ios": { "contentInset": "always" },
-  "android": { "allowMixedContent": false }
+  "ios": {
+    "contentInset": "always"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
 }

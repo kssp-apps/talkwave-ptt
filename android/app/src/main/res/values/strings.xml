@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Talkwave</string>
-    <string name="title_activity_main">Talkwave</string>
+    <string name="app_name">Talkwave-PTT</string>
+    <string name="title_activity_main">Talkwave-PTT</string>
     <string name="package_name">app.talkwave.walkie</string>
     <string name="custom_url_scheme">app.talkwave.walkie</string>
 </resources>

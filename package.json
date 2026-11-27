@@ -1,18 +1,20 @@
 {
-  "name": "talkwave",
+  "name": "talkwave-ptt",
   "version": "1.0.0",
   "private": true,
-  "description": "Talkwave walkie-talkie: web, Android and iOS (Capacitor)",
+  "description": "Talkwave-PTT push-to-talk walkie-talkie: web, Android, iOS, iPadOS and macOS",
   "scripts": {
-    "build": "rm -rf www && mkdir -p www && cp index.html app.js backend.js config.js styles.css favicon.svg www/",
+    "build": "rm -rf www && mkdir -p www/vendor && cp index.html app.js backend.js config.js styles.css favicon.svg manifest.webmanifest icon-192.png icon-512.png www/ && cp vendor/supabase.js www/vendor/",
     "sync": "npm run build && cap sync",
     "ios": "npm run sync && cap open ios",
-    "android": "npm run sync && cap open android"
+    "android": "npm run sync && cap open android",
+    "vendor": "cp node_modules/@supabase/supabase-js/dist/umd/supabase.js vendor/supabase.js"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
     "@capacitor/core": "^8.6.3",
-    "@capacitor/ios": "^8.6.3"
+    "@capacitor/ios": "^8.6.3",
+    "@supabase/supabase-js": "^2.119.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.3"

@@ -11,6 +11,12 @@
   let remoteAudio = new Map();
   let pendingCandidates = new Map();
   let talkGeneration = 0;
+  let audibleIds = new Set();
+
+  function setAudible(ids) {
+    audibleIds = new Set(ids);
+    remoteAudio.forEach((audio, id) => { audio.muted = !audibleIds.has(id); });
+  }
 
   const configured = () => Boolean(config.supabaseUrl && config.supabasePublishableKey);
 
@@ -19,10 +25,10 @@
     if (sdkPromise) return sdkPromise;
     sdkPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+      script.src = "vendor/supabase.js"; // bundled copy, no third-party CDN at runtime
       script.async = true;
       script.onload = () => window.supabase?.createClient ? resolve(window.supabase) : reject(new Error("Supabase client did not load."));
-      script.onerror = () => reject(new Error("Couldn’t load the Supabase client. Check your internet connection."));
+      script.onerror = () => reject(new Error("Couldn’t load the realtime client."));
       document.head.append(script);
     });
     return sdkPromise;
@@ -70,6 +76,8 @@
         remoteAudio.set(peerId, audio);
       }
       audio.srcObject = event.streams[0] || new MediaStream([event.track]);
+      // Only the person who currently holds the channel is audible; this stops anyone streaming past the speaker lock.
+      audio.muted = !audibleIds.has(peerId);
       audio.play().catch(() => callbacks.onVoicePlaybackBlocked?.());
     };
     connection.onconnectionstatechange = () => {
@@ -173,10 +181,15 @@
       activeChannel = channel;
       channel
         .on("broadcast", { event: "talking" }, ({ payload }) => {
-          if (!payload || payload.senderId === clientId) return;
+          if (!payload || typeof payload.senderId !== "string" || payload.senderId === clientId) return;
+          // Ignore senders who are not in the channel's presence list (spoofed IDs).
+          if (!channel.presenceState()[payload.senderId]) return;
+          const now = Date.now();
+          const at = Number(payload.at);
+          payload.at = Number.isFinite(at) && Math.abs(now - at) < 10000 ? at : now;
           callbacks.onTalking?.({ senderId: payload.senderId, name: String(payload.name || "Guest").slice(0, 32), on: Boolean(payload.on), at: Number(payload.at) || Date.now() });
         })
-        .on("broadcast", { event: "rtc-signal" }, ({ payload }) => handleSignal(payload || {}))
+        .on("broadcast", { event: "rtc-signal" }, ({ payload }) => { if (payload && channel.presenceState()[payload.from]) handleSignal(payload); })
         .on("presence", { event: "sync" }, () => {
           if (channel !== activeChannel) return;
           const state = channel.presenceState();
@@ -247,5 +260,5 @@
     }));
   }
 
-  window.talkwaveBackend = { configured, connect, disconnect, startTalking, stopTalking, isConnected: () => roomConnected, peers: () => [...peerConnections.entries()].map(([id, c]) => ({ id, state: c.connectionState, senders: c.getSenders().map((s) => s.track?.readyState || "none") })), clientId: () => clientId, talkStartedAt: () => talkStartedAt };
+  window.talkwaveBackend = { configured, setAudible, connect, disconnect, startTalking, stopTalking, isConnected: () => roomConnected, peers: () => [...peerConnections.entries()].map(([id, c]) => ({ id, state: c.connectionState, senders: c.getSenders().map((s) => s.track?.readyState || "none") })), clientId: () => clientId, talkStartedAt: () => talkStartedAt };
 })();

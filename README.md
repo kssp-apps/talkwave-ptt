@@ -1,6 +1,6 @@
-# TalkWave
+# Talkwave-PTT
 
-TalkWave is a push-to-talk walkie-talkie for web, Android and iPhone. There is no text chat and nothing is recorded: you hold the big button, everyone in the channel hears you live, and you release to hand the channel back.
+Talkwave-PTT is a push-to-talk walkie-talkie for web, Android and iPhone. There is no text chat and nothing is recorded: you hold the big button, everyone in the channel hears you live, and you release to hand the channel back.
 
 - **Channels with invite codes.** Tap ＋ to create a channel (it gets a random private code) or join one by code. Tap Invite to share the code or link.
 - **One speaker at a time.** While someone is talking the button shows "Channel busy". If two people press together, whoever started first keeps the channel. Each turn is capped at 60 seconds.
