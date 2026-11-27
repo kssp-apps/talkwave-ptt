@@ -14,7 +14,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Talkwave-PTT" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="stylesheet" href="styles.css?v=mwzip9mk" />
+    <link rel="stylesheet" href="styles.css?v=mwzir0gi" />
   </head>
   <body>
     <main class="radio" id="radio">
@@ -111,17 +111,23 @@
 
     <dialog id="sound-dialog" class="sound-dialog">
       <form method="dialog">
-        <h2>Radio sounds</h2>
+        <h2>Radio settings</h2>
         <label class="switch-row"><span>Beeps on</span><input type="checkbox" id="sounds-on" /></label>
         <small>Tap a sound to hear it and use it.</small>
+        <fieldset class="ptt-key-choice" id="ptt-key-choice">
+          <legend>Hardware PTT button</legend>
+          <button type="button" data-key="down">Volume down</button>
+          <button type="button" data-key="up">Volume up</button>
+          <button type="button" data-key="off">Off</button>
+        </fieldset>
         <div id="sound-groups"></div>
         <div class="dialog-actions"><button type="button" id="sound-done">Done</button></div>
       </form>
     </dialog>
 
     <div id="toast" class="toast" role="status"></div>
-    <script src="config.js?v=mwzip9mk"></script>
-    <script src="backend.js?v=mwzip9mk"></script>
-    <script src="app.js?v=mwzip9mk"></script>
+    <script src="config.js?v=mwzir0gi"></script>
+    <script src="backend.js?v=mwzir0gi"></script>
+    <script src="app.js?v=mwzir0gi"></script>
   </body>
 </html>
