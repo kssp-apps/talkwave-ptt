@@ -43,7 +43,7 @@ struct ContentView: View {
                 } else {
                     RadioView(compact: true)
                         .padding(.horizontal, 12)
-                        .padding(.trailing, 8)
+                        .padding(radio.sideKeyLeft ? .leading : .trailing, 8)
                         .padding(.top, 28)
                         .padding(.bottom, 8)
                 }
@@ -126,8 +126,8 @@ struct RadioView: View {
         .overlay(alignment: .topTrailing) {
             if compact {
                 GeometryReader { geo in
-                    SidePTT(height: geo.size.height)
-                        .position(x: geo.size.width + 13, y: geo.size.height * radio.sideKeyPosition)
+                    SidePTT(height: geo.size.height, radioWidth: geo.size.width)
+                        .position(x: radio.sideKeyLeft ? -13 : geo.size.width + 13, y: geo.size.height * radio.sideKeyPosition)
                 }
             }
         }
@@ -409,20 +409,27 @@ struct PTTBar: View {
 struct SidePTT: View {
     @EnvironmentObject var radio: RadioModel
     let height: CGFloat
+    var radioWidth: CGFloat? = nil
     @State private var holding = false
     var body: some View {
         let on = holding || radio.mode == .talking
         let aligning = radio.aligningSideKey
-        UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 8, topTrailingRadius: 8)
+        let left = radio.sideKeyLeft
+        UnevenRoundedRectangle(topLeadingRadius: left ? 8 : 0, bottomLeadingRadius: left ? 8 : 0, bottomTrailingRadius: left ? 0 : 8, topTrailingRadius: left ? 0 : 8)
             .fill(aligning ? AnyShapeStyle(Color.ptt) : on ? AnyShapeStyle(LinearGradient(colors: [.tx, Color(red: 0.35, green: 0.06, blue: 0.04)], startPoint: .leading, endPoint: .trailing))
                   : AnyShapeStyle(LinearGradient(colors: [Color(white: 0.23), Color(white: 0.09)], startPoint: .leading, endPoint: .trailing)))
             .frame(width: aligning ? 22 : on ? 18 : 14, height: 120)
-            .overlay(Text("PTT").font(.system(size: 9, weight: .black)).kerning(1.5).foregroundStyle(on ? .white : Color(white: 0.6)).rotationEffect(.degrees(90)).fixedSize())
+            .overlay(Text("PTT").font(.system(size: 9, weight: .black)).kerning(1.5).foregroundStyle(on ? .white : Color(white: 0.6)).rotationEffect(.degrees(left ? -90 : 90)).fixedSize())
             .shadow(color: on ? .tx.opacity(0.7) : .black.opacity(0.6), radius: on ? 10 : 4)
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("radio"))
                 .onChanged { value in
                     if aligning {
                         radio.sideKeyPosition = min(0.9, max(0.08, value.location.y / max(height, 1)))
+                        // drag across the screen to move the key to the other edge
+                        if let width = radioWidth {
+                            let wantLeft = value.location.x < width / 2
+                            if wantLeft != radio.sideKeyLeft { radio.sideKeyLeft = wantLeft }
+                        }
                     } else if !holding { holding = true; radio.beginTalking() }
                 }
                 .onEnded { _ in if !aligning { holding = false; radio.stopTalking() } })

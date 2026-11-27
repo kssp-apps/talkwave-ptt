@@ -215,3 +215,10 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 #sound-groups legend{font-size:11px;font-weight:800;letter-spacing:1.2px;color:#9aa0a6;text-transform:uppercase;padding:0 4px}
 #sound-groups button{border:1px solid #44494e;background:#2c3034;border-radius:16px;padding:7px 11px;font-size:13px;font-weight:700}
 #sound-groups button[aria-pressed="true"]{border-color:var(--ptt);background:#3a2a1d;color:#ffb27a}
+
+/* side key on the left edge (phones with the volume rocker on the left) */
+.side-left .side-ptt{right:auto;left:0;border-radius:0 8px 8px 0;background:linear-gradient(90deg,#16181a,#3a3f44);box-shadow:inset 2px 0 0 #000,inset -2px 0 0 #ffffff1a,4px 0 12px #0008}
+.side-left .side-ptt span{writing-mode:vertical-lr;transform:rotate(180deg)}
+.side-left .side-ptt.pressed,.side-left .radio.talking .side-ptt{background:linear-gradient(90deg,#5a0f0a,var(--tx));box-shadow:6px 0 20px #ff3b2f99}
+.side-left .side-ptt.aligning{background:linear-gradient(90deg,#3a2a10,var(--ptt));box-shadow:6px 0 20px #e8711d99}
+@media(max-width:979px){.side-left .radio{padding-right:max(12px,env(safe-area-inset-right));padding-left:max(18px,env(safe-area-inset-left))}}

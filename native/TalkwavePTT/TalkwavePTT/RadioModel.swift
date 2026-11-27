@@ -41,6 +41,7 @@ final class RadioModel: ObservableObject {
     /// Vertical position of the side PTT key (0…1 of the radio height), saved per device.
     @Published var sideKeyPosition: Double
     @Published var aligningSideKey = false
+    @Published var sideKeyLeft: Bool = UserDefaults.standard.bool(forKey: "sideKeyLeft")
     @Published private(set) var micLevel: Double = 0
     @Published private(set) var route: AudioRoute.Route = .speaker
 
@@ -276,8 +277,8 @@ final class RadioModel: ObservableObject {
 
     func toggleAlignSideKey() {
         aligningSideKey.toggle()
-        if aligningSideKey { show("Drag the orange side key level with your phone's side button, then tap the name again.") }
-        else { defaults.set(sideKeyPosition, forKey: "sideKeyPosition"); show("Side key position saved.") }
+        if aligningSideKey { show("Drag the orange side key level with your phone's side button. Drag it across to switch edges. Tap the name again when done.") }
+        else { defaults.set(sideKeyPosition, forKey: "sideKeyPosition"); defaults.set(sideKeyLeft, forKey: "sideKeyLeft"); show("Side key position saved.") }
     }
 
     func togglePower() {
