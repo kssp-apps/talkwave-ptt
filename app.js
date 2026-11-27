@@ -2,6 +2,8 @@
 const config = window.TALKWAVE_CONFIG || {};
 // Inside the Android/iOS app there is no keyboard hint to show.
 if (window.Capacitor?.isNativePlatform?.()) document.documentElement.classList.add("native-app");
+const audioRoute = window.Capacitor?.Plugins?.AudioRoute;
+if (audioRoute) document.documentElement.classList.add("has-audio-route");
 const backend = window.talkwaveBackend;
 const $ = (selector) => document.querySelector(selector);
 const radio = $("#radio");
@@ -21,6 +23,7 @@ const state = {
   beeps: localStorage.getItem("talkwave-beeps") !== "off",
   stream: null,
   talkStarted: 0,
+  power: localStorage.getItem("talkwave-power") !== "off",
   ticker: null,
   meter: null,
 };
@@ -101,6 +104,7 @@ function selectChannel(code) {
   renderChannels();
   render();
   connect();
+  if (state.power && typeof keepAlive === "function") keepAlive(true);
 }
 
 function addChannel(name, code) {
@@ -126,6 +130,8 @@ function setStatus(kind, text) {
 }
 
 function connect() {
+  if (!state.power) return;
+  state.connectAt = Date.now();
   if (!backend?.configured()) {
     setStatus("warn", "Demo");
     state.members = [{ id: "me", name: state.name, self: true }];
@@ -322,6 +328,7 @@ function stopMeter() {
 /* ---------- push to talk ---------- */
 async function beginTalking() {
   if (state.mode !== "idle") return;
+  if (!state.power) { notify("The radio is off. Press ⏻ to turn it on."); return; }
   if (state.talkers.size) {
     notify(`${[...state.talkers.values()][0].name} is talking — wait for them to release.`);
     if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(60);
@@ -532,3 +539,97 @@ dialog.addEventListener("close", () => {
 
 // If microphone access was granted before, get the mic ready right away.
 navigator.permissions?.query({ name: "microphone" }).then((status) => { if (status.state === "granted") warmMic(); }).catch(() => {});
+
+/* ---------- loudspeaker / earpiece (Android app) ---------- */
+let speakerChoice = true;
+function showRoute(route, speaker = speakerChoice) {
+  speakerChoice = speaker;
+  const tag = $("#route-tag");
+  tag.textContent = { bluetooth: "BT", headset: "HDST", earpiece: "EAR" }[route] || "SPK";
+  const key = $("#speaker-toggle");
+  key.setAttribute("aria-checked", String(speaker));
+  key.textContent = speaker ? "SPKR" : "EAR";
+}
+if (audioRoute) {
+  audioRoute.getRoute().then(({ speaker, route }) => showRoute(route, speaker)).catch(() => {});
+  $("#speaker-toggle").addEventListener("click", async () => {
+    const on = $("#speaker-toggle").getAttribute("aria-checked") !== "true";
+    try {
+      const { route } = await audioRoute.setSpeaker({ on });
+      showRoute(route, on);
+      beep("key");
+      notify(route === "bluetooth" ? "Bluetooth headset connected — voice plays in the headset." : route === "headset" ? "Headset connected — voice plays in the headset." : on ? "Loudspeaker on." : route === "speaker" ? "This device has no earpiece, so the loudspeaker stays on." : "Earpiece — hold the phone to your ear.");
+    } catch { notify("Couldn't switch the speaker."); }
+  });
+}
+
+// A Bluetooth or wired headset was connected/disconnected (sent by the Android app).
+let lastRoute = null;
+window.addEventListener("audioroutechange", (event) => {
+  const route = event.route || event.detail?.route;
+  if (!route) return;
+  showRoute(route);
+  if (lastRoute && route !== lastRoute) notify(route === "bluetooth" ? "Bluetooth headset connected." : lastRoute === "bluetooth" ? "Bluetooth headset disconnected." : route === "headset" ? "Headset connected." : "Playing on " + (route === "earpiece" ? "the earpiece." : "the loudspeaker."));
+  lastRoute = route;
+});
+
+// Bluetooth headset button: hold to talk, or tap to start and tap again to stop.
+let btDownAt = 0;
+let btStartedTalking = false;
+window.addEventListener("btpttdown", () => {
+  btDownAt = Date.now();
+  if (state.mode === "idle") { btStartedTalking = true; sidePtt.classList.add("pressed"); beginTalking(); }
+  else { btStartedTalking = false; sidePtt.classList.remove("pressed"); stopTalking(); }
+});
+window.addEventListener("btpttup", () => {
+  // Held longer than half a second: treat as press-and-hold and stop on release.
+  if (btStartedTalking && Date.now() - btDownAt > 500) { sidePtt.classList.remove("pressed"); stopTalking(); }
+  btStartedTalking = false;
+});
+
+/* ---------- power: ON keeps the radio connected (and running in the background on Android) ---------- */
+function keepAlive(on) {
+  audioRoute?.keepAlive?.({ on, channel: state.current ? `CH ${$("#ch-num").textContent} · ${state.current.name}` : "your channel" }).catch(() => {});
+}
+function setPower(on, { fromNotification = false } = {}) {
+  state.power = on;
+  localStorage.setItem("talkwave-power", on ? "on" : "off");
+  document.documentElement.classList.toggle("powered-off", !on);
+  const key = $("#power-key");
+  key.setAttribute("aria-pressed", String(on));
+  key.setAttribute("aria-label", on ? "Turn radio off" : "Turn radio on");
+  if (on) {
+    beep("in");
+    connect();
+    warmMic();
+    keepAlive(true);
+  } else {
+    stopTalking();
+    releaseMic();
+    backend?.disconnect?.();
+    state.talkers.forEach((t) => clearTimeout(t.timer));
+    state.talkers.clear();
+    state.members = [];
+    setStatus("", "OFF");
+    if (!fromNotification) keepAlive(false);
+    beep("out");
+    render();
+  }
+}
+$("#power-key").addEventListener("click", () => {
+  setPower(!state.power);
+  notify(state.power ? "Radio on." : "Radio off. You won't hear the channel until you turn it on.");
+});
+// "Turn off" pressed in the Android notification.
+window.addEventListener("poweroff", () => { if (state.power) setPower(false, { fromNotification: true }); notify("Radio turned off."); });
+// Stay connected: reconnect after the network comes back or when the app returns to the screen.
+function ensureConnected() {
+  // Give a connection attempt 20 s before retrying.
+  if (state.power && backend?.configured() && !backend.isConnected() && Date.now() - (state.connectAt || 0) > 20000) connect();
+}
+window.addEventListener("online", ensureConnected);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) ensureConnected(); });
+setInterval(ensureConnected, 15000);
+// Apply the saved power state on launch.
+if (state.power) keepAlive(true);
+else { document.documentElement.classList.add("powered-off"); setPower(false); }

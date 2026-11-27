@@ -1,60 +1,123 @@
 package app.talkwave.walkie;
 
-import android.content.Context;
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
-import android.os.Build;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.KeyEvent;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
+    private MediaSession mediaSession;
+    private AudioManager audioManager;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private static MainActivity instance;
+
+    // Lets the background service talk to the app (e.g. "Turn off" from the notification).
+    static void notifyApp(String event) {
+        MainActivity activity = instance;
+        if (activity != null && activity.getBridge() != null) {
+            activity.handler.post(() -> activity.getBridge().triggerWindowJSEvent(event));
+        }
+    }
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(AudioRoutePlugin.class);
+        super.onCreate(savedInstanceState);
+        setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
+        audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
+        audioManager.registerAudioDeviceCallback(deviceCallback, handler);
+        setUpBluetoothButton();
+        instance = this;
+        // Android 13+: allow the "Talkwave-PTT is on" notification.
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 42);
+        }
+    }
+
     @Override
     public void onResume() {
         super.onResume();
-        routeVoiceToSpeaker();
+        if (mediaSession != null) mediaSession.setActive(true);
+        applyRoute();
     }
 
-    // Voice calls on Android default to the quiet earpiece. A walkie-talkie should play out loud,
-    // unless a wired or Bluetooth headset is connected (then Android routes to the headset).
-    private void routeVoiceToSpeaker() {
-        AudioManager audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        if (audio == null) return;
-        setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
-        for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-            int type = device.getType();
-            if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
-                    || type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
-                    || type == AudioDeviceInfo.TYPE_USB_HEADSET || type == AudioDeviceInfo.TYPE_BLE_HEADSET) {
-                return;
-            }
-        }
-        audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            for (AudioDeviceInfo device : audio.getAvailableCommunicationDevices()) {
-                if (device.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
-                    audio.setCommunicationDevice(device);
-                    return;
-                }
-            }
-        } else {
-            audio.setSpeakerphoneOn(true);
-        }
+    @Override
+    public void onDestroy() {
+        if (audioManager != null) audioManager.unregisterAudioDeviceCallback(deviceCallback);
+        if (mediaSession != null) mediaSession.release();
+        if (instance == this) instance = null;
+        super.onDestroy();
     }
 
-    // While the app is in the foreground, the hardware Volume-down key works as push-to-talk:
-    // pressing it starts transmitting and releasing it stops. Volume-up still changes the volume.
+    // Re-route voice when a Bluetooth or wired headset connects/disconnects, and tell the app.
+    private final AudioDeviceCallback deviceCallback = new AudioDeviceCallback() {
+        @Override
+        public void onAudioDevicesAdded(AudioDeviceInfo[] added) { handler.postDelayed(MainActivity.this::applyRoute, 600); }
+        @Override
+        public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) { handler.postDelayed(MainActivity.this::applyRoute, 300); }
+    };
+
+    private void applyRoute() {
+        String route = AudioRoutePlugin.apply(this);
+        if (getBridge() != null) getBridge().triggerWindowJSEvent("audioroutechange", "{\"route\":\"" + route + "\"}");
+    }
+
+    // Bluetooth headset / earbud button (call or play/pause) works as push-to-talk while the app is open.
+    private void setUpBluetoothButton() {
+        mediaSession = new MediaSession(this, "TalkwavePTT");
+        mediaSession.setCallback(new MediaSession.Callback() {
+            @Override
+            public boolean onMediaButtonEvent(Intent intent) {
+                KeyEvent event = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+                return event != null && handleHeadsetKey(event);
+            }
+        });
+        mediaSession.setPlaybackState(new PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE)
+                .setState(PlaybackState.STATE_PLAYING, 0, 1f)
+                .build());
+        mediaSession.setActive(true);
+    }
+
+    private static boolean isHeadsetKey(int code) {
+        return code == KeyEvent.KEYCODE_HEADSETHOOK || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                || code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE;
+    }
+
+    private boolean handleHeadsetKey(KeyEvent event) {
+        if (!isHeadsetKey(event.getKeyCode()) || getBridge() == null) return false;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            getBridge().triggerWindowJSEvent("btpttdown");
+        } else if (event.getAction() == KeyEvent.ACTION_UP) {
+            getBridge().triggerWindowJSEvent("btpttup");
+        }
+        return true;
+    }
+
+    // Volume-down = push-to-talk (hold). Headset buttons may also arrive here instead of the media session.
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN && getBridge() != null) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                routeVoiceToSpeaker();
+                applyRoute();
                 getBridge().triggerWindowJSEvent("hardwarepttdown");
             } else if (event.getAction() == KeyEvent.ACTION_UP) {
                 getBridge().triggerWindowJSEvent("hardwarepttup");
             }
             return true; // consume so the volume does not change
         }
+        if (isHeadsetKey(event.getKeyCode()) && handleHeadsetKey(event)) return true;
         return super.dispatchKeyEvent(event);
     }
 }
