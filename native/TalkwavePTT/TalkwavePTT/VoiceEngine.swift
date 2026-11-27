@@ -79,6 +79,20 @@ final class VoiceEngine: NSObject {
         }
     }
 
+    /// Microphone level 0…1 while transmitting (from WebRTC's own stats).
+    func microphoneLevel() async -> Double {
+        guard let pc = peers.values.first(where: { $0.pc.connectionState == .connected })?.pc else { return 0 }
+        return await withCheckedContinuation { continuation in
+            pc.statistics { report in
+                var level = 0.0
+                for stat in report.statistics.values where stat.type == "media-source" {
+                    if let value = stat.values["audioLevel"] as? NSNumber { level = max(level, value.doubleValue) }
+                }
+                continuation.resume(returning: min(1, level * 3))
+            }
+        }
+    }
+
     var connectedCount: Int { peers.values.filter { $0.pc.connectionState == .connected }.count }
     var linkCount: Int { peers.count }
 

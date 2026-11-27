@@ -1,5 +1,7 @@
 import AVFoundation
 import Foundation
+import MediaPlayer
+import Network
 import Supabase
 import SwiftUI
 import WebRTC
@@ -36,6 +38,11 @@ final class RadioModel: ObservableObject {
     @Published private(set) var talkSeconds: Int = 0
     @Published private(set) var linkVersion = 0
     @Published var toast: String?
+    /// Vertical position of the side PTT key (0…1 of the radio height), saved per device.
+    @Published var sideKeyPosition: Double
+    @Published var aligningSideKey = false
+    @Published private(set) var micLevel: Double = 0
+    @Published private(set) var route: AudioRoute.Route = .speaker
 
     let voice = VoiceEngine()
     private let supabase = SupabaseClient(supabaseURL: Config.supabaseURL, supabaseKey: Config.supabasePublishableKey)
@@ -48,6 +55,12 @@ final class RadioModel: ObservableObject {
     private var talkTimer: Timer?
     private var toastTask: Task<Void, Never>?
     private let defaults = UserDefaults.standard
+    private var connectStartedAt = Date.distantPast
+    private let pathMonitor = NWPathMonitor()
+    private var reconnectTimer: Timer?
+    private var meterTimer: Timer?
+    private var routeObserver: NSObjectProtocol?
+    private var headsetDownAt = Date.distantPast
 
     init() {
         let saved = (try? JSONDecoder().decode([RadioChannel].self, from: defaults.data(forKey: "channels") ?? Data())) ?? []
@@ -58,11 +71,70 @@ final class RadioModel: ObservableObject {
         beeps = defaults.object(forKey: "beeps") as? Bool ?? true
         speakerOn = defaults.object(forKey: "speaker") as? Bool ?? true
         name = defaults.string(forKey: "name") ?? "Guest"
+        sideKeyPosition = defaults.object(forKey: "sideKeyPosition") as? Double ?? 0.3
         if saved.isEmpty { defaults.set(try? JSONEncoder().encode(list), forKey: "channels") }
         voice.sendSignal = { [weak self] to, signal in self?.sendSignal(to: to, signal: signal) }
         voice.onLinksChanged = { [weak self] in self?.linkVersion &+= 1 }
-        AudioRoute.configure(speaker: speakerOn)
+        route = AudioRoute.configure(speaker: speakerOn)
         if power { Task { await connect() } }
+        startReconnectWatch()
+        startHeadsetButton()
+        observeAudioRoute()
+    }
+
+    // MARK: Stay connected (network back, periodic check)
+
+    private func startReconnectWatch() {
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor in self?.ensureConnected() }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "talkwave.network"))
+        reconnectTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.ensureConnected() }
+        }
+    }
+
+    // MARK: Headset / AirPods / Bluetooth button = push-to-talk (tap to start, tap again to stop)
+
+    private func startHeadsetButton() {
+        #if os(iOS)
+        let center = MPRemoteCommandCenter.shared()
+        for command in [center.togglePlayPauseCommand, center.playCommand, center.pauseCommand] {
+            command.isEnabled = true
+            command.addTarget { [weak self] _ in
+                Task { @MainActor in self?.headsetButtonPressed() }
+                return .success
+            }
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "Talkwave-PTT", MPMediaItemPropertyArtist: "Radio on"]
+        #endif
+    }
+
+    private func headsetButtonPressed() {
+        guard Date().timeIntervalSince(headsetDownAt) > 0.3 else { return } // ignore duplicate events
+        headsetDownAt = Date()
+        if mode == .talking { stopTalking() } else { beginTalking() }
+    }
+
+    // MARK: Audio route (Bluetooth / headset connected or removed)
+
+    private func observeAudioRoute() {
+        #if os(iOS)
+        routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                let previous = self.route
+                self.route = AudioRoute.configure(speaker: self.speakerOn)
+                guard previous != self.route else { return }
+                switch self.route {
+                case .bluetooth: self.show("Bluetooth headset connected.")
+                case .headset: self.show("Headset connected.")
+                default: if previous == .bluetooth { self.show("Bluetooth headset disconnected.") }
+                }
+            }
+        }
+        #endif
     }
 
     // MARK: Derived state
@@ -136,7 +208,8 @@ final class RadioModel: ObservableObject {
     func inviteText() -> String {
         var components = URLComponents(url: Config.publicURL, resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "join", value: current.code), URLQueryItem(name: "name", value: current.name)]
-        return "Join \"\(current.name)\" on Talkwave-PTT — invite code: \(current.code)\n\(components.url!.absoluteString)"
+        let appLink = "talkwave-ptt://join?join=\(current.code)&name=\(current.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")"
+        return "Join \"\(current.name)\" on Talkwave-PTT — invite code: \(current.code)\n\(components.url!.absoluteString)\nApp: \(appLink)"
     }
 
     private func saveChannels() {
@@ -168,7 +241,12 @@ final class RadioModel: ObservableObject {
         voice.setOutputMuted(!speakerOn)
         show(speakerOn ? "Speaker on." : "Channel voice muted.")
         #else
-        show(route == .bluetooth ? "Bluetooth headset connected — voice plays in the headset." : speakerOn ? "Loudspeaker on." : "Earpiece — hold the phone to your ear.")
+        self.route = route
+        if route == .bluetooth { show("Bluetooth headset connected — voice plays in the headset.") }
+        else if route == .headset { show("Headset connected — voice plays in the headset.") }
+        else if speakerOn { show("Loudspeaker on.") }
+        else if route == .speaker { show("This device has no earpiece, so the loudspeaker stays on.") }
+        else { show("Earpiece — hold the phone to your ear.") }
         #endif
         Tone.play(.key, enabled: beeps)
     }
@@ -177,13 +255,19 @@ final class RadioModel: ObservableObject {
         #if os(macOS)
         return speakerOn ? "SPK" : "MUTE"
         #else
-        switch AudioRoute.current() {
+        switch route {
         case .bluetooth: return "BT"
         case .headset: return "HDST"
         case .earpiece: return "EAR"
         case .speaker: return "SPK"
         }
         #endif
+    }
+
+    func toggleAlignSideKey() {
+        aligningSideKey.toggle()
+        if aligningSideKey { show("Drag the orange side key level with your phone's side button, then tap the name again.") }
+        else { defaults.set(sideKeyPosition, forKey: "sideKeyPosition"); show("Side key position saved.") }
     }
 
     func togglePower() {
@@ -207,6 +291,7 @@ final class RadioModel: ObservableObject {
         await disconnect()
         guard power else { return }
         status = .connecting
+        connectStartedAt = Date()
         clientId = UUID().uuidString.lowercased()
         await voice.start(clientId: clientId)
         let id = clientId
@@ -260,7 +345,8 @@ final class RadioModel: ObservableObject {
 
     /// Reconnect after the network returns or the app comes back to the screen.
     func ensureConnected() {
-        if power && status != .live && status != .connecting { Task { await connect() } }
+        guard power, status != .live, Date().timeIntervalSince(connectStartedAt) > 20 else { return }
+        Task { await connect() }
     }
 
     private func applyPresence(joins: [String: String], leaves: [String], on channel: RealtimeChannelV2) {
@@ -326,7 +412,7 @@ final class RadioModel: ObservableObject {
     func beginTalking() {
         guard mode == .idle else { return }
         guard power else { show("The radio is off. Tap the power button to turn it on."); return }
-        if let busy = busyName { show("\(busy) is talking — wait for them to release."); return }
+        if let busy = busyName { Haptics.warning(); show("\(busy) is talking — wait for them to release."); return }
         Task {
             guard await Microphone.requestAccess() else { show("Allow microphone access to talk."); return }
             AudioRoute.configure(speaker: speakerOn)
@@ -335,6 +421,14 @@ final class RadioModel: ObservableObject {
             talkSeconds = 0
             sendTalking(true)
             Tone.play(.start, enabled: beeps)
+            Haptics.tap()
+            meterTimer?.invalidate()
+            meterTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.micLevel = await self.voice.microphoneLevel()
+                }
+            }
             talkTimer?.invalidate()
             talkTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 Task { @MainActor in
@@ -353,6 +447,8 @@ final class RadioModel: ObservableObject {
         guard mode == .talking else { return }
         mode = .idle
         talkTimer?.invalidate()
+        meterTimer?.invalidate()
+        micLevel = 0
         voice.transmit(false)
         sendTalking(false)
         Tone.play(.end, enabled: beeps)

@@ -23,6 +23,7 @@ extension Color {
 struct ContentView: View {
     @EnvironmentObject var radio: RadioModel
     @Environment(\.scenePhase) private var phase
+    @State private var showNewFromKeyboard = false
 
     var body: some View {
         GeometryReader { geo in
@@ -65,10 +66,7 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
         .onChange(of: phase) { _, newPhase in
-            if newPhase == .active { radio.ensureConnected() }
-            #if os(iOS)
-            if newPhase == .background { radio.stopTalking() }
-            #endif
+            if newPhase == .active { radio.ensureConnected() } else { radio.stopTalking() } // stop when the window/app loses focus
         }
         .focusable()
         .focusEffectDisabled()
@@ -78,6 +76,16 @@ struct ContentView: View {
         }
         .onKeyPress(.leftArrow) { radio.step(-1); return .handled }
         .onKeyPress(.rightArrow) { radio.step(1); return .handled }
+        .onKeyPress(characters: CharacterSet(charactersIn: "nNbBpP")) { press in
+            switch press.characters.lowercased() {
+            case "n": showNewFromKeyboard = true
+            case "b": radio.toggleBeeps()
+            case "p": radio.togglePower()
+            default: return .ignored
+            }
+            return .handled
+        }
+        .sheet(isPresented: $showNewFromKeyboard) { NewChannelSheet() }
     }
 }
 
@@ -111,8 +119,16 @@ struct RadioView: View {
         }
         .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 20)
         .background(RadioCasing())
+        .coordinateSpace(name: "radio")
         .overlay(alignment: .topLeading) { Antenna().offset(x: 34, y: -30) }
-        .overlay(alignment: .trailing) { if compact { SidePTT().offset(x: 20) } }
+        .overlay(alignment: .topTrailing) {
+            if compact {
+                GeometryReader { geo in
+                    SidePTT(height: geo.size.height)
+                        .position(x: geo.size.width + 13, y: geo.size.height * radio.sideKeyPosition)
+                }
+            }
+        }
         .saturation(radio.power ? 1 : 0.2)
         .sheet(isPresented: $showNew) { NewChannelSheet() }
         .sheet(isPresented: $showUsers) { MembersSheet() }
@@ -138,8 +154,9 @@ struct RadioView: View {
                 .frame(width: 11, height: 11)
                 .shadow(color: radio.mode == .talking ? .tx : radio.busyName != nil ? .rx : .clear, radius: 6)
             Image(systemName: "flipphone").foregroundStyle(Color.ptt).font(.system(size: 15, weight: .bold))
-            Text("Talkwave-PTT").font(.system(size: compact ? 17 : 15, weight: .bold)).foregroundStyle(Color(white: 0.8))
+            Text("Talkwave-PTT").font(.system(size: compact ? 17 : 15, weight: .bold)).foregroundStyle(radio.aligningSideKey ? Color.ptt : Color(white: 0.8))
                 .lineLimit(1).minimumScaleFactor(0.6).layoutPriority(1)
+                .onTapGesture { if compact { radio.toggleAlignSideKey() } }
             Spacer()
             PowerButton()
             Button { draftName = radio.name; showName = true } label: {
@@ -239,7 +256,7 @@ struct LCDView: View {
                     }
                     Text(statusLine).font(.custom(mono, size: 21).bold()).lineLimit(1)
                     Text(subLine).font(.custom(mono, size: 11).bold()).monospacedDigit()
-                    Meter(active: radio.mode == .talking).frame(height: 8)
+                    Meter(level: radio.micLevel).frame(height: 8)
                     HStack {
                         Text("\(radio.members.count) ON")
                         Spacer()
@@ -292,24 +309,17 @@ struct SignalBars: View {
 }
 
 struct Meter: View {
-    let active: Bool
-    @State private var level: CGFloat = 0
+    let level: Double
     var body: some View {
         GeometryReader { geo in
             let segments = Int(geo.size.width / 8)
             HStack(spacing: 2) {
                 ForEach(0..<max(segments, 1), id: \.self) { i in
-                    Rectangle().fill(CGFloat(i) / CGFloat(max(segments, 1)) < level ? Color.lcdInk : Color.lcdInk.opacity(0.22)).frame(width: 6)
+                    Rectangle().fill(Double(i) / Double(max(segments, 1)) < level ? Color.lcdInk : Color.lcdInk.opacity(0.22)).frame(width: 6)
                 }
             }
         }
-        .task(id: active) {
-            while active && !Task.isCancelled {
-                level = CGFloat.random(in: 0.35...0.95)
-                try? await Task.sleep(for: .milliseconds(90))
-            }
-            level = 0
-        }
+        .animation(.linear(duration: 0.08), value: level)
     }
 }
 
@@ -395,18 +405,24 @@ struct PTTBar: View {
 /// Slim key on the right edge of the radio (iPhone/iPad).
 struct SidePTT: View {
     @EnvironmentObject var radio: RadioModel
+    let height: CGFloat
     @State private var holding = false
     var body: some View {
         let on = holding || radio.mode == .talking
+        let aligning = radio.aligningSideKey
         UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 8, topTrailingRadius: 8)
-            .fill(on ? AnyShapeStyle(LinearGradient(colors: [.tx, Color(red: 0.35, green: 0.06, blue: 0.04)], startPoint: .leading, endPoint: .trailing))
+            .fill(aligning ? AnyShapeStyle(Color.ptt) : on ? AnyShapeStyle(LinearGradient(colors: [.tx, Color(red: 0.35, green: 0.06, blue: 0.04)], startPoint: .leading, endPoint: .trailing))
                   : AnyShapeStyle(LinearGradient(colors: [Color(white: 0.23), Color(white: 0.09)], startPoint: .leading, endPoint: .trailing)))
-            .frame(width: on ? 18 : 14, height: 120)
+            .frame(width: aligning ? 22 : on ? 18 : 14, height: 120)
             .overlay(Text("PTT").font(.system(size: 9, weight: .black)).kerning(1.5).foregroundStyle(on ? .white : Color(white: 0.6)).rotationEffect(.degrees(90)).fixedSize())
             .shadow(color: on ? .tx.opacity(0.7) : .black.opacity(0.6), radius: on ? 10 : 4)
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in if !holding { holding = true; radio.beginTalking() } }
-                .onEnded { _ in holding = false; radio.stopTalking() })
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("radio"))
+                .onChanged { value in
+                    if aligning {
+                        radio.sideKeyPosition = min(0.9, max(0.08, value.location.y / max(height, 1)))
+                    } else if !holding { holding = true; radio.beginTalking() }
+                }
+                .onEnded { _ in if !aligning { holding = false; radio.stopTalking() } })
             .accessibilityLabel("Side push to talk")
     }
 }
@@ -486,6 +502,9 @@ struct ConsoleView: View {
                             HStack(spacing: 10) {
                                 Text(String(format: "%02d", index + 1)).font(.custom("Menlo", size: 13).bold()).foregroundStyle(Color.lcd)
                                 Text(channel.name).font(.system(size: 14, weight: .bold)).foregroundStyle(Color.keyInk)
+                                if channel.code == radio.currentCode && (radio.busyName != nil || radio.mode == .talking) {
+                                    Circle().fill(Color.tx).frame(width: 8, height: 8).shadow(color: .tx, radius: 4)
+                                }
                                 Spacer()
                                 Text(channel.code).font(.custom("Menlo", size: 11)).foregroundStyle(.secondary)
                             }
@@ -504,6 +523,7 @@ struct ConsoleView: View {
                 panel("KEYBOARD") {
                     Text("Space — hold to talk").font(.callout)
                     Text("← → — change channel").font(.callout)
+                    Text("N — new channel · B — beeps · P — power").font(.callout)
                 }
             }
         }
