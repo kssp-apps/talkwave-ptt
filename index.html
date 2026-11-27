@@ -3,71 +3,100 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
-    <meta name="theme-color" content="#1f3a2b" />
-    <title>Talkwave-PTT — push to talk</title>
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob: mediastream:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'" />
     <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#1b1d1b" />
+    <title>Talkwave-PTT — push to talk</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="icon-192.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Talkwave-PTT" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <main class="radio" id="radio">
-      <header class="topbar">
-        <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Talkwave-PTT<svg class="walkie" viewBox="0 0 24 24" role="img" aria-label="walkie-talkie"><path d="M9 1.5a1 1 0 0 1 1 1V5h5a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V8a3 3 0 0 1 2-2.83V2.5a1 1 0 0 1 1-1Z" fill="currentColor"/><rect x="9" y="8" width="6" height="4.5" rx="1" fill="#e3ece2"/><circle cx="10" cy="16" r="1" fill="#e3ece2"/><circle cx="12" cy="16" r="1" fill="#e3ece2"/><circle cx="14" cy="16" r="1" fill="#e3ece2"/><circle cx="10" cy="18.6" r="1" fill="#e3ece2"/><circle cx="12" cy="18.6" r="1" fill="#e3ece2"/><circle cx="14" cy="18.6" r="1" fill="#e3ece2"/></svg></div>
-        <div class="status-pill" id="status-pill"><i></i><span id="status-text">Offline</span></div>
-        <button class="me-button" id="me-button" aria-label="Change your name"><span class="avatar" id="me-avatar">G</span></button>
-      </header>
+      <div class="device">
+        <div class="antenna" aria-hidden="true"><span></span></div>
+        <button class="side-ptt" id="side-ptt" aria-label="Side push to talk"><span>PTT</span></button>
 
-      <section class="channel-bar" aria-label="Channels">
-        <div class="channel-strip" id="channel-strip" role="tablist"></div>
-        <button class="round-button" id="add-channel" aria-label="Create or join a channel">＋</button>
-      </section>
-
-      <section class="channel-head">
-        <div>
-          <p class="eyebrow">CHANNEL</p>
-          <h1 id="channel-name">Weekend crew</h1>
-          <p class="channel-meta"><span id="online-count">0 online</span> · <span class="code-label">code <b id="channel-code">—</b></span></p>
+        <div class="device-top">
+          <span class="led" id="led" aria-hidden="true"></span>
+          <div class="brand"><b>Talkwave-PTT</b><svg class="walkie" viewBox="0 0 24 24" role="img" aria-label="walkie-talkie"><path d="M9 1.5a1 1 0 0 1 1 1V5h5a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V8a3 3 0 0 1 2-2.830V2.5a1 1 0 0 1 1-1Z" fill="currentColor"/><rect x="9" y="8" width="6" height="4.5" rx="1" fill="#1b1d1b"/><circle cx="10" cy="16" r="1" fill="#1b1d1b"/><circle cx="12" cy="16" r="1" fill="#1b1d1b"/><circle cx="14" cy="16" r="1" fill="#1b1d1b"/><circle cx="10" cy="18.6" r="1" fill="#1b1d1b"/><circle cx="12" cy="18.6" r="1" fill="#1b1d1b"/><circle cx="14" cy="18.6" r="1" fill="#1b1d1b"/></svg></div>
+          <button class="knob" id="me-button" aria-label="Change your name"><span id="me-avatar">G</span></button>
         </div>
-        <button class="invite-button" id="invite-button">Invite</button>
-      </section>
 
-      <section class="speaker-stage" aria-live="polite">
-        <div class="speaker-ring" id="speaker-ring">
-          <div class="speaker-avatar" id="speaker-avatar">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0h-2a5 5 0 0 1-10 0H5Zm6 8v2h2v-2h-2Z" fill="currentColor"/></svg>
+        <div class="grille" aria-hidden="true"></div>
+
+        <section class="lcd" aria-live="polite">
+          <div class="lcd-row lcd-top">
+            <span class="signal" id="signal" aria-label="signal"><i></i><i></i><i></i><i></i></span>
+            <span class="lcd-tag" id="status-pill"><span id="status-text">OFF</span></span>
+            <span class="lcd-tag" id="mode-tag">RX</span>
+            <span class="lcd-tag beep-tag" id="beep-tag">♪</span>
+            <span class="battery" aria-hidden="true"><i></i></span>
           </div>
+          <div class="lcd-main">
+            <span class="ch-label">CH</span><span class="ch-num" id="ch-num">01</span>
+            <span class="lcd-name" id="channel-name">MY CHANNEL</span>
+          </div>
+          <div class="lcd-status" id="speaker-name">READY</div>
+          <div class="lcd-row lcd-sub"><span id="speaker-sub">HOLD PTT TO TALK</span></div>
+          <div class="lcd-meter" aria-hidden="true"><span id="level-bar"></span></div>
+          <div class="lcd-row lcd-foot"><span id="online-count">0 ON</span><span>CODE <b id="channel-code">—</b></span></div>
+        </section>
+
+        <div class="nav-keys">
+          <button class="key key-nav" id="ch-down" aria-label="Previous channel">◀ CH</button>
+          <button class="key key-nav" id="ch-up" aria-label="Next channel">CH ▶</button>
         </div>
-        <p class="speaker-name" id="speaker-name">Channel is clear</p>
-        <p class="speaker-sub" id="speaker-sub">Hold the button to talk</p>
-        <div class="level" aria-hidden="true"><span id="level-bar"></span></div>
-      </section>
+        <div class="fn-keys">
+          <button class="key key-fn" id="add-channel" aria-label="New or join channel">NEW</button>
+          <button class="key key-fn" id="members-key" aria-label="Show members">USERS</button>
+          <button class="key key-fn" id="invite-button" aria-label="Invite">INVITE</button>
+          <button class="key key-fn" id="sound-toggle" role="switch" aria-checked="true">BEEP</button>
+        </div>
 
-      <section class="ptt-zone">
         <button class="ptt" id="ptt" aria-label="Hold to talk">
-          <span class="ptt-core">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0h-2a5 5 0 0 1-10 0H5Zm6 8v2h2v-2h-2Z" fill="currentColor"/></svg>
-            <span class="ptt-label" id="ptt-label">HOLD TO TALK</span>
-          </span>
+          <span class="ptt-ribs" aria-hidden="true"></span>
+          <span class="ptt-label" id="ptt-label">HOLD TO TALK</span>
+          <span class="ptt-hint">SPACE · VOL−</span>
         </button>
-        <p class="ptt-hint"><kbd>Space</kbd> also works on a keyboard</p>
-      </section>
+      </div>
 
-      <section class="members" aria-label="People in this channel">
-        <div class="members-head"><span>IN CHANNEL</span><button class="sound-toggle" id="sound-toggle" role="switch" aria-checked="true">Beeps on</button></div>
-        <ul class="member-list" id="member-list"></ul>
-      </section>
+      <aside class="console" aria-label="Channel console">
+        <section class="panel">
+          <h2>Channels</h2>
+          <ul class="console-list" id="console-channels"></ul>
+          <button class="panel-button" id="console-new">＋ New or join channel</button>
+        </section>
+        <section class="panel">
+          <h2>In channel <span id="console-count"></span></h2>
+          <ul class="member-list" id="console-members"></ul>
+        </section>
+        <section class="panel shortcuts">
+          <h2>Keyboard</h2>
+          <p><kbd>Space</kbd> hold to talk</p>
+          <p><kbd>←</kbd> <kbd>→</kbd> change channel</p>
+          <p><kbd>N</kbd> new channel · <kbd>I</kbd> invite · <kbd>B</kbd> beeps</p>
+        </section>
+      </aside>
+
+      <dialog id="members-dialog" class="members">
+        <form method="dialog">
+          <div class="members-head"><span>IN CHANNEL</span><button value="close" class="close">✕</button></div>
+          <ul class="member-list" id="member-list"></ul>
+        </form>
+      </dialog>
+
+      <div class="channel-strip" id="channel-strip" hidden></div>
     </main>
 
     <dialog id="channel-dialog">
       <form method="dialog" id="channel-form">
-        <h2>Create or join a channel</h2>
+        <h2>New or join channel</h2>
         <label>Channel name<input id="new-channel-name" maxlength="28" placeholder="Family group" autocomplete="off" /></label>
         <label>Invite code <small>(leave empty to create a new private code)</small><input id="new-channel-code" maxlength="24" placeholder="e.g. k7p2-x9qa" autocomplete="off" autocapitalize="off" /></label>
         <div class="dialog-actions"><button type="button" value="cancel" class="ghost" id="channel-cancel">Cancel</button><button type="submit" value="ok" id="channel-ok">Save</button></div>

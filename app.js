@@ -67,13 +67,22 @@ function loadChannels() {
 function saveChannels() { localStorage.setItem("talkwave-channels", JSON.stringify(state.channels)); }
 
 function renderChannels() {
-  const strip = $("#channel-strip");
-  strip.innerHTML = state.channels.map((c) => {
-    const selected = c.code === state.current?.code;
-    return `<button class="chip" role="tab" aria-selected="${selected}" data-code="${escapeHTML(c.code)}">${escapeHTML(c.name)}${selected && state.talkers.size ? '<span class="dot" aria-label="live"></span>' : ""}</button>`;
+  const index = state.channels.findIndex((c) => c.code === state.current?.code);
+  $("#ch-num").textContent = String(index + 1).padStart(2, "0");
+  const list = $("#console-channels");
+  if (!list) return;
+  list.innerHTML = state.channels.map((c, i) => {
+    const current = c.code === state.current?.code;
+    return `<li><button data-code="${escapeHTML(c.code)}" aria-current="${current}"><span class="num">${String(i + 1).padStart(2, "0")}</span><span>${escapeHTML(c.name)}</span>${current && state.talkers.size ? '<span class="live" aria-label="live"></span>' : ""}<span class="code">${escapeHTML(c.code)}</span></button></li>`;
   }).join("");
-  strip.querySelectorAll(".chip").forEach((chip) => chip.addEventListener("click", () => selectChannel(chip.dataset.code)));
-  strip.querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  list.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => selectChannel(b.dataset.code)));
+}
+function stepChannel(delta) {
+  if (state.channels.length < 2) { notify("Only one channel. Press NEW to add or join another."); return; }
+  const index = state.channels.findIndex((c) => c.code === state.current?.code);
+  const next = state.channels[(index + delta + state.channels.length) % state.channels.length];
+  beep("key");
+  selectChannel(next.code);
 }
 
 function selectChannel(code) {
@@ -85,7 +94,7 @@ function selectChannel(code) {
   state.talkers.forEach((t) => clearTimeout(t.timer));
   state.talkers.clear();
   state.members = [];
-  $("#channel-name").textContent = channel.name;
+  $("#channel-name").textContent = channel.name.toUpperCase();
   $("#channel-code").textContent = channel.code;
   renderChannels();
   render();
@@ -108,8 +117,10 @@ function addChannel(name, code) {
 /* ---------- connection ---------- */
 function setStatus(kind, text) {
   const pill = $("#status-pill");
-  pill.className = `status-pill ${kind}`;
-  $("#status-text").textContent = text;
+  pill.className = `lcd-tag ${kind === "live" ? "" : "off"}`;
+  $("#status-text").textContent = text.replace("…", "").toUpperCase().slice(0, 6);
+  state.statusKind = kind;
+  renderSoon?.();
 }
 
 function connect() {
@@ -190,28 +201,32 @@ function render() {
   radio.classList.toggle("receiving", busy);
   radio.classList.toggle("busy", busy);
 
-  const avatar = $("#speaker-avatar");
-  const micSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0h-2a5 5 0 0 1-10 0H5Zm6 8v2h2v-2h-2Z" fill="currentColor"/></svg>';
+  const name = (n) => String(n).toUpperCase();
   if (state.mode === "talking") {
-    avatar.innerHTML = initial(state.name);
-    $("#speaker-name").textContent = "You're on air";
+    $("#speaker-name").textContent = `TX ▸ ${name(state.name)}`;
   } else if (state.mode === "connecting") {
-    avatar.innerHTML = micSvg;
-    $("#speaker-name").textContent = "Opening microphone…";
-    $("#speaker-sub").textContent = "Keep holding";
+    $("#speaker-name").textContent = "OPENING MIC";
+    $("#speaker-sub").textContent = "KEEP HOLDING";
   } else if (busy) {
-    avatar.innerHTML = initial(others[0].name);
-    $("#speaker-name").textContent = `${others[0].name} is talking`;
-    $("#speaker-sub").textContent = "Wait for them to release";
+    $("#speaker-name").textContent = `RX ◂ ${name(others[0].name)}`;
+    $("#speaker-sub").textContent = "CHANNEL BUSY";
   } else {
-    avatar.innerHTML = micSvg;
-    $("#speaker-name").textContent = "Channel is clear";
-    $("#speaker-sub").textContent = backend?.configured() ? "Hold the button to talk" : "Demo mode · add Supabase keys to talk with others";
+    $("#speaker-name").textContent = "READY";
+    $("#speaker-sub").textContent = backend?.configured() ? "HOLD PTT TO TALK" : "DEMO · NO SERVER";
   }
-  pttLabel.textContent = state.mode === "talking" ? "RELEASE TO END" : state.mode === "connecting" ? "CONNECTING" : busy ? "CHANNEL BUSY" : "HOLD TO TALK";
+  pttLabel.textContent = state.mode === "talking" ? "ON AIR" : state.mode === "connecting" ? "WAIT" : busy ? "BUSY" : "HOLD TO TALK";
+  const modeTag = $("#mode-tag");
+  modeTag.textContent = state.mode === "talking" ? "TX" : "RX";
+  modeTag.classList.toggle("tx", state.mode === "talking");
+  $("#beep-tag").classList.toggle("off", !state.beeps);
+  // Signal bars: share of channel members with a working voice link.
+  const links = backend?.isConnected() ? backend.links() : [];
+  const ok = links.filter((l) => l.state === "connected").length;
+  const bars = !backend?.isConnected() ? 0 : links.length === 0 ? 4 : Math.max(1, Math.round((ok / links.length) * 4));
+  $("#signal").className = `signal s${bars}`;
 
   const count = state.members.length;
-  $("#online-count").textContent = `${count} online`;
+  $("#online-count").textContent = `${count} ON`;
   const talkingIds = new Set(state.talkers.keys());
   const list = $("#member-list");
   list.innerHTML = count
@@ -220,11 +235,13 @@ function render() {
       return `<li class="${speaking ? "speaking" : ""}"><span class="avatar">${initial(m.name)}</span><span>${escapeHTML(m.name)}${m.self ? " (you)" : ""}</span><span class="tag">${speaking ? "TALKING" : linkTag(m)}</span></li>`;
     }).join("")
     : '<li class="empty">Nobody else is here yet. Share the invite code.</li>';
+  $("#console-members").innerHTML = list.innerHTML;
+  $("#console-count").textContent = `· ${count}`;
 
   $("#me-avatar").textContent = (state.name[0] || "G").toUpperCase();
   const toggle = $("#sound-toggle");
   toggle.setAttribute("aria-checked", String(state.beeps));
-  toggle.textContent = state.beeps ? "Beeps on" : "Beeps off";
+  toggle.textContent = "BEEP";
   renderChannels();
 }
 
@@ -233,7 +250,7 @@ function beep(kind) {
   if (!state.beeps) return;
   try {
     audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
-    const tones = { in: [660, 990], out: [990, 660], start: [880], end: [520] }[kind] || [800];
+    const tones = { in: [660, 990], out: [990, 660], start: [880], end: [520], key: [1400] }[kind] || [800];
     tones.forEach((freq, i) => {
       const osc = audioContext.createOscillator();
       const gain = audioContext.createGain();
@@ -305,7 +322,7 @@ async function beginTalking() {
   if (state.mode !== "idle") return;
   if (state.talkers.size) {
     notify(`${[...state.talkers.values()][0].name} is talking — wait for them to release.`);
-    navigator.vibrate?.(60);
+    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(60);
     return;
   }
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -325,7 +342,7 @@ async function beginTalking() {
     state.mode = "talking";
     state.talkStarted = Date.now();
     beep("start");
-    navigator.vibrate?.(30);
+    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(30);
     startMeter(stream);
     $("#speaker-sub").textContent = "0:00";
     state.ticker = setInterval(() => {
@@ -363,6 +380,28 @@ ptt.addEventListener("pointerdown", (event) => {
 });
 ["pointerup", "pointercancel", "lostpointercapture"].forEach((type) => ptt.addEventListener(type, stopTalking));
 ptt.addEventListener("contextmenu", (event) => event.preventDefault());
+const sidePtt = $("#side-ptt");
+sidePtt.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  sidePtt.setPointerCapture?.(event.pointerId);
+  beginTalking();
+});
+["pointerup", "pointercancel", "lostpointercapture"].forEach((type) => sidePtt.addEventListener(type, stopTalking));
+// Android app: the hardware Volume-down key is a push-to-talk button (sent from MainActivity).
+window.addEventListener("hardwarepttdown", () => beginTalking());
+window.addEventListener("hardwarepttup", () => stopTalking());
+$("#ch-up").addEventListener("click", () => stepChannel(1));
+$("#console-new").addEventListener("click", () => $("#add-channel").click());
+// Desktop shortcuts (Mac, Windows, iPad with keyboard).
+document.addEventListener("keydown", (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+  if (document.querySelector("dialog[open]") || ["INPUT", "TEXTAREA"].includes(event.target.tagName)) return;
+  const actions = { ArrowRight: () => stepChannel(1), ArrowLeft: () => stepChannel(-1), n: () => $("#add-channel").click(), i: () => $("#invite-button").click(), b: () => $("#sound-toggle").click() };
+  const action = actions[event.key] || actions[event.key.toLowerCase?.()];
+  if (action) { event.preventDefault(); action(); }
+});
+$("#ch-down").addEventListener("click", () => stepChannel(-1));
+$("#members-key").addEventListener("click", () => { render(); $("#members-dialog").showModal(); });
 ptt.addEventListener("keydown", (event) => { if ((event.key === "Enter") && !event.repeat) beginTalking(); });
 ptt.addEventListener("keyup", (event) => { if (event.key === "Enter") stopTalking(); });
 
