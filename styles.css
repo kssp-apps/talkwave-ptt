@@ -86,3 +86,4 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(
 
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--green-deep);color:#fff;padding:10px 16px;border-radius:14px;font-size:13px;font-weight:600;max-width:calc(100vw - 32px);text-align:center;transition:.2s;z-index:10}
 .toast.show{opacity:1;transform:translate(-50%,0)}
+.brand .walkie{width:20px;height:20px;color:var(--green);margin-left:-2px}

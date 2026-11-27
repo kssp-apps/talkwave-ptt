@@ -1,4 +1,4 @@
-// TalkWave — push-to-talk only. No text chat, no recordings: voice is live while the button is held.
+// Talkwave-PTT — push-to-talk only. No text chat, no recordings: voice is live while the button is held.
 const config = window.TALKWAVE_CONFIG || {};
 const backend = window.talkwaveBackend;
 const $ = (selector) => document.querySelector(selector);
@@ -43,9 +43,14 @@ function notify(message) {
 }
 function newCode() {
   const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  const chars = [...bytes].map((b) => alphabet[b % alphabet.length]).join("");
-  return `${chars.slice(0, 4)}-${chars.slice(4)}`;
+  const chars = [];
+  // Rejection sampling avoids modulo bias in the random code.
+  while (chars.length < 8) {
+    for (const b of crypto.getRandomValues(new Uint8Array(16))) {
+      if (b < 248 && chars.length < 8) chars.push(alphabet[b % alphabet.length]);
+    }
+  }
+  return `${chars.slice(0, 4).join("")}-${chars.slice(4).join("")}`;
 }
 function cleanCode(value) { return String(value || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24); }
 function formatTime(seconds) {
@@ -165,6 +170,7 @@ function releaseTalker(id) {
 
 /* ---------- rendering ---------- */
 function render() {
+  backend?.setAudible?.([...state.talkers.keys()]);
   const others = [...state.talkers.values()];
   const busy = others.length > 0 && state.mode === "idle";
   radio.classList.toggle("talking", state.mode === "talking");
@@ -280,7 +286,7 @@ async function beginTalking() {
     return;
   }
   if (!navigator.mediaDevices?.getUserMedia) {
-    notify("This browser can't use the microphone. Use HTTPS or the TalkWave app.");
+    notify("This browser can't use the microphone. Use HTTPS or the Talkwave-PTT app.");
     return;
   }
   state.holding = true;
@@ -350,7 +356,14 @@ document.addEventListener("keyup", (event) => {
   stopTalking();
 });
 window.addEventListener("blur", () => { state.spaceDown = false; stopTalking(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) stopTalking(); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) return;
+  stopTalking();
+  // Don't keep the microphone open in the background.
+  clearTimeout(state.micReleaseTimer);
+  state.stream?.getTracks().forEach((t) => t.stop());
+  state.stream = null;
+});
 // Browsers only allow audio after a user gesture; resume on the first tap.
 document.addEventListener("pointerdown", () => {
   audioContext?.state === "suspended" && audioContext.resume();
@@ -381,9 +394,9 @@ $("#invite-button").addEventListener("click", async () => {
   const { name, code } = state.current;
   const base = config.publicUrl || (location.protocol.startsWith("http") ? `${location.origin}${location.pathname}` : "");
   const link = base ? `${base}?join=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}` : "";
-  const text = `Join "${name}" on TalkWave — invite code: ${code}${link ? `\n${link}` : ""}`;
+  const text = `Join "${name}" on Talkwave-PTT — invite code: ${code}${link ? `\n${link}` : ""}`;
   try {
-    if (navigator.share) await navigator.share({ title: "TalkWave invite", text });
+    if (navigator.share) await navigator.share({ title: "Talkwave-PTT invite", text });
     else { await navigator.clipboard.writeText(text); notify("Invite copied."); }
   } catch (error) {
     if (error.name !== "AbortError") notify(`Invite code: ${code}`);
@@ -406,6 +419,10 @@ $("#channel-form").addEventListener("submit", (event) => {
 dialog.addEventListener("close", () => {
   if (dialog.returnValue !== "ok") return;
   const joining = cleanCode($("#new-channel-code").value);
+  if (joining && joining.replace(/-/g, "").length < 6) {
+    notify("Invite codes are at least 6 characters.");
+    return;
+  }
   const channel = addChannel($("#new-channel-name").value, joining);
   notify(joining ? `Joined ${channel.name}.` : `Created ${channel.name}. Tap Invite to add people.`);
 });
@@ -413,7 +430,8 @@ dialog.addEventListener("close", () => {
 /* ---------- start ---------- */
 (function start() {
   const params = new URLSearchParams(location.search);
-  const join = cleanCode(params.get("join"));
+  let join = cleanCode(params.get("join"));
+  if (join.replace(/-/g, "").length < 6) join = "";
   const last = localStorage.getItem("talkwave-last-channel");
   if (join) {
     history.replaceState(null, "", location.pathname);
