@@ -2,6 +2,17 @@
 const config = window.TALKWAVE_CONFIG || {};
 // Inside the Android/iOS app there is no keyboard hint to show.
 if (window.Capacitor?.isNativePlatform?.()) document.documentElement.classList.add("native-app");
+// Inside the installed app, site pages open in the phone's browser instead of replacing the radio.
+if (window.Capacitor?.isNativePlatform?.()) {
+  const site = (window.TALKWAVE_CONFIG?.publicUrl || "https://kssp-apps.github.io/talkwave-ptt/").replace(/\/?$/, "/");
+  document.querySelectorAll(".site-links a").forEach((a) => {
+    const path = a.getAttribute("href");
+    if (path.startsWith("download")) { a.nextSibling?.remove?.(); a.remove(); return; }
+    a.href = site + path;
+    a.target = "_blank";
+    a.rel = "noopener";
+  });
+}
 const audioRoute = window.Capacitor?.Plugins?.AudioRoute;
 if (audioRoute) document.documentElement.classList.add("has-audio-route");
 const backend = window.talkwaveBackend;
