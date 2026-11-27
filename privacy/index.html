@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#111314" />
+    <meta name="description" content="How Talkwave-PTT handles your data: no accounts, voice never recorded." />
+    <title>Privacy Policy — Talkwave-PTT</title>
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <style>
+      :root { --ink: #e8ebe6; --muted: #9aa0a6; --line: #33373b; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; background: radial-gradient(circle at 50% 0%, #3b4046, #111314 65%) fixed; color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; }
+      main { max-width: 760px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 36px) 22px 60px; }
+      nav { display: flex; gap: 16px; align-items: center; font-size: 14px; font-weight: 700; margin-bottom: 28px; }
+      nav a { color: var(--muted); text-decoration: none; } nav a:hover { color: var(--ink); }
+      nav img { width: 34px; height: 34px; border-radius: 9px; }
+      nav .home { display: flex; align-items: center; gap: 10px; color: var(--ink); margin-right: auto; }
+      h1 { font-size: 36px; letter-spacing: -0.8px; margin: 0 0 6px; }
+      .updated { color: var(--muted); font-size: 14px; margin: 0 0 28px; }
+      section { padding: 20px 22px; margin-bottom: 14px; border-radius: 18px; background: #1b1d1fd9; border: 1px solid var(--line); }
+      h2 { margin: 0 0 10px; font-size: 18px; }
+      p, li { font-size: 15px; line-height: 1.65; color: #c9cdd1; }
+      p { margin: 0 0 10px; } p:last-child { margin-bottom: 0; }
+      ul { margin: 0; padding-left: 20px; }
+      a { color: #ffb27a; }
+      table { width: 100%; border-collapse: collapse; font-size: 14px; }
+      th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; color: #c9cdd1; }
+      th { color: var(--ink); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
+      footer { margin-top: 30px; text-align: center; font-size: 13px; color: #7d8389; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav>
+        <a class="home" href="../download/"><img src="../icon-192.png" alt="" />Talkwave-PTT</a>
+        <a href="../download/">Download</a>
+        <a href="../">Web app</a>
+        <a href="../privacy/">Privacy</a>
+        <a href="../terms/">Terms</a>
+      </nav>
+      <h1>Privacy Policy</h1>
+      <p class="updated">Last updated: 27 November 2026</p>
+
+      <section>
+        <h2>In short</h2>
+        <ul>
+          <li>No accounts, no sign-up, no email or phone number.</li>
+          <li><b>Your voice is never recorded or stored.</b> It is sent live to the people in your channel and nowhere else.</li>
+          <li>No advertising, no analytics, no tracking, and we don't sell or share your data.</li>
+          <li>Your name, channels and settings stay on your own device.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>What the app uses and why</h2>
+        <table>
+          <tr><th>Data</th><th>Where it goes</th><th>Kept for</th></tr>
+          <tr><td>Display name you choose</td><td>Stored on your device; shown to people currently in the same channel</td><td>Until you change it or remove the app</td></tr>
+          <tr><td>Channel names and invite codes</td><td>Stored on your device. The code is used to join that channel's live session</td><td>Until you remove the app or clear its data</td></tr>
+          <tr><td>Your voice (only while you hold push-to-talk)</td><td>Sent live, encrypted, to the other people in the channel — directly, or through a relay when networks block direct connections</td><td>Not stored anywhere</td></tr>
+          <tr><td>"Who's online" and "who's talking"</td><td>Shared live with people in the same channel</td><td>Only while you're connected</td></tr>
+          <tr><td>Network addresses (IP addresses)</td><td>Needed to connect devices; visible to the services below and to people you talk with directly</td><td>Short-lived service logs only</td></tr>
+          <tr><td>Settings (power, beeps, speaker, side-key position)</td><td>Stored on your device only</td><td>Until you remove the app</td></tr>
+        </table>
+      </section>
+
+      <section>
+        <h2>Microphone</h2>
+        <p>The app asks for microphone access so you can talk. Audio is only sent while you hold a push-to-talk button (on screen, the side key, Space, Volume-down on Android, or a headset button). While the app is open, the microphone may stay ready so voice starts instantly, but nothing is transmitted until you press. In the web app and on iPhone the microphone is released when the app goes to the background.</p>
+      </section>
+
+      <section>
+        <h2>Services that help run the app</h2>
+        <ul>
+          <li><b>Supabase</b> (realtime channels) — carries "who's online", "who's talking" and connection setup messages between devices. Messages are not stored.</li>
+          <li><b>Cloudflare</b> (voice relay) — forwards encrypted voice when two devices can't connect directly. The relay can't listen to the audio and doesn't keep it.</li>
+          <li><b>Google STUN servers</b> — help devices discover how to reach each other on the internet.</li>
+          <li><b>GitHub</b> — hosts this website, the web app and the downloads, and may keep standard server logs.</li>
+        </ul>
+        <p>Each service handles data under its own privacy policy.</p>
+      </section>
+
+      <section>
+        <h2>Android app</h2>
+        <p>While the radio is on, the Android app shows a notification and keeps running in the background so you can hear your channel with the screen locked. Turn the radio off with the power button or the notification's <b>Turn off</b> button to stop it. Bluetooth access is only used to play voice in your headset and to use its button for push-to-talk.</p>
+      </section>
+
+      <section>
+        <h2>Who can hear you</h2>
+        <p>Anyone who knows a channel's code can join that channel and hear what is said in it. Share codes only with people you trust, and don't use the app for sensitive conversations.</p>
+      </section>
+
+      <section>
+        <h2>Children</h2>
+        <p>The app is not directed at children under 13, and we don't knowingly collect information from them.</p>
+      </section>
+
+      <section>
+        <h2>Your choices</h2>
+        <ul>
+          <li>Change your display name at any time (tap the round name knob).</li>
+          <li>Turn the radio off with the power button to leave all channels.</li>
+          <li>Remove the app, or clear the website's data in your browser, to delete everything stored on your device.</li>
+          <li>Revoke microphone, notification or Bluetooth permissions in your device settings.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Changes</h2>
+        <p>If this policy changes, the updated version will be posted on this page with a new date.</p>
+      </section>
+      <footer>Questions? Open an issue at <a href="https://github.com/kssp-apps/talkwave-ptt/issues">github.com/kssp-apps/talkwave-ptt</a>.</footer>
+    </main>
+  </body>
+</html>

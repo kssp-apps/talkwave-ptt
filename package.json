@@ -4,7 +4,7 @@
   "private": true,
   "description": "Talkwave-PTT push-to-talk walkie-talkie: web, Android, iOS, iPadOS and macOS",
   "scripts": {
-    "build": "rm -rf www && mkdir -p www/vendor && cp index.html app.js backend.js config.js styles.css favicon.svg manifest.webmanifest icon-192.png icon-512.png www/ && cp vendor/supabase.js www/vendor/ && node scripts/stamp.js",
+    "build": "rm -rf www && mkdir -p www/vendor && cp index.html app.js backend.js config.js styles.css favicon.svg manifest.webmanifest icon-192.png icon-512.png www/ && cp vendor/supabase.js www/vendor/ && cp -R download privacy terms www/ && node scripts/stamp.js",
     "sync": "npm run build && cap sync",
     "ios": "npm run sync && cap open ios",
     "android": "npm run sync && cap open android",
