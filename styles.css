@@ -15,7 +15,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .radio.talking .led{background:var(--tx);box-shadow:0 0 10px var(--tx),0 0 0 2px #0006}
 .radio.receiving .led{background:var(--rx);box-shadow:0 0 10px var(--rx),0 0 0 2px #0006}
 .brand{flex:1;display:flex;align-items:center;gap:5px;font-size:13px;letter-spacing:.4px;color:#c9cdd1;font-weight:700}
-.brand .walkie{width:16px;height:16px;color:var(--ptt)}
+.brand .walkie{width:18px;height:18px;color:var(--ptt);flex:none}
 .knob{width:38px;height:38px;border-radius:50%;border:0;background:repeating-conic-gradient(#3a3f44 0 8deg,#25292c 8deg 16deg);box-shadow:0 3px 6px #0009,inset 0 0 0 3px #1c1f21;display:grid;place-items:center;font-size:12px;font-weight:800;color:#d9dde0}
 .knob span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#1c1f21}
 
