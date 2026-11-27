@@ -658,3 +658,15 @@ if (!audioRoute) {
     notify(speakerOn ? "Speaker on." : "Channel voice muted.");
   });
 }
+
+// keep the desktop console the same size as the radio beside it
+(() => {
+  const device = document.querySelector(".device");
+  const root = document.getElementById("radio");
+  if (!device || !root || !window.ResizeObserver) return;
+  new ResizeObserver(() => {
+    const r = device.getBoundingClientRect();
+    root.style.setProperty("--device-h", `${Math.round(r.height)}px`);
+    root.style.setProperty("--device-w", `${Math.round(r.width)}px`);
+  }).observe(device);
+})();
