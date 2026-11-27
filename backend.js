@@ -57,7 +57,8 @@
   let audibleIds = new Set();
 
   const configured = () => Boolean(config.supabaseUrl && config.supabasePublishableKey);
-  const shouldOffer = (peerId) => clientId.localeCompare(peerId) > 0;
+  // Plain string comparison (same rule in the Swift app).
+  const shouldOffer = (peerId) => clientId > peerId;
   const isPresent = (id) => Boolean(activeChannel?.presenceState()[id]);
 
   function loadSdk() {
@@ -365,12 +366,14 @@
     for (const [id, peer] of peers) {
       const report = await peer.pc.getStats();
       const local = [], remote = [], pairs = [];
+      let inBytes = 0, inPackets = 0;
       report.forEach((s) => {
         if (s.type === "local-candidate") local.push(`${s.candidateType}/${s.protocol}`);
         if (s.type === "remote-candidate") remote.push(`${s.candidateType}/${s.protocol}`);
         if (s.type === "candidate-pair") pairs.push(s.state);
+        if (s.type === "inbound-rtp" && s.kind === "audio") { inBytes = s.bytesReceived; inPackets = s.packetsReceived; }
       });
-      out.push({ id, state: peer.pc.connectionState, ice: peer.pc.iceConnectionState, local, remote, pairs });
+      out.push({ id, state: peer.pc.connectionState, ice: peer.pc.iceConnectionState, local, remote, pairs, inBytes, inPackets });
     }
     return out;
   }
