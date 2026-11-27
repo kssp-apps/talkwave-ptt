@@ -198,3 +198,9 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .side-ptt.aligning{width:22px}
 @media(max-width:979px){.radio{padding-right:max(18px,env(safe-area-inset-right))}}
 .site-links{margin:12px 0 0;font-size:12px;color:#7d8389}.site-links a{color:#ffb27a;text-decoration:none}
+/* power key matches the name knob; console matches the radio */
+.power-key{width:38px;height:38px}.power-key svg{width:19px;height:19px}
+@media(min-width:980px){
+  .console{width:var(--device-w,380px);height:var(--device-h,auto);max-height:none;overflow:auto}
+  .console .panel:nth-child(2){flex:1;overflow:auto}
+}
