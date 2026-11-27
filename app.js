@@ -381,16 +381,37 @@ ptt.addEventListener("pointerdown", (event) => {
 ["pointerup", "pointercancel", "lostpointercapture"].forEach((type) => ptt.addEventListener(type, stopTalking));
 ptt.addEventListener("contextmenu", (event) => event.preventDefault());
 const sidePtt = $("#side-ptt");
+// Position of the side key (percent of screen height), saved per device so it sits exactly at the
+// phone's physical Volume-down button. Default suits the right-hand volume rocker on most phones and foldables.
+const SIDE_DEFAULT = 30;
+let aligning = false;
+function setSideTop(percent) {
+  const value = Math.min(90, Math.max(8, percent));
+  document.documentElement.style.setProperty("--side-top", `${value}%`);
+  return value;
+}
+setSideTop(Number(localStorage.getItem("talkwave-side-top")) || SIDE_DEFAULT);
+$("#brand").addEventListener("click", () => {
+  aligning = !aligning;
+  sidePtt.classList.toggle("aligning", aligning);
+  notify(aligning ? "Drag the orange side key until it sits next to your Volume-down button, then tap the name again." : "Side key position saved.");
+});
+sidePtt.addEventListener("pointermove", (event) => {
+  if (!aligning || !event.buttons) return;
+  const value = setSideTop((event.clientY / window.innerHeight) * 100);
+  localStorage.setItem("talkwave-side-top", value.toFixed(1));
+});
 sidePtt.addEventListener("pointerdown", (event) => {
+  if (aligning) { event.preventDefault(); sidePtt.setPointerCapture?.(event.pointerId); return; }
   event.preventDefault();
   sidePtt.setPointerCapture?.(event.pointerId);
   beginTalking();
 });
-["pointerup", "pointercancel", "lostpointercapture"].forEach((type) => sidePtt.addEventListener(type, stopTalking));
+["pointerup", "pointercancel", "lostpointercapture"].forEach((type) => sidePtt.addEventListener(type, () => { if (!aligning) stopTalking(); }));
 // Android app: the hardware Volume-down key is a push-to-talk button (sent from MainActivity).
 window.addEventListener("hardwarepttdown", () => { sidePtt.classList.add("pressed"); beginTalking(); });
 window.addEventListener("hardwarepttup", () => { sidePtt.classList.remove("pressed"); stopTalking(); });
-sidePtt.addEventListener("pointerdown", () => sidePtt.classList.add("pressed"));
+sidePtt.addEventListener("pointerdown", () => { if (!aligning) sidePtt.classList.add("pressed"); });
 ["pointerup", "pointercancel"].forEach((t) => sidePtt.addEventListener(t, () => sidePtt.classList.remove("pressed")));
 $("#ch-up").addEventListener("click", () => stepChannel(1));
 $("#console-new").addEventListener("click", () => $("#add-channel").click());
