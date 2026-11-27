@@ -4,7 +4,41 @@
 // and pressing the button only flips track.enabled (silence <-> live audio). No renegotiation on press.
 (() => {
   const config = window.TALKWAVE_CONFIG || {};
-  const ICE_SERVERS = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+  const STUN_SERVERS = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+  let iceServers = STUN_SERVERS;
+  let iceExpires = 0;
+  let relayAvailable = false;
+
+  // Short-lived TURN relay credentials (Cloudflare, via our Supabase function). The relay carries voice
+  // when phones can't reach each other directly (mobile data, strict Wi-Fi). Falls back to STUN only.
+  async function loadIceServers() {
+    if (Date.now() < iceExpires) return iceServers;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const response = await fetch(`${config.supabaseUrl}/functions/v1/turn-credentials`, {
+        method: "POST",
+        headers: { apikey: config.supabasePublishableKey, "Content-Type": "application/json" },
+        body: "{}",
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (!response.ok) throw new Error(`relay ${response.status}`);
+      const data = await response.json();
+      const servers = (data.iceServers ? [].concat(data.iceServers) : [])
+        .map((s) => ({ ...s, urls: [].concat(s.urls).filter((u) => !/:53(\?|$)/.test(u)) })) // browsers block port 53
+        .filter((s) => s.urls.length);
+      if (!servers.length) throw new Error("no relay servers");
+      iceServers = [...STUN_SERVERS, ...servers];
+      relayAvailable = servers.some((s) => s.urls.some((u) => u.startsWith("turn")));
+      iceExpires = Date.now() + Math.max(60, (Number(data.ttl) || 3600) - 300) * 1000;
+    } catch {
+      iceServers = STUN_SERVERS;
+      relayAvailable = false;
+      iceExpires = Date.now() + 60 * 1000; // retry in a minute
+    }
+    return iceServers;
+  }
   const LINK_TIMEOUT_MS = 8000;
   const SIGNAL_HOLD_MS = 10000;
 
@@ -74,7 +108,7 @@
 
   function createPeer(peerId) {
     if (peers.has(peerId)) return peers.get(peerId);
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, bundlePolicy: "max-bundle" });
+    const pc = new RTCPeerConnection({ iceServers, bundlePolicy: "max-bundle" });
     const peer = { pc, audio: null, created: Date.now(), lastRepair: 0, candidates: [] };
     peers.set(peerId, peer);
     // Only the offering side creates the audio line; the answering side reuses the one from the offer.
@@ -229,6 +263,7 @@
     }
     try {
       await disconnect();
+      await loadIceServers();
       const sdk = await loadSdk();
       client ||= sdk.createClient(config.supabaseUrl, config.supabasePublishableKey, {
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -336,6 +371,7 @@
     setAudible,
     links,
     linkStats,
+    relayAvailable: () => relayAvailable,
     isConnected: () => roomConnected,
     clientId: () => clientId,
     talkStartedAt: () => talkStartedAt,
