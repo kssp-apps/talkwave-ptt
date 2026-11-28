@@ -88,15 +88,78 @@
   }
 
   // Anonymous Supabase sign-in: a stable per-install identity the server uses for host and lock checks.
+  /* ---------- Google sign-in (required) ---------- */
+  const isNative = () => Boolean(window.Capacitor?.isNativePlatform?.());
+  const NATIVE_REDIRECT = "app.talkwave.walkie://auth-callback";
+  async function getClient() {
+    if (client) return client;
+    const sdk = await loadSdk();
+    client ||= sdk.createClient(config.supabaseUrl, config.supabasePublishableKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: !isNative(), flowType: "pkce", storageKey: "talkwave-auth" },
+    });
+    return client;
+  }
+  const signedIn = (session) => Boolean(session && session.user && !session.user.is_anonymous);
+  async function currentSession() {
+    const c = await getClient();
+    const { data } = await c.auth.getSession();
+    return signedIn(data.session) ? data.session : null;
+  }
+  function userInfo(session) {
+    if (!session) return null;
+    const m = session.user.user_metadata || {};
+    return { id: session.user.id, email: session.user.email || m.email || "", name: m.full_name || m.name || "", avatar: m.avatar_url || m.picture || "" };
+  }
+  const auth = {
+    async user() { return userInfo(await currentSession()); },
+    async signInWithGoogle() {
+      const c = await getClient();
+      if (!isNative()) {
+        const redirectTo = location.origin + location.pathname;
+        const { error } = await c.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
+        if (error) throw error;
+        return;
+      }
+      // Google blocks sign-in inside app web views, so it opens in the system browser and comes back by deep link.
+      const { data, error } = await c.auth.signInWithOAuth({ provider: "google", options: { redirectTo: NATIVE_REDIRECT, skipBrowserRedirect: true } });
+      if (error) throw error;
+      const a = Object.assign(document.createElement("a"), { href: data.url, target: "_blank", rel: "noopener" });
+      document.body.append(a); a.click(); a.remove();
+    },
+    async finishNativeSignIn(url) {
+      const c = await getClient();
+      const parsed = new URL(url);
+      const params = new URLSearchParams(parsed.search || parsed.hash.replace(/^#/, ""));
+      if (params.get("error")) throw new Error(params.get("error_description") || params.get("error"));
+      const code = params.get("code");
+      if (!code) throw new Error("Google sign-in did not return a code.");
+      const { data, error } = await c.auth.exchangeCodeForSession(code);
+      if (error) throw error;
+      return userInfo(data.session);
+    },
+    async signOut() {
+      await disconnect();
+      const c = await getClient();
+      await c.auth.signOut();
+    },
+    async deleteAccount() {
+      await disconnect();
+      const c = await getClient();
+      const { error } = await c.rpc("delete_my_account");
+      if (error) throw error;
+      await c.auth.signOut({ scope: "local" });
+    },
+    async onChange(callback) {
+      const c = await getClient();
+      c.auth.onAuthStateChange((_event, session) => callback(userInfo(signedIn(session) ? session : null)));
+    },
+  };
+
   async function ensureUser() {
-    let { data } = await client.auth.getSession();
-    if (!data.session) {
-      const result = await client.auth.signInAnonymously();
-      if (result.error) throw new Error("Couldn't sign in to the channel service. " + result.error.message);
-      data = result.data;
-    }
-    await client.realtime.setAuth(data.session.access_token);
-    return data.session.user.id;
+    const session = await currentSession();
+    if (!session) throw new Error("Sign in with Google to use Talkwave.");
+    await client.realtime.setAuth(session.access_token);
+    return session.user.id;
   }
 
   function rpcError(error) {
@@ -338,10 +401,7 @@
     try {
       await disconnect();
       await loadIceServers();
-      const sdk = await loadSdk();
-      client ||= sdk.createClient(config.supabaseUrl, config.supabasePublishableKey, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "talkwave-auth" },
-      });
+      await getClient();
       clientId = await ensureUser();
       const topic = `talkwave:${roomId}`;
       const access = await client.rpc("join_room", memberKey ? { p_topic: topic, p_key: memberKey } : { p_topic: topic });
@@ -497,6 +557,7 @@
   }
 
   window.talkwaveBackend = {
+    auth,
     configured,
     connect,
     disconnect,

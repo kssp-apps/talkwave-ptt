@@ -47,6 +47,7 @@ struct ContentView: View {
                         .padding(.top, 28)
                         .padding(.bottom, 8)
                 }
+                if radio.account == nil { LoginView() }
                 if let toast = radio.toast {
                     VStack {
                         Spacer()
@@ -98,6 +99,8 @@ struct RadioView: View {
     @State private var showNew = false
     @State private var showUsers = false
     @State private var showName = false
+    @State private var showAccount = false
+    @State private var showDeleteConfirm = false
     @State private var showSounds = false
     @State private var draftName = ""
 
@@ -138,7 +141,23 @@ struct RadioView: View {
         .alert("Your name on the channel", isPresented: $showName) {
             TextField("Name", text: $draftName)
             Button("Save") { radio.setName(draftName) }
+            Button("Account…") { showAccount = true }
             Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(radio.account.map { "Signed in as \($0)" } ?? "")
+        }
+        .confirmationDialog("Account", isPresented: $showAccount, titleVisibility: .visible) {
+            Button("Sign out") { Task { await radio.signOut() } }
+            Button("Delete account", role: .destructive) { showDeleteConfirm = true }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(radio.account.map { "Signed in as \($0)" } ?? "")
+        }
+        .alert("Delete your Talkwave account?", isPresented: $showDeleteConfirm) {
+            Button("Delete", role: .destructive) { Task { await radio.deleteAccount() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes your Google sign-in and channel memberships from the server and can't be undone.")
         }
     }
 
@@ -590,5 +609,40 @@ struct SoundsSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .frame(minWidth: 360, minHeight: 520)
+    }
+}
+
+
+/// Required Google sign-in, shown until an account is signed in.
+struct LoginView: View {
+    @EnvironmentObject var radio: RadioModel
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.7).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Welcome to Talkwave-PTT").font(.system(size: 22, weight: .bold)).foregroundStyle(Color.keyInk)
+                Text("Sign in to use the radio. Your Google account keeps your channels and host controls on every device.")
+                    .font(.system(size: 15)).foregroundStyle(Color(white: 0.75))
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { Task { await radio.signInWithGoogle() } } label: {
+                    HStack(spacing: 10) {
+                        Text("G").font(.system(size: 18, weight: .bold)).foregroundStyle(.blue)
+                        Text(radio.signingIn ? "Signing in…" : "Continue with Google").font(.system(size: 16, weight: .semibold))
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 13)
+                    .background(Capsule().fill(.white)).foregroundStyle(Color(white: 0.12))
+                }
+                .buttonStyle(.plain).disabled(radio.signingIn)
+                HStack(spacing: 6) {
+                    Link("Privacy", destination: URL(string: "https://kssp-apps.github.io/talkwave-ptt/privacy/")!)
+                    Text("·").foregroundStyle(.gray)
+                    Link("Terms", destination: URL(string: "https://kssp-apps.github.io/talkwave-ptt/terms/")!)
+                }.font(.system(size: 13)).tint(.orange)
+            }
+            .padding(24)
+            .frame(maxWidth: 420)
+            .background(RoundedRectangle(cornerRadius: 22).fill(Color(red: 0.13, green: 0.14, blue: 0.15)))
+            .padding(24)
+        }
     }
 }

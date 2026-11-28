@@ -40,6 +40,9 @@ final class RadioModel: ObservableObject {
     @Published var beeps: Bool
     @Published var speakerOn: Bool
     @Published var name: String
+    /// Email of the signed-in Google account; nil shows the sign-in screen.
+    @Published var account: String?
+    @Published var signingIn = false
     @Published private(set) var status: Status = .off
     @Published private(set) var members: [Member] = []
     @Published private(set) var talkers: [String: (name: String, at: Double)] = [:]
@@ -92,7 +95,8 @@ final class RadioModel: ObservableObject {
         voice.sendSignal = { [weak self] to, signal in self?.sendSignal(to: to, signal: signal) }
         voice.onLinksChanged = { [weak self] in self?.linkVersion &+= 1 }
         route = AudioRoute.configure(speaker: speakerOn)
-        if power { Task { await connect() } }
+        if let session = supabase.auth.currentSession, !session.user.isAnonymous { account = session.user.email ?? "Google account" }
+        if power && account != nil { Task { await connect() } }
         startReconnectWatch()
         startHeadsetButton()
         observeAudioRoute()
@@ -310,6 +314,39 @@ final class RadioModel: ObservableObject {
         }
     }
 
+    // MARK: Google sign-in (required)
+
+    func signInWithGoogle() async {
+        signingIn = true
+        defer { signingIn = false }
+        do {
+            let session = try await supabase.auth.signInWithOAuth(provider: .google, redirectTo: URL(string: "talkwave-ptt://auth-callback")!)
+            account = session.user.email ?? "Google account"
+            if name == "Guest", let full = session.user.userMetadata["full_name"]?.stringValue ?? session.user.userMetadata["name"]?.stringValue {
+                setName(full)
+            }
+            if power { await connect() }
+        } catch {
+            if (error as NSError).code != 1 { show("Google sign-in failed. Try again.") } // 1 = user cancelled
+        }
+    }
+
+    func signOut() async {
+        await disconnect()
+        try? await supabase.auth.signOut()
+        account = nil
+    }
+
+    func deleteAccount() async {
+        do {
+            await disconnect()
+            try await supabase.rpc("delete_my_account").execute()
+            try? await supabase.auth.signOut(scope: .local)
+            account = nil
+            show("Your account was deleted.")
+        } catch { show("Couldn't delete the account. Try again.") }
+    }
+
     // MARK: Realtime connection
 
     func connect() async {
@@ -320,12 +357,10 @@ final class RadioModel: ObservableObject {
         status = .connecting
         connectStartedAt = Date()
         let topic = "talkwave:\(current.code)"
-        // Anonymous sign-in gives this install a stable identity; the server checks it for the channel lock.
+        // The signed-in Google account is this install's identity; the server checks it for the channel lock.
         do {
-            let session: Session
-            if let existing = supabase.auth.currentSession, !existing.isExpired { session = existing }
-            else if supabase.auth.currentSession != nil, let refreshed = try? await supabase.auth.refreshSession() { session = refreshed }
-            else { session = try await supabase.auth.signInAnonymously() }
+            guard account != nil else { status = .off; return }
+            let session = try await supabase.auth.session // refreshes an expired token
             await supabase.realtimeV2.setAuth(session.accessToken)
             clientId = session.user.id.uuidString.lowercased()
             let access: JoinRoomResult = try await supabase.rpc("join_room", params: JoinRoomParams(p_topic: topic, p_key: current.key)).execute().value

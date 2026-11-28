@@ -876,7 +876,7 @@ if (nfcPairing) {
 
 window.addEventListener("nfcpairingchannel", async (event) => {
   await nfcPairing?.stop?.().catch(() => {});
-  let detail = event.detail || {};
+  let detail = event.detail || event || {};
   if (typeof detail === "string") { try { detail = JSON.parse(detail); } catch { detail = {}; } }
   const code = cleanCode(detail.code);
   if (code.replace(/-/g, "").length < 6) { notify("The NFC channel details were invalid."); return; }
@@ -885,7 +885,7 @@ window.addEventListener("nfcpairingchannel", async (event) => {
   notify(`Joined ${channel.name} by NFC.`);
 });
 window.addEventListener("nfcpairingerror", (event) => {
-  let detail = event.detail || {};
+  let detail = event.detail || event || {};
   if (typeof detail === "string") { try { detail = JSON.parse(detail); } catch { detail = {}; } }
   notify(detail.message || "NFC pairing failed. Try again.");
 });
@@ -1036,13 +1036,75 @@ $("#name-setup-form").addEventListener("submit", (event) => {
   nameSetupDialog.close();
   startApp();
 });
-if (localStorage.getItem("talkwave-display-name")) {
-  window.TALKWAVE_DISPLAY_NAME = state.name;
-  startApp();
-} else {
-  nameSetupDialog.showModal();
-  window.setTimeout(() => { nameSetupInput.focus(); nameSetupInput.select(); }, 100);
+function continueAfterLogin(user) {
+  if (user?.email) $("#account-email").textContent = `Signed in as ${user.email}`;
+  const blank = !nameSetupInput.value.trim() || nameSetupInput.value === "Guest";
+  if (!localStorage.getItem("talkwave-display-name") && user?.name && blank) nameSetupInput.value = String(user.name).slice(0, 32);
+  if (localStorage.getItem("talkwave-display-name")) {
+    window.TALKWAVE_DISPLAY_NAME = state.name;
+    if (!state.setupComplete) startApp();
+  } else {
+    nameSetupDialog.showModal();
+    window.setTimeout(() => { nameSetupInput.focus(); nameSetupInput.select(); }, 100);
+  }
 }
+
+/* ---------- Google sign-in (required) ---------- */
+const loginDialog = $("#login-dialog");
+const loginStatus = $("#login-status");
+loginDialog.addEventListener("cancel", (event) => event.preventDefault());
+function showLogin(message = "") {
+  loginStatus.textContent = message;
+  $("#google-signin").disabled = false;
+  if (!loginDialog.open) loginDialog.showModal();
+}
+$("#login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("#google-signin").disabled = true;
+  loginStatus.textContent = window.Capacitor?.isNativePlatform?.() ? "Finish signing in in your browser, then come back." : "Opening Google…";
+  try { await backend.auth.signInWithGoogle(); }
+  catch (error) { showLogin(error.message || "Google sign-in failed. Try again."); }
+});
+// Android: the browser returns to the app with app.talkwave.walkie://auth-callback?code=…
+window.addEventListener("authcallback", async (event) => {
+  let detail = event.detail || event || {};
+  if (typeof detail === "string") { try { detail = JSON.parse(detail); } catch { detail = {}; } }
+  try {
+    const user = await backend.auth.finishNativeSignIn(detail.url || "");
+    if (loginDialog.open) loginDialog.close();
+    continueAfterLogin(user);
+  } catch (error) { showLogin(error.message || "Google sign-in failed. Try again."); }
+});
+$("#sign-out").addEventListener("click", async () => {
+  if (!window.confirm("Sign out of Talkwave on this device?")) return;
+  await backend.auth.signOut().catch(() => {});
+  location.reload();
+});
+$("#delete-account").addEventListener("click", async () => {
+  if (!window.confirm("Delete your Talkwave account? This removes your sign-in and channel memberships from the server and can't be undone.")) return;
+  try {
+    await backend.auth.deleteAccount();
+    notify("Your account was deleted.");
+    setTimeout(() => location.reload(), 1200);
+  } catch (error) { notify(error.message || "Couldn't delete the account. Try again."); }
+});
+
+(async function boot() {
+  if (!backend?.configured?.()) { continueAfterLogin(null); return; }
+  if (/[?&](code|error)=/.test(location.search)) {
+    // Web: Supabase finishes the Google redirect itself; tidy the address bar afterwards.
+    await backend.auth.user().catch(() => null);
+    history.replaceState(null, "", location.pathname);
+  }
+  let user = null;
+  try { user = await backend.auth.user(); }
+  catch {
+    // Offline with a remembered name: let the radio open (nearby mode still works).
+    if (localStorage.getItem("talkwave-display-name") && localStorage.getItem("talkwave-auth")) { continueAfterLogin(null); return; }
+  }
+  if (user) continueAfterLogin(user);
+  else showLogin();
+})();
 
 /* ---------- loudspeaker / earpiece (Android app) ---------- */
 let speakerChoice = true;

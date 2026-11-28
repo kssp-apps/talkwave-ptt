@@ -48,10 +48,38 @@ public class MainActivity extends BridgeActivity {
         setUpBluetoothButton();
         instance = this;
         nfcAdapter = NfcAdapter.getDefaultAdapter(this);
+        handleAuthIntent(getIntent());
         // Android 13+: allow the "Talkwave-PTT is on" notification.
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 42);
         }
+    }
+
+    private String pendingAuthUrl;
+
+    // Google sign-in returns here from the system browser: app.talkwave.walkie://auth-callback?code=...
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        handleAuthIntent(intent);
+    }
+
+    private void handleAuthIntent(android.content.Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        android.net.Uri uri = intent.getData();
+        if (!"app.talkwave.walkie".equals(uri.getScheme()) || !"auth-callback".equals(uri.getHost())) return;
+        pendingAuthUrl = uri.toString();
+        deliverAuthUrl();
+    }
+
+    private void deliverAuthUrl() {
+        if (pendingAuthUrl == null) return;
+        String url = pendingAuthUrl;
+        handler.postDelayed(() -> {
+            if (getBridge() == null) return;
+            getBridge().triggerWindowJSEvent("authcallback", "{\"url\":" + org.json.JSONObject.quote(url) + "}");
+            pendingAuthUrl = null;
+        }, 400);
     }
 
     void startNfcReader() {
