@@ -16,6 +16,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
@@ -27,9 +28,15 @@ public class GoogleSignInPlugin extends Plugin {
         String clientId = call.getString("serverClientId");
         String nonce = call.getString("nonce");
         if (clientId == null || clientId.isEmpty()) { call.reject("Missing Google client ID."); return; }
-        GetSignInWithGoogleOption.Builder option = new GetSignInWithGoogleOption.Builder(clientId);
-        if (nonce != null && !nonce.isEmpty()) option.setNonce(nonce);
-        GetCredentialRequest request = new GetCredentialRequest.Builder().addCredentialOption(option.build()).build();
+        // Fast path: an account that already signed in to Talkwave is picked automatically
+        // (one-tap, no account list). Otherwise fall back to the full Google sheet.
+        GetGoogleIdOption.Builder quick = new GetGoogleIdOption.Builder()
+                .setServerClientId(clientId).setFilterByAuthorizedAccounts(true).setAutoSelectEnabled(true);
+        if (nonce != null && !nonce.isEmpty()) quick.setNonce(nonce);
+        request(call, new GetCredentialRequest.Builder().addCredentialOption(quick.build()).build(), clientId, nonce, true);
+    }
+
+    private void request(PluginCall call, GetCredentialRequest request, String clientId, String nonce, boolean quick) {
         CredentialManager manager = CredentialManager.create(getContext());
         manager.getCredentialAsync(getActivity(), request, new CancellationSignal(), ContextCompat.getMainExecutor(getContext()),
                 new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
@@ -48,6 +55,12 @@ public class GoogleSignInPlugin extends Plugin {
                         call.resolve(result);
                     }
                     @Override public void onError(GetCredentialException error) {
+                        if (quick && !(error instanceof GetCredentialCancellationException)) {
+                            GetSignInWithGoogleOption.Builder full = new GetSignInWithGoogleOption.Builder(clientId);
+                            if (nonce != null && !nonce.isEmpty()) full.setNonce(nonce);
+                            request(call, new GetCredentialRequest.Builder().addCredentialOption(full.build()).build(), clientId, nonce, false);
+                            return;
+                        }
                         if (error instanceof GetCredentialCancellationException) call.reject("cancelled", "CANCELLED");
                         else if (error instanceof NoCredentialException) call.reject("No Google account on this phone. Add one in Settings, or continue with email.", "NO_ACCOUNT");
                         else call.reject(error.getMessage() == null ? "Google sign-in failed." : error.getMessage());

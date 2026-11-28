@@ -1,1 +1,1 @@
-Talkwave-PTT 1.3.5 removes NFC channel pairing, which did not work reliably; share channels with the Invite button instead. It also includes the Account panel with display-name editing, the full-screen Settings page, more reliable Google and email sign-in, and fixes so app updates always show the latest screens.
+Talkwave-PTT 1.3.6 makes Google sign-in faster: returning accounts sign in with one tap, and the app gets the server ready while the sign-in screen opens. Settings now use on/off sliders. NFC channel pairing has been removed; share channels with the Invite button.

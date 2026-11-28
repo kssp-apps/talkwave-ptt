@@ -178,13 +178,20 @@
   }
   const auth = {
     async user() { return userInfo(await currentSession()); },
+    /** Load the auth client and open a connection to the server before the user taps sign-in. */
+    warmUp() {
+      getClient().catch(() => {});
+      fetch(`${config.supabaseUrl}/auth/v1/health`, { headers: { apikey: config.supabasePublishableKey } }).catch(() => {});
+      if (!isNative()) loadGis().catch(() => {});
+    },
     isNative,
     /** Android: the native Google account sheet (Credential Manager), no browser. */
     async signInWithGoogleNative() {
       const plugin = window.Capacitor?.Plugins?.GoogleSignIn;
       if (!plugin) throw new Error("Google sign-in isn't available in this app version.");
       const nonce = await makeNonce();
-      const res = await plugin.signIn({ serverClientId: GOOGLE_CLIENT_ID, nonce: nonce.hashed });
+      const [res] = await Promise.all([plugin.signIn({ serverClientId: GOOGLE_CLIENT_ID, nonce: nonce.hashed }), getClient()]);
+      window.dispatchEvent(new CustomEvent("talkwave-google-account"));
       return signInWithGoogleToken(res.idToken, nonce.raw);
     },
     /** Web: Google's own "Sign in with Google" button and popup. */

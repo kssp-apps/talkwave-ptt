@@ -237,7 +237,11 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .settings-page-header h2{font-size:22px}
 .settings-page-header button{width:42px;height:42px;border:1px solid #41464b;border-radius:50%;background:linear-gradient(180deg,var(--key-hi),var(--key));font-size:32px;line-height:1;color:var(--key-ink);box-shadow:0 3px 6px #0008}
 #settings-dialog .switch-row{flex-direction:row;align-items:center;justify-content:space-between;font-size:15px}
-#settings-dialog .switch-row input{width:22px;height:22px;accent-color:var(--ptt)}
+#settings-dialog .switch-row input{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:50px;height:30px;margin:0;border-radius:15px;background:#3a3f44;border:1px solid #4a5056;cursor:pointer;transition:background .2s,border-color .2s}
+#settings-dialog .switch-row input::before{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:#d8dadc;box-shadow:0 1px 3px #0009;transition:transform .2s}
+#settings-dialog .switch-row input:checked{background:var(--ptt);border-color:var(--ptt)}
+#settings-dialog .switch-row input:checked::before{transform:translateX(20px);background:#fff}
+#settings-dialog .switch-row input:focus-visible{outline:2px solid #ffb27a;outline-offset:2px}
 .account-name-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #3a3f44;border-radius:12px;background:#1c1f21}
 .account-name-copy{display:flex;min-width:0;flex-direction:column;gap:5px}
 .account-name-copy strong{overflow-wrap:anywhere;font-size:17px;color:var(--key-ink)}

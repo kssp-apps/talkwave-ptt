@@ -1104,6 +1104,7 @@ async function signedInFromLogin(user) {
   }
 }
 function showLogin(message = "") {
+  backend?.auth?.warmUp?.();
   if (!backend?.configured?.()) { notify("Sign-in is unavailable until the Talkwave server is configured."); return; }
   updateAccountControls(null);
   setLoginMessage(message);
@@ -1120,11 +1121,12 @@ function showLogin(message = "") {
   }
 }
 // Android app: the phone's own Google account sheet (no browser).
+window.addEventListener("talkwave-google-account", () => setLoginMessage("Signing in…", true));
 $("#google-signin").addEventListener("click", async () => {
   $("#google-signin").disabled = true;
-  setLoginMessage("");
+  setLoginMessage("Opening Google…", true);
   try { await signedInFromLogin(await backend.auth.signInWithGoogleNative()); }
-  catch (error) { if (error?.code !== "CANCELLED" && error?.message !== "cancelled") setLoginMessage(error.message || "Google sign-in failed. Try again."); }
+  catch (error) { if (error?.code !== "CANCELLED" && error?.message !== "cancelled") setLoginMessage(error.message || "Google sign-in failed. Try again."); else setLoginMessage(""); }
   finally { $("#google-signin").disabled = false; }
 });
 function setEmailMode(create) {

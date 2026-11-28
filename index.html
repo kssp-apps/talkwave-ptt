@@ -163,7 +163,7 @@
         <div class="settings-page-header"><button type="button" id="settings-done" aria-label="Back to radio">‹</button><h2>Settings</h2><span aria-hidden="true"></span></div>
         <details class="settings-section" open>
           <summary>Audio</summary>
-          <label class="switch-row"><span>Radio sound effects</span><input type="checkbox" id="sounds-on" /></label>
+          <label class="switch-row"><span>Radio sound effects</span><input type="checkbox" id="sounds-on" role="switch" /></label>
           <small>Play a tone when the radio starts, stops, or changes channel.</small>
           <details class="tone-options"><summary>Customize radio tones</summary><div id="sound-groups"></div></details>
         </details>
@@ -187,7 +187,7 @@
         </details>
         <details class="settings-section">
           <summary>Startup</summary>
-          <label class="switch-row"><span>Restore radio power on launch</span><input type="checkbox" id="restore-radio" /></label>
+          <label class="switch-row"><span>Restore radio power on launch</span><input type="checkbox" id="restore-radio" role="switch" /></label>
           <small>When enabled, the app restores the radio’s last on or off state when it opens.</small>
         </details>
       </form>
