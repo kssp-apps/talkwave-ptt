@@ -6,7 +6,6 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web and native apps. H
 
 - Create a channel with a random invite code, or join a channel with its code or invite link.
 - Sign in with Google or email and a password to use internet-connected channels. On the web, Google sign-in fills your Talkwave display name from your Google profile; you can still rename yourself from the Account panel. The name is remembered on that device.
-- Pair nearby Android phones by NFC to share a channel code, and remove saved channels from the channel manager.
 - See who is online and who currently has the talk button held.
 - The first account to register a channel becomes its host. The host can lock new joins and remove members. Supabase enforces locks and removals; a removed account cannot rejoin that channel.
 - In the web and Capacitor apps, RX/listening mode does not open or retain the microphone. Access is requested when the user first transmits and capture ends when they release. The separate SwiftUI app has a different audio lifecycle.
@@ -14,7 +13,7 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web and native apps. H
 - Coordinate one speaker at a time across connected clients. A speaking turn ends when the button is released or after 60 seconds.
 - Choose radio sounds and audio output, and use keyboard push-to-talk on desktop.
 - On Android, use a configurable volume key or headset button for push-to-talk, switch between speaker and earpiece, and keep listening while the screen is off using the foreground notification.
-- Open the full-screen Settings page to adjust sound and tones, push-to-talk keys, nearby/NFC pairing, profile and saved channels, and radio startup behavior.
+- Open the full-screen Settings page to adjust sound and tones, push-to-talk keys, nearby mode, profile and saved channels, and radio startup behavior.
 - Back up channel membership keys and preferences from Settings. Restoring the backup on a new install preserves membership and can restore host control. Keep this file private: it contains secrets that grant channel access.
 - The desktop and car console layouts adapt the radio for wide screens, iPad, and supported foldables.
 - On the Android app, opt into nearby voice mode to talk to nearby Android Talkwave devices without mobile data or internet. This mode uses local device radios and does not use Supabase or TURN while active.
@@ -38,10 +37,6 @@ For a new Supabase project, apply the SQL migrations in timestamp order. Enable 
 The Android app has an opt-in **Nearby voice** mode in Radio settings. It uses Google Nearby Connections in cluster mode to find same-channel Talkwave phones and carries short G.711 μ-law voice frames directly between connected nearby devices. The app forwards packets across connected peers with duplicate suppression and a hop limit. No Talkwave server, cellular data plan, internet connection, Wi-Fi access point, Supabase Realtime, or TURN credentials are needed while nearby mode is active. Bluetooth and nearby-device permissions are requested when the user starts the mode; microphone permission is requested when they first transmit.
 
 This is an experimental Android-only mode. Every device needs Google Play services and nearby radios enabled. It has not yet been validated for range, audio quality, battery use, or multi-hop behavior on a real-device group. Devices must already have the app installed; the browser and current Apple apps cannot join this nearby session. Bluetooth headsets can still be used for audio, while the nearby transport itself may use Bluetooth, BLE, or peer-to-peer Wi-Fi selected by Google Nearby. See [the offline radio design](docs/offline-radio.md).
-
-Compatible Android phones can also share a channel by tapping together. Open **Settings → Pair a channel · NFC**, choose **Share current channel** on one phone, then choose **Scan to join a channel** on the other and hold the phones back to back. Both phones must support NFC host card emulation (HCE), have NFC enabled, be unlocked, and have Talkwave open in the foreground. NFC only transfers the channel name and invite code; voice continues over the selected internet or nearby radio mode. Android emulators generally do not expose NFC/HCE hardware, so verify pairing with two compatible physical phones.
-
-The NFC share is available to scan for 45 seconds. Pairing stores the received channel on the receiving device and selects it; it does not start nearby mode automatically.
 
 Anyone with a channel code can request to join an unlocked channel, so share codes only with people you trust. After joining, a device receives a random per-channel access key; the server stores only its SHA-256 fingerprint. The account and access key identify membership, while the host key restores host rights after reinstall. The backup contains these keys, so treat it like a channel credential. It includes the display name, saved channels and keys, last channel, and beep preference.
 

@@ -17,7 +17,6 @@ const audioRoute = window.Capacitor?.Plugins?.AudioRoute;
 if (audioRoute) document.documentElement.classList.add("has-audio-route");
 const backend = window.talkwaveBackend;
 const offlineRadio = window.Capacitor?.Plugins?.OfflineRadio;
-const nfcPairing = window.Capacitor?.Plugins?.NfcPairing;
 const $ = (selector) => document.querySelector(selector);
 const radio = $("#radio");
 const ptt = $("#ptt");
@@ -862,26 +861,6 @@ $("#invite-button").addEventListener("click", async () => {
   }
 });
 
-async function startNfcPairing(share) {
-  if (!nfcPairing || !window.Capacitor?.isNativePlatform?.()) {
-    notify("NFC channel pairing is available in the Android app.");
-    return;
-  }
-  try {
-    if (share) {
-      await nfcPairing.startSharing({ name: state.current.name, code: state.current.code });
-      notify("Ready to share. Hold phones back to back.");
-      window.setTimeout(() => nfcPairing.stop().catch(() => {}), 45000);
-    } else {
-      await nfcPairing.startScanning();
-      notify("Ready to pair. Hold phones back to back.");
-    }
-  } catch (error) {
-    notify(error.message || "NFC pairing could not start.");
-  }
-}
-$("#nfc-share").addEventListener("click", () => startNfcPairing(true));
-$("#nfc-scan").addEventListener("click", () => startNfcPairing(false));
 $("#settings-name").addEventListener("click", () => {
   $("#settings-dialog").close();
   $("#account-dialog").showModal();
@@ -908,26 +887,7 @@ $("#account-name-save").addEventListener("click", () => {
 });
 $("#account-name-input").addEventListener("input", (event) => event.currentTarget.setCustomValidity(""));
 $("#account-done").addEventListener("click", () => $("#account-dialog").close());
-if (nfcPairing) {
-  $("#nfc-settings").hidden = true;
-  nfcPairing.getStatus?.().then(({ available }) => { $("#nfc-settings").hidden = !available; }).catch(() => {});
-}
 
-window.addEventListener("nfcpairingchannel", async (event) => {
-  await nfcPairing?.stop?.().catch(() => {});
-  let detail = event.detail || event || {};
-  if (typeof detail === "string") { try { detail = JSON.parse(detail); } catch { detail = {}; } }
-  const code = cleanCode(detail.code);
-  if (code.replace(/-/g, "").length < 6) { notify("The NFC channel details were invalid."); return; }
-  const channel = addChannel(detail.name, code);
-  $("#settings-dialog").close();
-  notify(`Joined ${channel.name} by NFC.`);
-});
-window.addEventListener("nfcpairingerror", (event) => {
-  let detail = event.detail || event || {};
-  if (typeof detail === "string") { try { detail = JSON.parse(detail); } catch { detail = {}; } }
-  notify(detail.message || "NFC pairing failed. Try again.");
-});
 
 const dialog = $("#channel-dialog");
 $("#add-channel").addEventListener("click", () => {

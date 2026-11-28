@@ -28,8 +28,8 @@ Before the app build is rolled out, apply the Supabase migrations in timestamp o
 - TURN credentials are issued only after Supabase validates a signed-in, non-anonymous user token.
 - A database RPC limits TURN credential issuance to one request per account per minute across devices and function instances. TURN credentials expire after one hour. Rate-limit state is private, has row-level security enabled, and is deleted with the Auth account.
 - The client sends the current user's access token to the TURN function and completes account setup before requesting relay credentials.
-- Android's manifest disables app backup, keeps the NFC HCE service bound to the NFC system permission, and keeps the background radio service non-exported. Release signing configuration is external to the repository.
-- NFC channel pairing leaves reader mode before HCE sharing begins and stops reader mode on the Android UI thread after a tag is discovered. Both devices need NFC and HCE support, must be unlocked, and must keep Talkwave in the foreground. Android emulator images used here do not advertise NFC/HCE, so end-to-end NFC exchange requires physical devices.
+- Android's manifest disables app backup, and keeps the background radio service non-exported. Release signing configuration is external to the repository.
+- NFC channel pairing was removed in 1.3.5 after it failed on physical phones; the HCE service, NFC permission and plugin are gone from the Android app.
 - Android clears the embedded WebView cache once when the installed app version changes, then reloads the bundled page so new UI assets cannot be hidden by a cached index page.
 
 ## Review scope and checks
