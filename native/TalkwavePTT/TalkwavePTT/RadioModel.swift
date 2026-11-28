@@ -323,7 +323,12 @@ final class RadioModel: ObservableObject {
         do {
             // Own web-auth session: the SDK helper asserts the main actor inside a callback macOS runs on a
             // background XPC queue, which crashes on some Macs (seen on Intel, macOS 26).
-            let start = try supabase.auth.getOAuthSignInURL(provider: .google, redirectTo: URL(string: "talkwave-ptt://auth-callback")!)
+            let direct = try supabase.auth.getOAuthSignInURL(provider: .google, redirectTo: URL(string: "talkwave-ptt://auth-callback")!)
+            // Start from our own site so the system prompt names kssp-apps.github.io, not the Supabase host;
+            // that page forwards the same query to Supabase.
+            var hop = URLComponents(string: "https://kssp-apps.github.io/talkwave-ptt/auth/google/")!
+            hop.percentEncodedQuery = URLComponents(url: direct, resolvingAgainstBaseURL: false)?.percentEncodedQuery
+            let start = hop.url ?? direct
             let callback = try await WebSignIn.run(start, scheme: "talkwave-ptt")
             let session = try await supabase.auth.session(from: callback)
             account = session.user.email ?? "Google account"

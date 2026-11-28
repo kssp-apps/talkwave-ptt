@@ -78,3 +78,18 @@ A log of problems found while building and releasing Talkwave-PTT, what caused e
 ## 11. Local web server could not read the project folder
 
 - **Context:** testing only. The preview server could not read `~/Documents` (macOS privacy protection), so the built `www/` folder is copied to a scratch folder and served from there.
+
+## Mac app crashed on Intel after Google sign-in (28 Nov 2026)
+
+- **Symptom:** the Mac app quit right after the Google sign-in window (SIGILL, MacBook Pro Intel, macOS 26).
+- **Cause:** supabase-swift's `signInWithOAuth` checks for the main actor inside a completion handler that macOS calls on a background XPC queue.
+- **Fix:** the app runs its own `ASWebAuthenticationSession` (`WebSignIn` in `RadioModel.swift`) and passes the callback URL to `auth.session(from:)`.
+
+## Mac sign-in prompt showed the Supabase project address (28 Nov 2026)
+
+- **Symptom:** "TalkwavePTT wants to use nhzwbqpwuqpwnzysxbkw.supabase.co to sign in".
+- **Fix:** sign-in now starts at `https://kssp-apps.github.io/talkwave-ptt/auth/google/`, which forwards the same query to Supabase only for `provider=google` and `redirect_to=talkwave-ptt://auth-callback`. The app is now named Talkwave-PTT (`PRODUCT_NAME`), so the prompt reads "Talkwave-PTT wants to use kssp-apps.github.io".
+
+## Mac layout looked like the phone (28 Nov 2026)
+
+- **Fix:** on wide windows the SwiftUI app uses the web desktop layout: base station (grille, display, tall talk key) with a three-panel tray underneath.
