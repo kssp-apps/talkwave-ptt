@@ -1,15 +1,21 @@
-# Talkwave-PTT — native Swift app (iPhone, iPad, Mac)
+# Talkwave-PTT — SwiftUI app
 
-One SwiftUI codebase for iOS, iPadOS and macOS. It uses the same Supabase channels, Cloudflare TURN relay and
-WebRTC voice as the web and Android apps, so everyone can talk together.
+This is the separate SwiftUI implementation for iPhone, iPad, and Mac. It shares channel codes and live voice with the web and Capacitor apps through the configured Supabase Realtime project, WebRTC, Google STUN, and the Cloudflare TURN credential function.
 
-- `TalkwavePTT/RadioModel.swift` — channels, power, presence, who's talking, push-to-talk
-- `TalkwavePTT/VoiceEngine.swift` — WebRTC voice links (instant PTT, relay, auto-repair)
-- `TalkwavePTT/RadioView.swift` — radio UI (phone layout; iPad/Mac add a side console)
-- `TalkwavePTT/Audio.swift` — loudspeaker/earpiece/Bluetooth routing, mic permission, beeps
+## Source map
 
-Dependencies (Swift Package Manager): supabase-swift, stasel/WebRTC. The WebRTC framework is copied into the
-app by the "Embed WebRTC" build phase.
+- `TalkwavePTT/RadioModel.swift` — channel list, power state, presence, talk state, and push-to-talk actions.
+- `TalkwavePTT/VoiceEngine.swift` — WebRTC audio links, TURN credential loading, signaling, and connection repair.
+- `TalkwavePTT/RadioView.swift` — radio interface and channel console layouts.
+- `TalkwavePTT/Audio.swift` — microphone access, audio routing, headset controls, and radio tones.
+- `TalkwavePTT/Config.swift` — shared public Supabase and invite-link configuration.
 
-Open `TalkwavePTT/TalkwavePTT.xcodeproj` in Xcode, choose an iPhone, iPad or "My Mac" destination and Run.
-To install on your own devices, set your Apple ID team under Signing & Capabilities.
+## Build
+
+Open `TalkwavePTT/TalkwavePTT.xcodeproj` in Xcode, choose an iPhone, iPad, or **My Mac** destination, and run. Swift Package Manager resolves `supabase-swift` and `stasel/WebRTC`; the project embeds the WebRTC framework in its build phase. To install on a personal Apple device, select your Apple ID team under **Signing & Capabilities**.
+
+Microphone permission is required to transmit. Voice is live while push-to-talk is active and is not recorded by the app. The operating system controls background audio behavior and may limit it based on device state and settings.
+
+The root `android/` and `ios/` directories are the separate Capacitor projects; their build and sync steps are in the root [README](../README.md).
+
+Nearby offline voice is currently an Android-only experimental feature. This SwiftUI app continues to use the internet-backed Supabase/WebRTC transport; it cannot join Android nearby sessions yet.
