@@ -55,7 +55,9 @@ public class GoogleSignInPlugin extends Plugin {
                         call.resolve(result);
                     }
                     @Override public void onError(GetCredentialException error) {
-                        if (quick && !(error instanceof GetCredentialCancellationException)) {
+                        // Quick sheet failed, found no saved account, or the user tapped Cancel
+                        // to pick a different account: show the full Google account list.
+                        if (quick) {
                             GetSignInWithGoogleOption.Builder full = new GetSignInWithGoogleOption.Builder(clientId);
                             if (nonce != null && !nonce.isEmpty()) full.setNonce(nonce);
                             request(call, new GetCredentialRequest.Builder().addCredentialOption(full.build()).build(), clientId, nonce, false);
