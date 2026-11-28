@@ -762,14 +762,18 @@ window.addEventListener("blur", () => { state.spaceDown = false; stopTalking(); 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) return;
   stopTalking();
-  releaseMic(); // never keep the microphone open in the background
+  // Native app: close the mic in the background. Web: a quick tab switch keeps the muted mic for
+  // the normal idle window so the next press is instant; nothing is sent while muted.
+  if (audioRoute) releaseMic(); else releaseMicLater();
 });
 // Browsers only allow audio playback after a user gesture; resume on the first tap.
 document.addEventListener("pointerdown", () => {
   if (!state.setupComplete) return;
   backend?.resumeAudio?.();
   if (state.audioBlocked) { state.audioBlocked = false; renderSoon(); }
-  audioContext?.state === "suspended" && audioContext.resume();
+  audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+  audioContext.state === "suspended" && audioContext.resume();
+  if (state.power) keepAwake(true);
   document.querySelectorAll("audio").forEach((a) => a.paused && a.play().catch(() => {}));
 }, { capture: true });
 
@@ -1289,7 +1293,8 @@ window.addEventListener("btpttup", () => {
 // 30 Hz tone at -60 dB (phone speakers can't reproduce it) to keep listening in the background.
 let keepAwakeTone = null;
 function keepAwake(on) {
-  if (!audioRoute) return; // native Android/iOS app only; browsers keep their own rules
+  // Browsers only start audio after a user gesture; the first tap calls this again.
+  if (on && !audioRoute && !navigator.userActivation?.hasBeenActive) return;
   try {
     if (on && !keepAwakeTone) {
       audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
