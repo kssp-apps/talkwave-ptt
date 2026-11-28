@@ -1,5 +1,9 @@
 # Release and security review
 
+## 1.3.10 (code 15) — 28 Nov 2026
+
+Released straight to Closed testing – Alpha (100%) and sent for review; internal testing stays on 1.3.9. 1.3.9 was approved for Alpha at 2:43 PM the same day. Adds the single-request Google sign-in with recovery and step diagnostics, and editing saved channels (pencil in the channel box: rename or change code).
+
 ## 1.3.9 (code 14) — 28 Nov 2026
 
 Published to internal testing and promoted to Closed testing – Alpha (100%), sent for review (replaces 1.3.8 in review). Adds listening to up to 5 other channels (receive-only), the redesigned Channels screen (CHNL key) with the lock row also in USERS, shared Web Audio playback for incoming voice, talking heartbeat, and the stale-subscription fix. Verified with 4 web clients and 2 Android emulators on the local backend; security tests 27/27.
