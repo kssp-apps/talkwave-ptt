@@ -162,6 +162,12 @@
       <form method="dialog">
         <div class="settings-page-header"><button type="button" id="settings-done" aria-label="Back to radio">‹</button><h2>Settings</h2><span aria-hidden="true"></span></div>
         <details class="settings-section" open>
+          <summary>Account</summary>
+          <small id="settings-account-email">Not signed in</small>
+          <div class="settings-actions"><button type="button" id="settings-account">Manage account</button></div>
+          <small>Sign in or out, change your display name, or delete your account.</small>
+        </details>
+        <details class="settings-section" open>
           <summary>Audio</summary>
           <label class="switch-row"><span>Radio sound effects</span><input type="checkbox" id="sounds-on" role="switch" /></label>
           <small>Play a tone when the radio starts, stops, or changes channel.</small>

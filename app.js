@@ -840,6 +840,11 @@ $("#settings-key").addEventListener("click", () => {
   renderPttKey();
   $("#restore-radio").checked = localStorage.getItem("talkwave-restore-radio") !== "off";
   $("#settings-dialog").showModal();
+  backend?.auth?.user?.().then(updateAccountControls).catch(() => {});
+});
+$("#settings-account").addEventListener("click", async () => {
+  $("#settings-dialog").close();
+  $("#me-button").click();
 });
 $("#sounds-on").addEventListener("change", (event) => { setBeeps(event.target.checked); if (state.beeps) beep("start"); });
 $("#restore-radio").addEventListener("change", (event) => {
@@ -1037,6 +1042,7 @@ $("#name-setup-form").addEventListener("submit", (event) => {
 });
 function updateAccountControls(user) {
   $("#account-email").textContent = user?.email ? `Signed in as ${user.email}` : "Not signed in";
+  $("#settings-account-email").textContent = $("#account-email").textContent;
   $("#account-display-name").textContent = state.name || "Guest";
   $("#account-signin").hidden = Boolean(user);
   $("#sign-out").hidden = !user;
