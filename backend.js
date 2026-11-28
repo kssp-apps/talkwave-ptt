@@ -384,6 +384,13 @@ const makeTalkwaveBackend = (options = {}) => {
       });
     });
   }
+  // Emergency call to everyone in this channel. Location is included only when the sender allowed it.
+  async function sendSos({ lat = null, lon = null, cancel = false } = {}) {
+    if (!activeChannel || !roomConnected) throw new Error("Not connected");
+    const payload = { senderId: clientId, name: window.TALKWAVE_DISPLAY_NAME || "Guest", cancel };
+    if (Number.isFinite(lat) && Number.isFinite(lon)) Object.assign(payload, { lat, lon });
+    return activeChannel.send({ type: "broadcast", event: "sos", payload });
+  }
   function setOutputMuted(muted) {
     outputMuted = muted;
     applyAudible();
@@ -655,6 +662,18 @@ const makeTalkwaveBackend = (options = {}) => {
           });
         })
         .on("broadcast", { event: "rtc-signal" }, ({ payload }) => receiveSignal(payload))
+        .on("broadcast", { event: "sos" }, ({ payload }) => {
+          if (!payload || typeof payload.senderId !== "string" || payload.senderId === clientId || !isPresent(payload.senderId)) return;
+          const lat = Number(payload.lat), lon = Number(payload.lon);
+          const located = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+          callbacks.onSos?.({
+            senderId: payload.senderId,
+            name: String(payload.name || "Guest").slice(0, 32),
+            lat: located ? lat : null,
+            lon: located ? lon : null,
+            cancel: Boolean(payload.cancel),
+          });
+        })
         .on("broadcast", { event: "room-control" }, ({ payload }) => {
           if (!payload || payload.senderId !== roomOwnerId || channel !== activeChannel) return;
           roomLocked = Boolean(payload.locked);
@@ -806,6 +825,7 @@ const makeTalkwaveBackend = (options = {}) => {
     resumeAudio,
     setOutputMuted,
     setVolume,
+    sendSos,
     playbackBlocked: () => playbackBlocked,
     voiceLevels,
     isConnected: () => roomConnected,

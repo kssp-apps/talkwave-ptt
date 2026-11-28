@@ -109,6 +109,18 @@ public class AudioRoutePlugin extends Plugin {
         call.resolve(result);
     }
 
+    @PluginMethod
+    public void setTalking(PluginCall call) {
+        TalkwaveService.setTalking(getContext(), Boolean.TRUE.equals(call.getBoolean("on", false)));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void sosAlert(PluginCall call) {
+        TalkwaveService.sosAlert(getContext(), call.getString("title", "SOS"), call.getString("text", ""));
+        call.resolve();
+    }
+
     // Radio power: ON keeps the app running in the background (foreground service), OFF stops it.
     @PluginMethod
     public void keepAlive(PluginCall call) {

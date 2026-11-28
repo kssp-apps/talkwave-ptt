@@ -468,3 +468,15 @@ html.high-contrast dialog,html.high-contrast .panel{background:#000}
 html.high-contrast small,html.high-contrast .member-name small,html.high-contrast .console-list .ch-status{color:#e6e6e6}
 .tour-never{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:8px;font-size:14px;color:#b6bbc0;cursor:pointer}.tour-never input{flex:none;width:18px!important;height:18px;margin:0;accent-color:var(--ptt)}
 #tour-never-row[hidden],#speak-row[hidden],#tour-skip[hidden],.invite-qr[hidden]{display:none}
+
+/* ---------- emergency SOS ---------- */
+.sos-key{margin-left:auto;margin-right:10px;height:30px;padding:0 10px;border-radius:15px;border:1px solid #7a2a24;background:#3a1d1a;color:#ff8a7e;font:800 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.2px;touch-action:none;-webkit-user-select:none;user-select:none;position:relative;overflow:hidden}
+.sos-key::after{content:"";position:absolute;inset:0;background:#ff3b2f55;transform:scaleX(0);transform-origin:left}
+.sos-key.arming{color:#fff;border-color:var(--tx)}.sos-key.arming::after{transform:scaleX(1);transition:transform 2s linear}
+.sos-dialog{border:2px solid var(--tx)}
+.sos-badge{align-self:flex-start;padding:4px 10px;border-radius:8px;background:var(--tx);color:#fff;font:800 13px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.5px;animation:sos-blink 1s steps(2) infinite}
+.sos-dialog h2{margin:0;font-size:22px;color:#ffb6a8}
+.sos-map{color:#ffb27a;font-weight:700}
+.sos-map[hidden]{display:none}
+@keyframes sos-blink{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.sos-badge{animation:none}}

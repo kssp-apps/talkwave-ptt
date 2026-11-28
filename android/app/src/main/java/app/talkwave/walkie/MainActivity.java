@@ -38,6 +38,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BackupFilePlugin.class);
         registerPlugin(GoogleSignInPlugin.class);
         super.onCreate(savedInstanceState);
+        allowMicWhileHidden();
         refreshWebAssetsAfterUpgrade();
         // Keep the radio's web view at full priority when it is not on screen, so Android
         // does not throttle or kill it while the radio is listening in the background.
@@ -54,6 +55,24 @@ public class MainActivity extends BridgeActivity {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 42);
         }
+    }
+
+    // Capacitor asks Android for the mic on every page request, and that prompt waits until the app is on
+    // screen. When the permission is already granted, answer at once so Talk on the notification (screen
+    // locked or another app open) opens the mic straight away.
+    private void allowMicWhileHidden() {
+        if (getBridge() == null || getBridge().getWebView() == null) return;
+        getBridge().getWebView().setWebChromeClient(new com.getcapacitor.BridgeWebChromeClient(getBridge()) {
+            @Override
+            public void onPermissionRequest(android.webkit.PermissionRequest request) {
+                boolean audioOnly = java.util.Arrays.equals(request.getResources(), new String[] { android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE });
+                if (audioOnly && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(request.getResources());
+                    return;
+                }
+                super.onPermissionRequest(request);
+            }
+        });
     }
 
     private void refreshWebAssetsAfterUpgrade() {

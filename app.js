@@ -324,6 +324,7 @@ function connect() {
     // Low-level connection errors mean nothing to users; the app reconnects by itself.
     onError: (message) => notify(/key|jwt|token|socket|realtime|fetch|network|timed out|closed/i.test(String(message)) ? "Connection problem. Reconnecting…" : message),
     onVoicePlaybackBlocked: () => { state.audioBlocked = true; renderSoon(); },
+    onSos: (sos) => receiveSos(sos, state.current),
   }, state.current.key);
 }
 
@@ -463,6 +464,7 @@ function startMonitor(code) {
     onLinks: () => {},
     onError: () => {},
     onVoicePlaybackBlocked: () => { state.audioBlocked = true; renderSoon(); },
+    onSos: (sos) => receiveSos(sos, channel),
   };
   entry.conn.connect(code, channel.name, entry.callbacks, channel.key).catch?.(() => {});
   applyMonitorAudio();
@@ -666,6 +668,7 @@ function render() {
 
   $("#me-avatar").textContent = (state.name[0] || "G").toUpperCase();
   renderChannels();
+  syncNotificationTalk();
 }
 
 /* ---------- sounds ---------- */
@@ -1307,6 +1310,88 @@ dialog.addEventListener("close", () => {
   const channel = addChannel($("#new-channel-name").value, joining);
   notify(joining ? `Joined ${channel.name}.` : `Created ${channel.name}. Tap Invite to add people.`);
 });
+
+/* ---------- emergency: hold SOS to alert every channel you are on ---------- */
+const sosKey = $("#sos-key");
+let sosTimer = null;
+function sosCancelHold() {
+  if (!sosTimer) return;
+  clearTimeout(sosTimer);
+  sosTimer = null;
+  sosKey.classList.remove("arming");
+  notify("Hold SOS for 2 seconds to send an emergency alert.");
+}
+sosKey?.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  if (!state.power) { notify("Turn the radio on to send an SOS."); return; }
+  sosKey.classList.add("arming");
+  sosTimer = setTimeout(() => { sosTimer = null; sosKey.classList.remove("arming"); sendEmergency(); }, 2000);
+});
+for (const type of ["pointerup", "pointerleave", "pointercancel"]) sosKey?.addEventListener(type, sosCancelHold);
+sosKey?.addEventListener("contextmenu", (event) => event.preventDefault());
+function sosLocation() {
+  if (localStorage.getItem("talkwave-sos-location") !== "on" || !navigator.geolocation) return Promise.resolve({});
+  return new Promise((resolve) => navigator.geolocation.getCurrentPosition(
+    (pos) => resolve({ lat: Math.round(pos.coords.latitude * 1e5) / 1e5, lon: Math.round(pos.coords.longitude * 1e5) / 1e5 }),
+    () => resolve({}), { timeout: 4000, maximumAge: 60000, enableHighAccuracy: true }));
+}
+async function sendEmergency() {
+  buzz([300, 100, 300]);
+  const where = await sosLocation();
+  const targets = [backend, ...[...monitors.values()].map((m) => m.conn)].filter((c) => c?.isConnected?.());
+  if (!targets.length) { showBlock("SOS NOT SENT", "NOT CONNECTED"); notify("SOS not sent: you're not connected."); return; }
+  const results = await Promise.allSettled(targets.map((c) => c.sendSos(where)));
+  const sent = results.filter((r) => r.status === "fulfilled").length;
+  dlog(`sos: sent to ${sent} channel(s)${where.lat ? " with location" : ""}`);
+  showBlock("SOS SENT", `${sent} ${sent === 1 ? "CHANNEL" : "CHANNELS"}${where.lat ? " · LOCATION" : ""}`);
+  notify(`Emergency alert sent to ${sent} ${sent === 1 ? "channel" : "channels"}.`);
+}
+function sosAlarm() {
+  const steps = [];
+  for (let i = 0; i < 6; i++) steps.push([960, 0.35, 0.02, "triangle"], [640, 0.35, 0.02, "triangle"]);
+  audioContext?.resume?.().catch(() => {});
+  playSteps(steps);
+}
+let lastSos = null;
+function receiveSos(sos, channel) {
+  const who = nickFor(sos.senderId, sos.name);
+  const where = sos.lat != null ? `https://maps.google.com/?q=${sos.lat},${sos.lon}` : "";
+  dlog(`sos: from ${sos.senderId.slice(0, 6)} on ${channel?.code || "?"}`);
+  // The same SOS arrives once per channel you share with the sender: show one alert listing them all.
+  const repeat = lastSos && lastSos.senderId === sos.senderId && Date.now() - lastSos.at < 15000 && $("#sos-dialog").open;
+  if (!repeat) lastSos = { senderId: sos.senderId, at: Date.now(), channels: [], where: "" };
+  if (channel?.name && !lastSos.channels.includes(channel.name)) lastSos.channels.push(channel.name);
+  lastSos.where ||= where;
+  $("#sos-title").textContent = `SOS from ${who}`;
+  $("#sos-detail").textContent = `${lastSos.channels.join(", ") || "Channel"} · ${new Date(lastSos.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${lastSos.where ? "" : " · no location shared"}`;
+  const map = $("#sos-map");
+  map.hidden = !lastSos.where;
+  map.href = lastSos.where || "#";
+  if (repeat) return;
+  if (!$("#sos-dialog").open) $("#sos-dialog").showModal();
+  sosAlarm();
+  try { navigator.vibrate?.([600, 200, 600, 200, 600]); } catch { /* not supported */ }
+  audioRoute?.sosAlert?.({ title: `SOS from ${who}`, text: `${channel?.name || "Channel"}${where ? " · location shared" : ""}` }).catch?.(() => {});
+}
+$("#sos-dismiss")?.addEventListener("click", () => $("#sos-dialog").close());
+$("#sos-location")?.addEventListener("change", (event) => {
+  localStorage.setItem("talkwave-sos-location", event.target.checked ? "on" : "off");
+  if (event.target.checked) navigator.geolocation?.getCurrentPosition(() => notify("Location will be shared with SOS alerts."), () => { notify("Location isn't available here."); }, { timeout: 8000 });
+});
+if ($("#sos-location")) $("#sos-location").checked = localStorage.getItem("talkwave-sos-location") === "on";
+
+/* ---------- notification Talk button (Android) ---------- */
+window.addEventListener("notiftalk", () => {
+  if (state.mode === "idle") beginTalking();
+  else stopTalking();
+});
+let lastNotifTalk = null;
+function syncNotificationTalk() {
+  const on = state.mode === "talking";
+  if (on === lastNotifTalk) return;
+  lastNotifTalk = on;
+  audioRoute?.setTalking?.({ on }).catch?.(() => {});
+}
 
 /* ---------- blocked reasons, vibration, speech ---------- */
 // Why the talk key did nothing, shown on the radio display for a few seconds. Tapping the display runs the fix.

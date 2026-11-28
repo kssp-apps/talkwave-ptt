@@ -18,6 +18,11 @@ import android.os.PowerManager;
 public class TalkwaveService extends Service {
     static final String ACTION_START = "app.talkwave.walkie.START";
     static final String ACTION_STOP = "app.talkwave.walkie.STOP";
+    static final String ACTION_TALK = "app.talkwave.walkie.TALK";
+    private static final String SOS_CHANNEL_ID = "talkwave_sos";
+    /** True while the app is transmitting, so the notification shows "Stop talking". */
+    static volatile boolean talking = false;
+    private static volatile String lastChannel = "your channel";
     static final String EXTRA_CHANNEL = "channel";
     private static final String CHANNEL_ID = "talkwave_on";
     private static final int NOTIFICATION_ID = 7;
@@ -60,9 +65,23 @@ public class TalkwaveService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (intent != null && ACTION_TALK.equals(intent.getAction())) {
+            // Talk / Stop talking from the notification, also on the lock screen.
+            MainActivity.notifyApp("notiftalk");
+            return START_STICKY;
+        }
         String channel = intent != null ? intent.getStringExtra(EXTRA_CHANNEL) : null;
-        Notification notification = buildNotification(channel == null ? "your channel" : channel);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (channel != null) lastChannel = channel;
+        Notification notification = buildNotification(this, lastChannel);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Microphone type lets the app open the mic with the screen locked (Talk on the notification).
+            int types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            }
+            try { startForeground(NOTIFICATION_ID, notification, types); }
+            catch (RuntimeException refused) { startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK); }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         } else {
             startForeground(NOTIFICATION_ID, notification);
@@ -72,8 +91,8 @@ public class TalkwaveService extends Service {
         return START_STICKY;
     }
 
-    private Notification buildNotification(String channel) {
-        NotificationManager manager = getSystemService(NotificationManager.class);
+    static Notification buildNotification(Context ctx, String channel) {
+        NotificationManager manager = ctx.getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL_ID) == null) {
             NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Radio on", NotificationManager.IMPORTANCE_LOW);
             ch.setDescription("Shown while Talkwave-PTT is on and listening");
@@ -81,20 +100,54 @@ public class TalkwaveService extends Service {
             manager.createNotificationChannel(ch);
         }
         int immutable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0;
-        PendingIntent open = PendingIntent.getActivity(this, 0,
-                new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), immutable);
-        PendingIntent turnOff = PendingIntent.getService(this, 1,
-                new Intent(this, TalkwaveService.class).setAction(ACTION_STOP), immutable);
+        PendingIntent open = PendingIntent.getActivity(ctx, 0,
+                new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), immutable);
+        PendingIntent turnOff = PendingIntent.getService(ctx, 1,
+                new Intent(ctx, TalkwaveService.class).setAction(ACTION_STOP), immutable);
+        PendingIntent talk = PendingIntent.getService(ctx, 2,
+                new Intent(ctx, TalkwaveService.class).setAction(ACTION_TALK), immutable);
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
+                ? new Notification.Builder(ctx, CHANNEL_ID) : new Notification.Builder(ctx);
         return builder
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("Talkwave-PTT is on")
-                .setContentText("Listening to " + channel)
+                .setContentTitle(talking ? "Talking on " + channel : "Talkwave-PTT is on")
+                .setContentText(talking ? "Tap Stop talking when you're done" : "Listening to " + channel)
                 .setOngoing(true)
+                .setVisibility(Notification.VISIBILITY_PUBLIC) // Talk works from the lock screen
                 .setContentIntent(open)
+                .addAction(new Notification.Action.Builder(null, talking ? "Stop talking" : "Talk", talk).build())
                 .addAction(new Notification.Action.Builder(null, "Turn off", turnOff).build())
                 .build();
+    }
+
+    /** Refreshes the ongoing notification after talking starts or stops. */
+    static void setTalking(Context context, boolean on) {
+        talking = on;
+        if (!active) return;
+        Context app = context.getApplicationContext();
+        NotificationManager manager = app.getSystemService(NotificationManager.class);
+        manager.notify(NOTIFICATION_ID, buildNotification(app, lastChannel));
+    }
+
+    /** Emergency alert from another member: a loud, high-priority notification. */
+    static void sosAlert(Context context, String title, String text) {
+        Context app = context.getApplicationContext();
+        NotificationManager manager = app.getSystemService(NotificationManager.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(SOS_CHANNEL_ID) == null) {
+            NotificationChannel ch = new NotificationChannel(SOS_CHANNEL_ID, "Emergency SOS", NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("SOS alerts from people on your channels");
+            ch.enableVibration(true);
+            ch.setVibrationPattern(new long[] { 0, 600, 200, 600, 200, 600 });
+            manager.createNotificationChannel(ch);
+        }
+        int immutable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0;
+        PendingIntent open = PendingIntent.getActivity(app, 3,
+                new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), immutable);
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(app, SOS_CHANNEL_ID) : new Notification.Builder(app);
+        manager.notify(8, builder.setSmallIcon(R.mipmap.ic_launcher).setContentTitle(title).setContentText(text)
+                .setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setPriority(Notification.PRIORITY_MAX).setAutoCancel(true).setContentIntent(open).build());
     }
 
     private void acquireLocks() {
