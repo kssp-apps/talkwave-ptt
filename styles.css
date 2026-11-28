@@ -253,7 +253,7 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .settings-section{border:1px solid #3a3f44;border-radius:12px;padding:10px 12px 12px;margin:0;display:flex;flex-direction:column;gap:8px}
 .settings-section[hidden]{display:none!important}
 .settings-section:not([open]){gap:0;padding-bottom:10px}
-.settings-section>summary{font-size:11px;font-weight:800;letter-spacing:1.2px;color:#9aa0a6;text-transform:uppercase;padding:0 4px;cursor:pointer;list-style:none}
+.settings-section>summary{font-size:11px;font-weight:800;letter-spacing:1.2px;color:#9aa0a6;text-transform:uppercase;padding:0;cursor:pointer;list-style:none}
 .settings-section>summary::-webkit-details-marker{display:none}
 .settings-section>summary:after{content:"＋";float:right;color:#ffb27a;font-size:14px;line-height:10px}
 .settings-section[open]>summary:after{content:"−"}
@@ -321,8 +321,8 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
   .ptt{grid-area:ptt;height:auto;min-height:0;max-height:none;flex:none;border-radius:22px}
   .ptt-label{font-size:clamp(20px,2.2vw,30px);text-align:center;line-height:1.15;padding:0 10px}
   /* the channel console becomes the desk tray in front of the radio */
-  .console{display:grid;grid-template-columns:1.2fr 1fr .9fr;gap:16px;width:min(100%,1180px);height:auto;max-height:min(280px,34dvh);overflow:visible}
-  .console .panel{overflow:auto;max-height:min(280px,34dvh)}
+  .console{display:grid;grid-template-columns:repeat(3,1fr);align-items:stretch;gap:16px;width:min(100%,1180px);height:auto;max-height:min(280px,34dvh);overflow:visible}
+  .console .panel{overflow:auto;max-height:min(280px,34dvh);height:100%;box-sizing:border-box;align-self:stretch}
   .console .panel:nth-child(2){flex:none}
 }
 /* tighter screens (iPad portrait, small laptops): drop the tray's keyboard panel first */
@@ -369,6 +369,14 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .email-panel small{color:#9aa0a6;line-height:1.4}
 .login-note.ok{color:#7ee2a0}
 
-.settings-link{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px solid #2c3034;color:var(--key-ink);text-decoration:none;font-size:15px}
+.settings-link{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #2c3034;color:var(--key-ink);text-decoration:none;font-size:15px}
 .settings-link:last-child{border-bottom:0}
 .settings-link span{color:#ffb27a;font-size:20px}
+
+/* Settings symmetry: equal-width buttons in every row, same order (description, then actions). */
+#settings-dialog .settings-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+#settings-dialog .settings-actions button{width:100%;padding:10px 12px}
+#settings-dialog .settings-actions.ptt-keys{grid-template-columns:repeat(3,1fr)}
+#settings-dialog .ptt-keys button{padding:10px 6px}
+#settings-dialog #offline-radio-toggle{width:100%;border:1px solid #44494e;background:#2c3034;color:var(--key-ink);border-radius:16px;padding:10px 12px;font:700 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+#settings-dialog .settings-actions.stacked{grid-template-columns:1fr}

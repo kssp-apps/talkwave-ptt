@@ -164,8 +164,7 @@
         <details class="settings-section" open>
           <summary>Account</summary>
           <small id="settings-account-email">Not signed in</small>
-          <div class="settings-actions"><button type="button" id="settings-account">Manage account</button><button type="button" id="settings-name">Change display name</button></div>
-          <small>Sign in or out, change your display name, or delete your account.</small>
+          <div class="settings-actions"><button type="button" id="settings-account">Manage account</button><button type="button" id="settings-name">Edit display name</button></div>
         </details>
         <details class="settings-section">
           <summary>Audio</summary>
@@ -176,9 +175,7 @@
         <details class="settings-section ptt-key-choice" id="ptt-key-choice">
           <summary>Push to talk</summary>
           <small>Choose which volume key holds the talk button while the app is open.</small>
-          <button type="button" data-key="down">Volume down</button>
-          <button type="button" data-key="up">Volume up</button>
-          <button type="button" data-key="off">Off</button>
+          <div class="settings-actions ptt-keys"><button type="button" data-key="down">Down</button><button type="button" data-key="up">Up</button><button type="button" data-key="off">Off</button></div>
         </details>
         <details class="settings-section">
           <summary>Startup</summary>
@@ -187,14 +184,13 @@
         </details>
         <details class="settings-section">
           <summary>Channels &amp; backup</summary>
-          <div class="settings-actions"><button type="button" id="settings-channels">Manage saved channels</button></div>
-          <small>Your channels and name are saved to Documents/Talkwave on this phone. After a fresh install, restore them from that file.</small>
-          <div class="settings-actions"><button type="button" id="backup-export">Save backup file</button><button type="button" id="backup-import">Restore from backup file</button></div>
+          <small>Your channels and name are saved to Documents/Talkwave on this device. After a fresh install, restore them from that file.</small>
+          <div class="settings-actions stacked"><button type="button" id="settings-channels">Manage saved channels</button><button type="button" id="backup-export">Save backup file</button><button type="button" id="backup-import">Restore from backup file</button></div>
         </details>
         <details class="settings-section" id="offline-radio-settings" hidden>
           <summary>Nearby voice · Android</summary>
-          <button type="button" id="offline-radio-toggle">Start nearby mode</button>
           <small>Talk to nearby Android phones without mobile data or internet. Bluetooth and nearby-device access are requested when you start.</small>
+          <button type="button" id="offline-radio-toggle">Start nearby mode</button>
         </details>
         <details class="settings-section">
           <summary>Help &amp; legal</summary>
