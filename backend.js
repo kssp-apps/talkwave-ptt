@@ -61,10 +61,11 @@
   const configured = () => Boolean(config.supabaseUrl && config.supabasePublishableKey);
   // Plain string comparison (same rule in the Swift app).
   const shouldOffer = (peerId) => clientId > peerId;
-  const isPresent = (id) => Boolean(activeChannel?.presenceState()[id]);
+  let banned = new Set(); // members the host removed: never linked, never heard
+  const isPresent = (id) => !banned.has(id) && Boolean(activeChannel?.presenceState()[id]);
 
   function roomSnapshot(channel = activeChannel) {
-    const entries = Object.entries(channel?.presenceState?.() || {}).map(([id, metas]) => {
+    const entries = Object.entries(channel?.presenceState?.() || {}).filter(([id]) => !banned.has(id)).map(([id, metas]) => {
       const meta = metas?.[0] || {};
       const time = Date.parse(meta.online_at || "");
       return { id, meta, time: Number.isFinite(time) ? time : Number.MAX_SAFE_INTEGER };
@@ -290,7 +291,7 @@
 
   function syncPeers() {
     if (!activeChannel || !roomConnected) return;
-    const ids = Object.keys(activeChannel.presenceState()).filter((id) => id !== clientId);
+    const ids = Object.keys(activeChannel.presenceState()).filter((id) => id !== clientId && !banned.has(id));
     for (const id of [...peers.keys()]) if (!ids.includes(id)) dropPeer(id);
     for (const id of ids) {
       const peer = createPeer(id);
@@ -328,7 +329,7 @@
     if (channel && client) await client.removeChannel(channel);
   }
 
-  async function connect(roomId, roomName, listeners = {}) {
+  async function connect(roomId, roomName, listeners = {}, memberKey = null) {
     callbacks = listeners;
     if (!configured()) {
       callbacks.onStatus?.("demo");
@@ -343,7 +344,7 @@
       });
       clientId = await ensureUser();
       const topic = `talkwave:${roomId}`;
-      const access = await client.rpc("join_room", { p_topic: topic });
+      const access = await client.rpc("join_room", memberKey ? { p_topic: topic, p_key: memberKey } : { p_topic: topic });
       if (access.error) {
         const reason = rpcError(access.error);
         if (reason === "removed") { callbacks.onStatus?.("locked"); callbacks.onRemovedFromChannel?.(); return false; }
@@ -352,6 +353,7 @@
       }
       roomOwnerId = access.data?.host || null;
       roomLocked = Boolean(access.data?.locked);
+      banned = new Set(Array.isArray(access.data?.banned) ? access.data.banned : []);
       const channel = client.channel(topic, {
         config: { broadcast: { self: false, ack: false }, presence: { key: clientId }, private: true },
       });
@@ -376,7 +378,14 @@
           emitPresence(channel);
         })
         .on("broadcast", { event: "remove-member" }, async ({ payload }) => {
-          if (!payload || channel !== activeChannel || payload.senderId !== roomOwnerId || payload.targetId !== clientId) return;
+          if (!payload || channel !== activeChannel || payload.senderId !== roomOwnerId) return;
+          if (payload.targetId !== clientId) {
+            // Everyone cuts the removed member off at once: no voice link, no talking state.
+            banned.add(payload.targetId);
+            dropPeer(payload.targetId);
+            emitPresence(channel);
+            return;
+          }
           callbacks.onRemovedFromChannel?.();
           await disconnect();
         })
@@ -437,6 +446,9 @@
     if (!targetId || targetId === clientId || !snapshot.entries.some(({ id }) => id === targetId)) throw new Error("That member is no longer in the channel.");
     const result = await client.rpc("remove_member", { p_topic: channel.subTopic || channel.topic.replace(/^realtime:/, ""), p_user: targetId });
     if (result.error) throw new Error(result.error.message);
+    banned.add(targetId);
+    dropPeer(targetId);
+    emitPresence(channel);
     await channel.send({ type: "broadcast", event: "remove-member", payload: { senderId: clientId, targetId } });
   }
 

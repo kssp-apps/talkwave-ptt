@@ -9,8 +9,17 @@ import WebRTC
 struct RadioChannel: Codable, Hashable, Identifiable {
     var name: String
     var code: String
+    /// Private per-device key for this channel; keeps membership and host rights across reinstalls.
+    var key: String?
     var id: String { code }
+
+    static func newKey() -> String {
+        (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+    }
 }
+
+private struct JoinRoomParams: Encodable { let p_topic: String; let p_key: String? }
+private struct JoinRoomResult: Decodable { let host: String; let locked: Bool; let banned: [String]? }
 
 struct Member: Identifiable, Hashable {
     let id: String
@@ -51,6 +60,8 @@ final class RadioModel: ObservableObject {
     private var tasks: [Task<Void, Never>] = []
     private var subscriptions: [RealtimeSubscription] = []
     private var presence: [String: String] = [:] // clientId -> name
+    private var banned = Set<String>() // members the channel host removed
+    private var roomHost: String?
     private var clientId = ""
     private var talkStartedAt: Double = 0
     private var talkTimer: Timer?
@@ -62,12 +73,14 @@ final class RadioModel: ObservableObject {
     private var meterTimer: Timer?
     private var meterBusy = false
     private var connectGeneration = 0
+    private var blockedCode: String? // channel that refused us until the user switches or powers on again
     private var routeObserver: NSObjectProtocol?
     private var headsetDownAt = Date.distantPast
 
     init() {
         let saved = (try? JSONDecoder().decode([RadioChannel].self, from: defaults.data(forKey: "channels") ?? Data())) ?? []
-        let list = saved.isEmpty ? [RadioChannel(name: "My channel", code: RadioModel.newCode())] : saved
+        var list = saved.isEmpty ? [RadioChannel(name: "My channel", code: RadioModel.newCode())] : saved
+        for i in list.indices where (list[i].key ?? "").count < 16 { list[i].key = RadioChannel.newKey() }
         channels = list
         currentCode = defaults.string(forKey: "lastChannel").flatMap { code in list.contains { $0.code == code } ? code : nil } ?? list[0].code
         power = defaults.object(forKey: "power") as? Bool ?? true
@@ -75,7 +88,7 @@ final class RadioModel: ObservableObject {
         speakerOn = defaults.object(forKey: "speaker") as? Bool ?? true
         name = defaults.string(forKey: "name") ?? "Guest"
         sideKeyPosition = defaults.object(forKey: "sideKeyPosition") as? Double ?? 0.3
-        if saved.isEmpty { defaults.set(try? JSONEncoder().encode(list), forKey: "channels") }
+        defaults.set(try? JSONEncoder().encode(list), forKey: "channels")
         voice.sendSignal = { [weak self] to, signal in self?.sendSignal(to: to, signal: signal) }
         voice.onLinksChanged = { [weak self] in self?.linkVersion &+= 1 }
         route = AudioRoute.configure(speaker: speakerOn)
@@ -207,7 +220,7 @@ final class RadioModel: ObservableObject {
         let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = String((trimmed.isEmpty ? "Channel \(code.prefix(4))" : trimmed).prefix(28))
         if !channels.contains(where: { $0.code == code }) {
-            channels.append(RadioChannel(name: name, code: code))
+            channels.append(RadioChannel(name: name, code: code, key: RadioChannel.newKey()))
             saveChannels()
         }
         select(code)
@@ -283,6 +296,7 @@ final class RadioModel: ObservableObject {
 
     func togglePower() {
         power.toggle()
+        if power { blockedCode = nil }
         defaults.set(power, forKey: "power")
         if power {
             Tone.play(.inbound, enabled: beeps)
@@ -302,17 +316,36 @@ final class RadioModel: ObservableObject {
         connectGeneration &+= 1
         let generation = connectGeneration
         await disconnect()
-        guard power, generation == connectGeneration else { return }
+        guard power, generation == connectGeneration, blockedCode != current.code else { return }
         status = .connecting
         connectStartedAt = Date()
-        clientId = UUID().uuidString.lowercased()
+        let topic = "talkwave:\(current.code)"
+        // Anonymous sign-in gives this install a stable identity; the server checks it for the channel lock.
+        do {
+            let session: Session
+            if let existing = supabase.auth.currentSession, !existing.isExpired { session = existing }
+            else if supabase.auth.currentSession != nil, let refreshed = try? await supabase.auth.refreshSession() { session = refreshed }
+            else { session = try await supabase.auth.signInAnonymously() }
+            await supabase.realtimeV2.setAuth(session.accessToken)
+            clientId = session.user.id.uuidString.lowercased()
+            let access: JoinRoomResult = try await supabase.rpc("join_room", params: JoinRoomParams(p_topic: topic, p_key: current.key)).execute().value
+            roomHost = access.host.lowercased()
+            banned = Set((access.banned ?? []).map { $0.lowercased() })
+        } catch {
+            guard generation == connectGeneration else { return }
+            let text = String(describing: error)
+            if text.contains("removed") { status = .error; show("The channel host removed you from this channel."); blockedCode = current.code; return }
+            if text.contains("locked") { status = .error; show("This channel is locked by its host."); blockedCode = current.code; return }
+            status = .error
+            return
+        }
         await voice.start(clientId: clientId)
         guard generation == connectGeneration else { return }
         let id = clientId
-        let topic = "talkwave:\(current.code)"
         let channel = supabase.realtimeV2.channel(topic) {
             $0.broadcast.receiveOwnBroadcasts = false
             $0.presence.key = id
+            $0.isPrivate = true
         }
         self.channel = channel
 
@@ -324,6 +357,10 @@ final class RadioModel: ObservableObject {
         subscriptions.append(channel.onBroadcast(event: "talking") { [weak self] message in
             let payload = message["payload"]?.objectValue ?? [:]
             Task { @MainActor in self?.receiveTalking(payload, on: channel) }
+        })
+        subscriptions.append(channel.onBroadcast(event: "remove-member") { [weak self] message in
+            let payload = message["payload"]?.objectValue ?? [:]
+            Task { @MainActor in self?.receiveRemoval(payload, on: channel) }
         })
         subscriptions.append(channel.onBroadcast(event: "rtc-signal") { [weak self] message in
             let payload = message["payload"]?.objectValue ?? [:]
@@ -365,12 +402,27 @@ final class RadioModel: ObservableObject {
 
     private func applyPresence(joins: [String: String], leaves: [String], on channel: RealtimeChannelV2) {
         guard channel === self.channel else { return }
-        for (id, name) in joins { presence[id] = String(name.prefix(32)) }
+        for (id, name) in joins where !banned.contains(id) { presence[id] = String(name.prefix(32)) }
         for id in leaves { presence.removeValue(forKey: id); talkers.removeValue(forKey: id) }
         members = presence.map { Member(id: $0.key, name: $0.value, isSelf: $0.key == clientId) }
             .sorted { ($0.isSelf ? 0 : 1, $0.name) < ($1.isSelf ? 0 : 1, $1.name) }
         voice.syncPeers(present: Array(presence.keys))
         voice.setAudible(Set(talkers.keys))
+    }
+
+    private func receiveRemoval(_ payload: JSONObject, on channel: RealtimeChannelV2) {
+        guard channel === self.channel, let sender = payload["senderId"]?.stringValue, sender == roomHost,
+              let target = payload["targetId"]?.stringValue else { return }
+        if target == clientId {
+            blockedCode = current.code
+            show("The channel host removed you from this channel.")
+            Task { await disconnect(); status = .error }
+            return
+        }
+        banned.insert(target)
+        presence.removeValue(forKey: target)
+        talkers.removeValue(forKey: target)
+        applyPresence(joins: [:], leaves: [], on: channel)
     }
 
     private func receiveTalking(_ payload: JSONObject, on channel: RealtimeChannelV2) {

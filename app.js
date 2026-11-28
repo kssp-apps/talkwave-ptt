@@ -86,10 +86,13 @@ function formatTime(seconds) {
 function loadChannels() {
   try {
     const saved = JSON.parse(localStorage.getItem("talkwave-channels") || "[]");
-    if (Array.isArray(saved) && saved.length) return saved.filter((c) => c && c.code && c.name);
+    if (Array.isArray(saved) && saved.length) return saved.filter((c) => c && c.code && c.name).map(withKey);
   } catch { /* ignore broken storage */ }
-  return [{ name: "My channel", code: newCode() }];
+  return [withKey({ name: "My channel", code: newCode() })];
 }
+// Each channel keeps a private device key (in the backup file) so membership and host rights survive a reinstall.
+function newKey() { return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+function withKey(channel) { if (!channel.key || String(channel.key).length < 16) channel.key = newKey(); return channel; }
 function saveChannels() { localStorage.setItem("talkwave-channels", JSON.stringify(state.channels)); scheduleBackup(); }
 
 function renderChannels() {
@@ -128,7 +131,7 @@ function deleteChannel(code) {
   if (!channel || !window.confirm(`Delete “${channel.name}” from this device?`)) return;
   const wasCurrent = state.current?.code === code;
   state.channels = state.channels.filter((item) => item.code !== code);
-  if (!state.channels.length) state.channels.push({ name: "My channel", code: newCode() });
+  if (!state.channels.length) state.channels.push(withKey({ name: "My channel", code: newCode() }));
   saveChannels();
   if (wasCurrent) {
     state.current = null;
@@ -170,7 +173,7 @@ function addChannel(name, code) {
   name = String(name || "").trim().slice(0, 28) || `Channel ${code.slice(0, 4)}`;
   let channel = state.channels.find((c) => c.code === code);
   if (!channel) {
-    channel = { name, code };
+    channel = withKey({ name, code });
     state.channels.push(channel);
     saveChannels();
   }
@@ -235,7 +238,7 @@ function connect() {
     onLinks: () => renderSoon(),
     onError: (message) => notify(message),
     onVoicePlaybackBlocked: () => { state.audioBlocked = true; renderSoon(); },
-  });
+  }, state.current.key);
 }
 
 function offlineMembers(members = []) {
@@ -969,8 +972,10 @@ function restoreBackup(file) {
     const data = JSON.parse(text);
     if (data?.app !== "talkwave-ptt" || !Array.isArray(data.channels)) throw new Error("That isn't a Talkwave backup file.");
     const incoming = data.channels
-      .map((c) => ({ name: String(c?.name || "Channel").slice(0, 40), code: cleanCode(c?.code) }))
+      .map((c) => withKey({ name: String(c?.name || "Channel").slice(0, 40), code: cleanCode(c?.code), key: typeof c?.key === "string" ? c.key : undefined }))
       .filter((c) => c.code.replace(/-/g, "").length >= 6);
+    // A restored key replaces this install's key so the server recognises the old membership.
+    for (const c of incoming) { const local = state.channels.find((x) => x.code === c.code); if (local) local.key = c.key; }
     const known = new Set(state.channels.map((c) => c.code));
     const added = incoming.filter((c) => !known.has(c.code));
     state.channels = [...state.channels.filter((c) => !(c.name === "My channel" && state.channels.length === 1 && added.length)), ...added];
