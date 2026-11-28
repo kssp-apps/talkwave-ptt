@@ -670,6 +670,11 @@ const makeTalkwaveBackend = () => {
           emitPresence(channel);
           if (roomConnected) syncPeers();
         })
+        // Someone joined while we are talking: tell them at once instead of at the next heartbeat.
+        .on("presence", { event: "join" }, ({ key }) => {
+          if (channel !== activeChannel || !transmitting || key === clientId) return;
+          sendTalking(true, true).catch(() => {});
+        })
         .subscribe(async (status, error) => {
           if (channel !== activeChannel) { client.removeChannel(channel).catch?.(() => {}); return; } // a room we already left
           if (status === "SUBSCRIBED") {

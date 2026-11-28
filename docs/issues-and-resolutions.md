@@ -119,3 +119,24 @@ A log of problems found while building and releasing Talkwave-PTT, what caused e
 
 - **Symptom (found while testing multi-channel listening):** switching channels while a connection was still starting could leave the old channel subscribed in the background; the member then appeared in the old channel and its app could end up on the wrong one.
 - **Fix:** every `connect()` gets a number and stops as soon as a newer one starts; a subscription that completes for a room already left is removed. Verified: 7 rapid switches leave exactly one subscription, on the right channel.
+
+## Joining mid-transmission showed READY for up to 1.5 s (28 Nov 2026, 1.3.9)
+
+- **Found in the bug sweep:** someone who switched to a channel while a person was talking heard the voice at once but the display said READY (and the talk button was free) until the speaker's next heartbeat.
+- **Fix:** a speaker re-announces "talking" as soon as presence shows a new member. Retest: speaker shown after 202 ms, voice after 244 ms, talk button BUSY.
+
+## Receive-audio sweep results (local backend, 28 Nov 2026)
+
+| Scenario | Result |
+| --- | --- |
+| First (cold) press, 3 listeners | audio 45–50 ms after the press, 5 s continuous, 0 gaps |
+| Quick handover (release → other presses 16 ms later) | next speaker heard 34 ms after pressing |
+| Speaker closes the app mid-transmission | line freed immediately |
+| Listener turns radio off/on mid-transmission | silent while off; voice back 176 ms after on, speaker shown 655 ms |
+| Listened channel | 52 ms start, 4 s continuous, 0 gaps; muted while own channel busy |
+| Switch to the listened channel mid-transmission | voice back 244 ms |
+| Speaker switch off/on while receiving | 128 → 0 → 128 |
+| Android emulator receiving | 5 s continuous, 0 gaps |
+| Server security tests | 27/27 pass |
+
+Times are on one machine; real phones add audio hardware and network time.
