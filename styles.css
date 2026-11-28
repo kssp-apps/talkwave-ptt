@@ -115,7 +115,15 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .member-list li+li{border-top:1px solid #33373b}
 .member-list .avatar{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:#33373b}
 .member-list .tag{margin-left:auto;font-size:10px;font-weight:800;letter-spacing:.8px;color:#9aa0a6}
-.member-list li.speaking .tag,.member-list li.speaking .avatar{color:var(--tx)}
+.member-list li.speaking .avatar{color:var(--tx)}
+.member-name small{display:block;font-size:11px;font-weight:600;color:#8a9096;letter-spacing:.3px}
+.nick-input{width:100%;height:30px;border:1px solid #4a4f55;border-radius:8px;background:#24272a;color:inherit;padding:0 8px;font:600 14px inherit}
+.nick-edit{flex:none;display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:50%;background:none;color:#9aa0a6;padding:0;font-size:16px;font-weight:800}
+.nick-edit svg{width:15px;height:15px}.nick-edit:hover{background:#ffffff10;color:#e8ebe6}.nick-edit.save{color:var(--lcd)}
+.mode-pill,.you-mode{flex:none;min-width:58px;text-align:center;font-size:10px;font-weight:800;letter-spacing:.8px;padding:4px 7px;border-radius:8px;border:1px solid #3a3f44;color:#9aa0a6}
+.mode-pill.talk,.you-mode.talk{color:#ffb27a;border-color:#6a4a32;background:#2d241d}
+.mode-pill.listen,.you-mode.listen{color:#8fc7ff;border-color:#2f4b66;background:#1c2630}
+.mode-pill.tx{color:#fff;border-color:var(--tx);background:var(--tx)}
 .member-list .empty{color:#9aa0a6;font-weight:500;font-size:13px}
 
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translate(-50%,20px);opacity:0;pointer-events:none;background:#0d0e0f;color:#e8ebe6;border:1px solid #3a3f44;padding:10px 16px;border-radius:14px;font-size:13px;font-weight:600;max-width:calc(100vw - 32px);text-align:center;transition:.2s;z-index:10}
@@ -136,6 +144,10 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
   .console-list button:hover{border-color:#4a4f55}
   .console-list button[aria-current="true"]{border-color:var(--ptt);background:#2d241d}
   .console-list .num{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--lcd);font-weight:800;min-width:24px}
+  .console-list .ch-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .console-list .ch-title{display:flex;align-items:center;gap:8px}
+  .console-list .ch-status{font-size:11px;font-weight:600;color:#8a9096;overflow-wrap:anywhere}
+  .console-list .ch-status.tx{color:var(--tx)}
   .console-list .code{margin-left:auto;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:11px;color:#7d8389}
   .console-list .remove-channel{display:inline-grid;place-items:center;flex:0 0 24px;width:24px;height:24px;border-radius:50%;color:#9aa0a6;font-size:19px;line-height:1;cursor:pointer}
   .console-list .remove-channel:hover{background:#512a25;color:#ffb6a8}

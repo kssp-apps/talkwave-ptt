@@ -63,7 +63,16 @@ function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 function initial(name) { return escapeHTML((String(name).trim()[0] || "G").toUpperCase()); }
-function memberName(member) { return String(member?.name || "Guest"); }
+// Nicknames you give other members. Kept only on this device, keyed by account id.
+const nicknames = (() => { try { return JSON.parse(localStorage.getItem("talkwave-nicknames") || "{}") || {}; } catch { return {}; } })();
+let editingNick = null;
+function nickFor(id, fallback) { return (id && nicknames[id]) || String(fallback || "Guest"); }
+function setNickname(id, value) {
+  const nick = String(value || "").trim().slice(0, 24);
+  if (nick) nicknames[id] = nick; else delete nicknames[id];
+  localStorage.setItem("talkwave-nicknames", JSON.stringify(nicknames));
+}
+function memberName(member) { return member?.self ? String(member?.name || "Guest") : nickFor(member?.id, member?.name); }
 function notify(message) {
   const toast = $("#toast");
   toast.textContent = message;
@@ -109,7 +118,8 @@ function renderChannels() {
   if (!list) return;
   list.innerHTML = state.channels.map((c, i) => {
     const current = c.code === state.current?.code;
-    return `<li><button data-code="${escapeHTML(c.code)}" aria-current="${current}"><span class="num">${String(i + 1).padStart(2, "0")}</span><span>${escapeHTML(c.name)}</span>${current && state.talkers.size ? '<span class="live" aria-label="live"></span>' : ""}<span class="code">${escapeHTML(c.code)}</span><span class="remove-channel" data-delete="${escapeHTML(c.code)}" role="button" tabindex="0" aria-label="Delete ${escapeHTML(c.name)}">×</span></button></li>`;
+    const info = channelStatus(c);
+    return `<li><button data-code="${escapeHTML(c.code)}" aria-current="${current}"><span class="num">${String(i + 1).padStart(2, "0")}</span><span class="ch-main"><span class="ch-title">${escapeHTML(c.name)}${info.live ? '<span class="live" aria-label="live"></span>' : ""}</span><small class="ch-status${info.live ? " tx" : ""}">${escapeHTML(info.text)}</small></span><span class="you-mode ${info.mode}">${info.mode === "talk" ? "TALK" : info.mode === "listen" ? "LISTEN" : "OFF"}</span><span class="remove-channel" data-delete="${escapeHTML(c.code)}" role="button" tabindex="0" aria-label="Delete ${escapeHTML(c.name)}">×</span></button></li>`;
   }).join("");
   list.querySelectorAll("button[data-code]").forEach((b) => b.addEventListener("click", (event) => {
     const remove = event.target.closest("[data-delete]");
@@ -120,6 +130,61 @@ function renderChannels() {
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); deleteChannel(button.dataset.delete); }
   }));
 }
+
+// Status line for a channel on the wide console: members, who talks, who only listens, who transmits.
+function channelStatus(channel) {
+  const current = channel.code === state.current?.code;
+  const entry = monitors?.get(channel.code); // var: may run before the listen code below is set up
+  if (!current && !entry) return { mode: "off", text: "Not connected", live: false };
+  const members = current ? state.members : entry.members || [];
+  const talkerIds = current ? [...state.talkers.keys()].concat(state.mode === "talking" ? ["self"] : []) : [...entry.talkers.keys()];
+  const connected = current ? backend?.isConnected() : entry.conn.isConnected();
+  if (!connected && !(current && state.offlineMode)) return { mode: current ? "talk" : "listen", text: "Connecting…", live: false };
+  const listen = members.filter((m) => m.mode === "listen").length;
+  const parts = [`${members.length} ${members.length === 1 ? "member" : "members"}`, `${members.length - listen} talk`, `${listen} listen`];
+  let activity = "idle";
+  if (talkerIds.length) {
+    const id = talkerIds[0];
+    const who = id === "self" ? "You" : nickFor(id, (current ? state.talkers.get(id) : entry.talkers.get(id))?.name);
+    activity = `${who} transmitting`;
+  }
+  return { mode: current ? "talk" : "listen", text: `${parts.join(" · ")} · ${activity}`, live: talkerIds.length > 0 };
+}
+
+const PENCIL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25Zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z"/></svg>';
+// One handler per member list (USERS dialog and the wide console): nickname pencil, save, remove.
+function bindMemberList(list) {
+  if (!list) return;
+  const save = (id, input) => { setNickname(id, input?.value); editingNick = null; render(); };
+  list.addEventListener("click", async (event) => {
+    const edit = event.target.closest("[data-nick-id]");
+    if (edit) {
+      editingNick = edit.dataset.nickId;
+      render();
+      list.querySelector(".nick-input")?.focus();
+      return;
+    }
+    const ok = event.target.closest("[data-nick-save]");
+    if (ok) { save(ok.dataset.nickSave, list.querySelector(".nick-input")); return; }
+    const remove = event.target.closest("[data-remove-id]");
+    if (!remove) return;
+    const member = state.members.find((item) => item.id === remove.dataset.removeId);
+    if (!member || !window.confirm(`Remove ${memberName(member)} from this channel?`)) return;
+    try {
+      await backend?.removeMember?.(member.id);
+      notify(`${memberName(member)} was removed from the channel.`);
+    } catch (error) { notify(error.message || "Couldn't remove that member."); }
+  });
+  list.addEventListener("keydown", (event) => {
+    const input = event.target.closest(".nick-input");
+    if (!input) return;
+    if (event.key === "Enter") { event.preventDefault(); save(input.dataset.nickInput, input); }
+    if (event.key === "Escape") { event.preventDefault(); editingNick = null; render(); }
+  });
+}
+
+bindMemberList(document.getElementById("member-list"));
+bindMemberList(document.getElementById("console-members"));
 
 function renderChannelManager() {
   const list = $("#manage-channels");
@@ -358,7 +423,7 @@ if (offlineRadio) {
 // talk on the selected channel. The selected channel has priority: other channels go quiet while it is busy
 // or while you transmit.
 const MAX_MONITORS = 5;
-const monitors = new Map(); // code -> { conn, talkers: Map(id -> { name, timer }), connectAt }
+var monitors = new Map(); // code -> { conn, talkers: Map(id -> { name, timer }), connectAt }
 function monitoredChannels() {
   return state.channels.filter((c) => c.listen && c.code !== state.current?.code).slice(0, MAX_MONITORS);
 }
@@ -387,8 +452,10 @@ function startMonitor(code) {
   entry.callbacks = {
     onStatus: (status) => { if (status === "connected") dlog(`listen: ${code} connected`); renderScanTag(); },
     onPresence: (members) => {
+      entry.members = members;
       const ids = new Set(members.map((m) => m.id));
       for (const id of [...entry.talkers.keys()]) if (!ids.has(id)) monitorTalker(code, id, null, false);
+      renderSoon();
     },
     onAccessDenied: (message) => { notify(`${channel.name}: ${message || "you can't listen to this channel."}`); channel.listen = false; saveChannels(); stopMonitor(code); renderChannels(); },
     onRemovedFromChannel: () => { notify(`The host removed you from ${channel.name}.`); channel.listen = false; saveChannels(); stopMonitor(code); renderChannels(); },
@@ -432,7 +499,7 @@ function monitorTalker(code, id, name, on) {
 function scanTalker() {
   for (const [code, entry] of monitors) {
     const first = entry.talkers.values().next().value;
-    if (first) return { code, name: first.name, channel: state.channels.find((c) => c.code === code) };
+    if (first) return { code, name: nickFor(entry.talkers.keys().next().value, first.name), channel: state.channels.find((c) => c.code === code) };
   }
   return null;
 }
@@ -527,7 +594,7 @@ function render() {
     $("#speaker-name").textContent = "OPENING MIC";
     $("#speaker-sub").textContent = "KEEP HOLDING";
   } else if (busy) {
-    $("#speaker-name").textContent = `RX ◂ ${name(others[0].name)}`;
+    $("#speaker-name").textContent = `RX ◂ ${name(nickFor([...state.talkers.keys()][0], others[0].name))}`;
     $("#speaker-sub").textContent = state.audioBlocked ? "TAP SCREEN FOR SOUND" : "CHANNEL BUSY";
   } else if (scan) {
     const index = state.channels.findIndex((c) => c.code === scan.code);
@@ -555,23 +622,26 @@ function render() {
   $("#online-count").textContent = `${count} ON`;
   const talkingIds = new Set(state.talkers.keys());
   const list = $("#member-list");
-  list.innerHTML = count
+  const typing = editingNick && document.activeElement?.matches?.(".nick-input");
+  const html = count
     ? [...state.members].sort((a, b) => (Number(Boolean(b.self)) - Number(Boolean(a.self))) || memberName(a).localeCompare(memberName(b))).map((m) => {
       const speaking = talkingIds.has(m.id) || (m.self && state.mode === "talking");
       const name = memberName(m);
+      const real = String(m.name || "Guest");
       const removeButton = state.roomAdmin && !state.offlineMode && !m.self ? `<button type="button" class="member-remove" data-remove-id="${escapeHTML(m.id)}" aria-label="Remove ${escapeHTML(name)} from channel">Remove</button>` : "";
-      return `<li class="${speaking ? "speaking" : ""}"><span class="avatar">${initial(name)}</span><span class="member-name">${escapeHTML(name)}${m.self ? " (you)" : ""}</span>${removeButton}<span class="tag">${speaking ? "TALKING" : m.admin ? "HOST" : linkTag(m)}</span></li>`;
+      const mode = speaking ? ["tx", "TX NOW"] : m.mode === "listen" ? ["listen", "LISTEN"] : ["talk", "TALK"];
+      const sub = [name !== real ? real : "", m.admin ? "HOST" : "", linkTag(m)].filter(Boolean).join(" · ");
+      const pencil = m.self ? "" : `<button type="button" class="nick-edit" data-nick-id="${escapeHTML(m.id)}" aria-label="Nickname for ${escapeHTML(real)}" title="Nickname">${PENCIL_SVG}</button>`;
+      const body = editingNick === m.id
+        ? `<span class="member-name"><input class="nick-input" data-nick-input="${escapeHTML(m.id)}" maxlength="24" value="${escapeHTML(nicknames[m.id] || "")}" placeholder="${escapeHTML(real)}" aria-label="Nickname for ${escapeHTML(real)}"></span><button type="button" class="nick-edit save" data-nick-save="${escapeHTML(m.id)}" aria-label="Save nickname">✓</button>`
+        : `<span class="member-name">${escapeHTML(name)}${m.self ? " (you)" : ""}<small>${escapeHTML(sub)}</small></span>${pencil}`;
+      return `<li class="${speaking ? "speaking" : ""}"><span class="avatar">${initial(name)}</span>${body}${removeButton}<span class="mode-pill ${mode[0]}">${mode[1]}</span></li>`;
     }).join("")
     : '<li class="empty">Nobody else is here yet. Share the invite code.</li>';
-  list.querySelectorAll("[data-remove-id]").forEach((button) => button.addEventListener("click", async () => {
-    const member = state.members.find((item) => item.id === button.dataset.removeId);
-    if (!member || !window.confirm(`Remove ${memberName(member)} from this channel?`)) return;
-    try {
-      await backend?.removeMember?.(member.id);
-      notify(`${memberName(member)} was removed from the channel.`);
-    } catch (error) { notify(error.message || "Couldn't remove that member."); }
-  }));
-  $("#console-members").innerHTML = list.innerHTML;
+  if (!typing) {
+    list.innerHTML = html;
+    $("#console-members").innerHTML = html;
+  }
   $("#console-count").textContent = `· ${count}`;
   // Lock control: same row in USERS and on the Channels screen. Shown to everyone, usable only by the host.
   const canLock = state.roomAdmin && !state.offlineMode && backend?.isConnected();
@@ -757,7 +827,7 @@ async function beginTalking() {
   if (state.mode !== "idle") return;
   if (!state.power) { notify("The radio is off. Tap the power button to turn it on."); return; }
   if (state.talkers.size) {
-    notify(`${[...state.talkers.values()][0].name} is talking — wait for them to release.`);
+    notify(`${nickFor([...state.talkers.keys()][0], [...state.talkers.values()][0].name)} is talking — wait for them to release.`);
     if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(60);
     return;
   }

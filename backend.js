@@ -5,7 +5,8 @@
 // listen to use extra instances from talkwaveBackend.createListener(). All instances share the sign-in client,
 // relay credentials and audio engine.
 const talkwaveShared = (window.__talkwaveShared ||= {});
-const makeTalkwaveBackend = () => {
+const makeTalkwaveBackend = (options = {}) => {
+  const presenceMode = options.listener ? "listen" : "talk"; // shown to others: talking on the channel or only listening
   const config = window.TALKWAVE_CONFIG || {};
   const STUN_SERVERS = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
   let iceServers = STUN_SERVERS;
@@ -103,7 +104,7 @@ const makeTalkwaveBackend = () => {
   }
 
   function presencePayload() {
-    return { name: String(window.TALKWAVE_DISPLAY_NAME || "Guest").slice(0, 32), online_at: ownOnlineAt };
+    return { name: String(window.TALKWAVE_DISPLAY_NAME || "Guest").slice(0, 32), online_at: ownOnlineAt, mode: presenceMode };
   }
 
   async function denyJoin(channel, message) {
@@ -303,7 +304,7 @@ const makeTalkwaveBackend = () => {
   function emitPresence(channel = activeChannel) {
     if (!channel || channel !== activeChannel) return;
     const snapshot = roomSnapshot(channel);
-    const members = snapshot.entries.map(({ id, meta }) => ({ id, name: String(meta.name || "Guest").slice(0, 32), self: id === clientId, admin: id === roomOwnerId }));
+    const members = snapshot.entries.map(({ id, meta }) => ({ id, name: String(meta.name || "Guest").slice(0, 32), self: id === clientId, admin: id === roomOwnerId, mode: meta.mode === "listen" ? "listen" : "talk" }));
     callbacks.onPresence?.(members, { ownerId: roomOwnerId, locked: roomLocked, canManage: roomOwnerId === clientId });
   }
 
@@ -806,4 +807,4 @@ const makeTalkwaveBackend = () => {
   };
 };
 window.talkwaveBackend = makeTalkwaveBackend();
-window.talkwaveBackend.createListener = makeTalkwaveBackend;
+window.talkwaveBackend.createListener = () => makeTalkwaveBackend({ listener: true });
