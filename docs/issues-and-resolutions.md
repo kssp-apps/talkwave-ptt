@@ -93,3 +93,9 @@ A log of problems found while building and releasing Talkwave-PTT, what caused e
 ## Mac layout looked like the phone (28 Nov 2026)
 
 - **Fix:** on wide windows the SwiftUI app uses the web desktop layout: base station (grille, display, tall talk key) with a three-panel tray underneath.
+
+## Mac asked for the login keychain password (28 Nov 2026)
+
+- **Symptom:** "Talkwave-PTT wants to use your confidential information stored in supabase.gotrue.swift in your keychain".
+- **Cause:** the Mac app is ad-hoc signed, so each new build looks like a different app to the login keychain.
+- **Fix:** on macOS the session is stored in the app's sandbox container (`SandboxSessionStorage`, file mode 0600). iPhone and iPad keep the keychain. A Developer ID–signed build could move back to the keychain.

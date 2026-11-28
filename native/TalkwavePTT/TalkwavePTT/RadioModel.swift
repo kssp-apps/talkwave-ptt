@@ -59,7 +59,14 @@ final class RadioModel: ObservableObject {
     @Published private(set) var route: AudioRoute.Route = .speaker
 
     let voice = VoiceEngine()
+    #if os(macOS)
+    // The Mac app is ad-hoc signed, so the login keychain asks for the user's password whenever a new build
+    // reads its saved session. Keep the session in the app's own sandbox container instead.
+    private let supabase = SupabaseClient(supabaseURL: Config.supabaseURL, supabaseKey: Config.supabasePublishableKey,
+                                          options: SupabaseClientOptions(auth: .init(storage: SandboxSessionStorage())))
+    #else
     private let supabase = SupabaseClient(supabaseURL: Config.supabaseURL, supabaseKey: Config.supabasePublishableKey)
+    #endif
     private var channel: RealtimeChannelV2?
     private var tasks: [Task<Void, Never>] = []
     private var subscriptions: [RealtimeSubscription] = []
@@ -652,3 +659,22 @@ final class WebSignIn: NSObject, ASWebAuthenticationPresentationContextProviding
         }
     }
 }
+
+#if os(macOS)
+/// Session storage in the sandbox container (Application Support), readable only by this app and user.
+struct SandboxSessionStorage: AuthLocalStorage {
+    private func url(_ key: String) throws -> URL {
+        let dir = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("Auth", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        return dir.appendingPathComponent(key.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "session")
+    }
+    func store(key: String, value: Data) throws {
+        let file = try url(key)
+        try value.write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+    func retrieve(key: String) throws -> Data? { try? Data(contentsOf: url(key)) }
+    func remove(key: String) throws { try? FileManager.default.removeItem(at: url(key)) }
+}
+#endif
