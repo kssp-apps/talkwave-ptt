@@ -1344,3 +1344,6 @@ if (!audioRoute) {
     root.style.setProperty("--device-w", `${Math.round(r.width)}px`);
   }).observe(device);
 })();
+
+// In the Android app, open legal pages in the phone's browser (Capacitor hands off external links).
+if (window.Capacitor?.isNativePlatform?.()) document.querySelectorAll(".settings-link[target]").forEach((link) => link.removeAttribute("target"));

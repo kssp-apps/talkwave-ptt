@@ -100,6 +100,7 @@ struct RadioView: View {
     @State private var showUsers = false
     @State private var showName = false
     @State private var showAccount = false
+    @Environment(\.openURL) private var openURL
     @State private var showDeleteConfirm = false
     @State private var showSounds = false
     @State private var draftName = ""
@@ -149,6 +150,8 @@ struct RadioView: View {
         .confirmationDialog("Account", isPresented: $showAccount, titleVisibility: .visible) {
             Button("Sign out") { Task { await radio.signOut() } }
             Button("Delete account", role: .destructive) { showDeleteConfirm = true }
+            Button("Privacy policy") { openURL(URL(string: "https://kssp-apps.github.io/talkwave-ptt/privacy/")!) }
+            Button("Terms of use") { openURL(URL(string: "https://kssp-apps.github.io/talkwave-ptt/terms/")!) }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(radio.account.map { "Signed in as \($0)" } ?? "")
