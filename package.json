@@ -8,7 +8,8 @@
     "sync": "npm run build && cap sync",
     "ios": "npm run sync && cap open ios",
     "android": "npm run sync && cap open android",
-    "vendor": "cp node_modules/@supabase/supabase-js/dist/umd/supabase.js vendor/supabase.js"
+    "vendor": "cp node_modules/@supabase/supabase-js/dist/umd/supabase.js vendor/supabase.js",
+    "build:local": "npm run build && node scripts/local-config.js && cap sync android"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
