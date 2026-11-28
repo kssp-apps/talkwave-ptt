@@ -122,7 +122,7 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 /* ---------- tablet & desktop ---------- */
 .console{display:none}
 
-@media(min-width:980px){
+@media(min-width:760px){
   .radio{gap:36px;align-items:center}
   .console{display:flex;flex-direction:column;gap:16px;width:340px;max-height:calc(100dvh - 80px);overflow:auto}
   .panel{background:#1b1d1fd9;border:1px solid #33373b;border-radius:18px;padding:16px;box-shadow:0 20px 40px #0006}
@@ -222,7 +222,7 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .site-links{margin:12px 0 0;font-size:12px;color:#7d8389}.site-links a{color:#ffb27a;text-decoration:none}
 /* power key matches the name knob; console matches the radio */
 .power-key{width:38px;height:38px}.power-key svg{width:19px;height:19px}
-@media(min-width:980px){
+@media(min-width:760px){
   .console{width:var(--device-w,380px);height:var(--device-h,auto);max-height:none;overflow:auto}
   .console .panel:nth-child(2){flex:1;overflow:auto}
 }
@@ -263,3 +263,66 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .ptt-key-choice button[aria-pressed="true"]{border-color:var(--ptt);background:#3a2a1d;color:#ffb27a}
 #offline-radio-toggle{align-self:flex-start;border:1px solid #44494e;background:#2c3034;color:var(--key-ink);border-radius:16px;padding:8px 12px;font:700 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .dialog-actions button.secondary{background:transparent;color:var(--ptt);box-shadow:inset 0 0 0 1px currentColor;margin-right:auto}
+
+/* ---------- desk / car console: desktop, iPad and unfolded foldables ---------- */
+@media (min-width:760px) and (min-height:480px){
+  .radio{flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:calc(env(safe-area-inset-top) + 40px) max(28px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 24px) max(28px,env(safe-area-inset-left))}
+  .side-ptt{display:none}
+  .device{zoom:1;isolation:isolate;width:min(100%,1180px);min-height:0;margin:0;justify-content:stretch;
+    display:grid;gap:16px 20px;padding:18px 26px 22px;border-radius:26px;
+    grid-template-columns:minmax(150px,.85fr) minmax(320px,2fr) minmax(170px,1fr);
+    grid-template-rows:auto 1fr auto;
+    grid-template-areas:"top top top" "grille lcd ptt" "nav fn ptt";
+    background:linear-gradient(180deg,#3a3f44 0,#2a2e32 9%,var(--body) 55%,#17191b);
+    box-shadow:inset 0 2px 0 #ffffff1a,inset 0 -8px 18px #0009,0 34px 70px #000b,0 0 0 3px var(--trim)}
+  .device:before{inset:7px;border-radius:20px}
+  /* mounting brackets on both sides, like an under-dash or desk mount */
+  .device:after{content:"";position:absolute;z-index:-1;top:22%;bottom:22%;left:-34px;right:-34px;border-radius:10px;
+    background:radial-gradient(circle,#0c0d0e 4px,#4a4f55 5px,transparent 6px) 13px 50%/12px 100% no-repeat,radial-gradient(circle,#0c0d0e 4px,#4a4f55 5px,transparent 6px) calc(100% - 13px) 50%/12px 100% no-repeat,linear-gradient(90deg,#26292c,#3a3f44 12px,#1b1d1f 30px,transparent 30px calc(100% - 30px),#1b1d1f calc(100% - 30px),#3a3f44 calc(100% - 12px),#26292c);
+    box-shadow:0 10px 20px #0008}
+  .antenna{left:auto;right:56px;top:-34px;width:20px;height:42px}
+  .device-top{grid-area:top;padding:0 4px 4px;border-bottom:1px solid #ffffff0d}
+  .brand{font-size:15px;letter-spacing:1.6px;text-transform:uppercase}
+  .brand .walkie{width:20px;height:20px}
+  .grille{grid-area:grille;height:auto;min-height:150px;margin:0;border-radius:16px;background:radial-gradient(circle,#0b0c0d 2.2px,transparent 2.6px) 0 0/11px 11px,linear-gradient(#1a1c1e,#25282b);box-shadow:inset 0 3px 8px #000d,0 0 0 3px #101214}
+  .lcd{grid-area:lcd;display:flex;flex-direction:column;justify-content:space-between;padding:16px 22px 14px;min-height:190px}
+  .lcd-row{font-size:13px}.lcd-tag{font-size:12px;line-height:17px}
+  .ch-num{font-size:clamp(56px,6vw,84px)}
+  .lcd-name{font-size:clamp(18px,2vw,28px)}
+  .lcd-status{font-size:clamp(24px,2.6vw,36px);min-height:1.2em}
+  .lcd-meter{height:12px}
+  .nav-keys{grid-area:nav;gap:12px}
+  .nav-keys .key{height:56px;font-size:16px}
+  .fn-keys{grid-area:fn;display:grid;grid-template-columns:repeat(5,1fr);gap:10px;align-items:stretch}
+  .fn-keys .key{height:56px;font-size:13px;letter-spacing:.8px;border-radius:14px}
+  .fn-keys .settings-key{height:56px;border-radius:14px}
+  #members-key{display:flex}
+  /* big talk key on the right, like the transmit bar of a base station */
+  .ptt{grid-area:ptt;height:auto;min-height:0;max-height:none;flex:none;border-radius:22px}
+  .ptt-label{font-size:clamp(20px,2.2vw,30px);text-align:center;line-height:1.15;padding:0 10px}
+  /* the channel console becomes the desk tray in front of the radio */
+  .console{display:grid;grid-template-columns:1.2fr 1fr .9fr;gap:16px;width:min(100%,1180px);height:auto;max-height:min(280px,34dvh);overflow:visible}
+  .console .panel{overflow:auto;max-height:min(280px,34dvh)}
+  .console .panel:nth-child(2){flex:none}
+}
+/* tighter screens (iPad portrait, small laptops): drop the tray's keyboard panel first */
+@media (min-width:760px) and (max-width:1023px) and (min-height:480px){
+  .device{grid-template-columns:minmax(110px,.6fr) minmax(300px,2fr) minmax(150px,.9fr);padding:16px 18px 18px;gap:14px}
+  .device:after{left:-26px;right:-26px}
+  .console{grid-template-columns:1fr 1fr}
+  .console .shortcuts{display:none}
+  .fn-keys .key{font-size:11px}
+}
+/* hover/touch: keyboard tray only makes sense with a keyboard */
+@media (min-width:760px) and (hover:none){.console .shortcuts{display:none}.console{grid-template-columns:1fr 1fr}}
+@media (min-width:760px) and (min-height:480px){
+  .radio,.side-left .radio{padding-left:max(44px,env(safe-area-inset-left));padding-right:max(44px,env(safe-area-inset-right))}
+  .nav-keys .key{white-space:nowrap;flex-direction:row;gap:4px}
+}
+@media (min-width:760px) and (max-width:1023px) and (min-height:480px){.nav-keys{gap:8px}.nav-keys .key{font-size:13px;letter-spacing:0}}
+/* tall screens (iPad portrait, big monitors): a taller unit instead of empty space */
+@media (min-width:760px) and (min-height:1000px){
+  .lcd{min-height:270px}.grille{min-height:220px}
+  .nav-keys .key,.fn-keys .key,.fn-keys .settings-key{height:66px}
+  .console{max-height:min(380px,34dvh)}.console .panel{max-height:min(380px,34dvh)}
+}
