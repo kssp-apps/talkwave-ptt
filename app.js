@@ -66,13 +66,14 @@ function initial(name) { return escapeHTML((String(name).trim()[0] || "G").toUpp
 // Nicknames you give other members. Kept only on this device, keyed by account id.
 const nicknames = (() => { try { return JSON.parse(localStorage.getItem("talkwave-nicknames") || "{}") || {}; } catch { return {}; } })();
 let editingNick = null;
-function nickFor(id, fallback) { return (id && nicknames[id]) || String(fallback || "Guest"); }
+function teamNameOf(id) { return (id && state.members?.find?.((m) => m.id === id)?.teamName) || ""; }
+function nickFor(id, fallback) { return (id && nicknames[id]) || teamNameOf(id) || String(fallback || "Guest"); }
 function setNickname(id, value) {
   const nick = String(value || "").trim().slice(0, 24);
   if (nick) nicknames[id] = nick; else delete nicknames[id];
   localStorage.setItem("talkwave-nicknames", JSON.stringify(nicknames));
 }
-function memberName(member) { return member?.self ? String(member?.name || "Guest") : nickFor(member?.id, member?.name); }
+function memberName(member) { return member?.self ? String(member?.teamName || member?.name || "Guest") : nickFor(member?.id, member?.name); }
 function notify(message) {
   const toast = $("#toast");
   toast.textContent = message;
@@ -166,14 +167,8 @@ function bindMemberList(list) {
     }
     const ok = event.target.closest("[data-nick-save]");
     if (ok) { save(ok.dataset.nickSave, list.querySelector(".nick-input")); return; }
-    const remove = event.target.closest("[data-remove-id]");
-    if (!remove) return;
-    const member = state.members.find((item) => item.id === remove.dataset.removeId);
-    if (!member || !window.confirm(`Remove ${memberName(member)} from this channel?`)) return;
-    try {
-      await backend?.removeMember?.(member.id);
-      notify(`${memberName(member)} was removed from the channel.`);
-    } catch (error) { notify(error.message || "Couldn't remove that member."); }
+    const more = event.target.closest("[data-member-menu]");
+    if (more) openMemberMenu(more.dataset.memberMenu);
   });
   list.addEventListener("keydown", (event) => {
     const input = event.target.closest(".nick-input");
@@ -280,6 +275,8 @@ function connect() {
   if (state.offlineMode) return;
   if (state.connectionBlockedCode === state.current?.code) return;
   state.connectAt = Date.now();
+  state.presenceReady = false; // no "joined" lines for the people already there
+  if (state.directTo) endDirect("ended");
   if (!backend?.configured()) {
     setStatus("warn", "Demo");
     state.members = [{ id: "me", name: state.name, self: true }];
@@ -294,9 +291,19 @@ function connect() {
       else if (status === "error") setStatus("warn", "Reconnecting");
     },
     onPresence: (members, room = {}) => {
+      const before = new Map(state.members.map((m) => [m.id, m]));
+      if (state.presenceReady) {
+        for (const m of members) if (!before.has(m.id) && !m.self) logActivity(`${nickFor(m.id, m.name)} joined`);
+        for (const [id, m] of before) if (!members.some((x) => x.id === id) && !m.self) logActivity(`${nickFor(id, m.name)} left`);
+      }
+      state.presenceReady = true;
       state.members = members;
       state.roomLocked = Boolean(room.locked);
       state.roomAdmin = Boolean(room.canManage);
+      state.roomHost = Boolean(room.isHost);
+      state.selfRole = room.selfRole || "member";
+      state.selfMuted = Boolean(room.selfMuted);
+      if (state.directTo && !members.some((m) => m.id === state.directTo)) endDirect("left the channel");
       // A speaker who left the channel no longer holds it.
       const ids = new Set(members.map((m) => m.id));
       for (const id of [...state.talkers.keys()]) if (!ids.has(id)) releaseTalker(id);
@@ -319,7 +326,11 @@ function connect() {
       render();
       notify("The channel host removed you from this channel.");
     },
-    onTalking: ({ senderId, name, on, at }) => (on ? addTalker(senderId, name, at) : releaseTalker(senderId)),
+    onTalking: ({ senderId, name, on, at, direct }) => {
+      if (on && direct) startDirect(senderId, true);
+      return on ? addTalker(senderId, name, at, 4000, direct) : releaseTalker(senderId);
+    },
+    onSilenced: () => { stopTalking(); notify(state.selfMuted ? "The host muted you." : "You're listen-only on this channel."); },
     onLinks: () => renderSoon(),
     // Low-level connection errors mean nothing to users; the app reconnects by itself.
     onError: (message) => notify(/key|jwt|token|socket|realtime|fetch|network|timed out|closed/i.test(String(message)) ? "Connection problem. Reconnecting…" : message),
@@ -492,6 +503,7 @@ function monitorTalker(code, id, name, on) {
     if (!had) return;
     clearTimeout(had.timer);
     entry.talkers.delete(id);
+    logActivity(`${nickFor(id, had.name)} talked`, code);
     if (state.mode === "idle" && state.talkers.size === 0 && !scanTalker()) beep("out");
   }
   applyMonitorAudio();
@@ -534,13 +546,13 @@ setInterval(() => {
 }, 15000);
 
 /* ---------- who is talking ---------- */
-function addTalker(id, name, at, ttlMs = 4000) {
+function addTalker(id, name, at, ttlMs = 4000, direct = false) {
   const wasClear = state.talkers.size === 0;
   const known = state.talkers.has(id);
   clearTimeout(state.talkers.get(id)?.timer);
   // Speakers repeat their "talking" signal every 1.5 s, so one lost "released" message only holds the line for 4 s.
   const timer = setTimeout(() => releaseTalker(id), ttlMs);
-  state.talkers.set(id, { name, at, timer });
+  state.talkers.set(id, { name, at, timer, direct, started: state.talkers.get(id)?.started || Date.now() });
   // Two people pressed at once: whoever started first keeps the channel.
   if (state.mode !== "idle") {
     const mine = backend?.talkStartedAt?.() || state.talkStarted;
@@ -560,6 +572,9 @@ function releaseTalker(id) {
   if (!talker) return;
   clearTimeout(talker.timer);
   state.talkers.delete(id);
+  const secs = Math.round((Date.now() - (talker.started || Date.now())) / 1000);
+  logActivity(`${nickFor(id, talker.name)} talked${talker.direct ? " to you directly" : ""} · ${Math.max(1, secs)} s`);
+  if (talker.direct) touchDirect();
   if (state.talkers.size === 0 && state.mode === "idle") { beep("out"); buzz([20, 60, 20]); }
   render();
 }
@@ -592,13 +607,16 @@ function render() {
 
   const name = (n) => String(n).toUpperCase();
   if (state.mode === "talking") {
-    $("#speaker-name").textContent = `TX ▸ ${name(state.name)}`;
+    $("#speaker-name").textContent = state.directTo ? `DIRECT ▸ ${name(nickFor(state.directTo))}`.slice(0, 24) : `TX ▸ ${name(state.name)}`;
   } else if (state.mode === "connecting") {
     $("#speaker-name").textContent = "OPENING MIC";
     $("#speaker-sub").textContent = "KEEP HOLDING";
   } else if (busy) {
     $("#speaker-name").textContent = `RX ◂ ${name(nickFor([...state.talkers.keys()][0], others[0].name))}`;
-    $("#speaker-sub").textContent = state.audioBlocked ? "TAP SCREEN FOR SOUND" : "CHANNEL BUSY";
+    $("#speaker-sub").textContent = state.audioBlocked ? "TAP SCREEN FOR SOUND" : others[0].direct ? "DIRECT · ONLY YOU HEAR" : "CHANNEL BUSY";
+  } else if (state.directTo && !(state.block && Date.now() < state.block.until)) {
+    $("#speaker-name").textContent = `DIRECT ▸ ${name(nickFor(state.directTo))}`.slice(0, 24);
+    $("#speaker-sub").textContent = "ONLY THEY HEAR YOU · TAP TO END";
   } else if (state.block && Date.now() < state.block.until) {
     $("#speaker-name").textContent = state.block.main;
     $("#speaker-sub").textContent = state.block.sub;
@@ -634,9 +652,10 @@ function render() {
       const speaking = talkingIds.has(m.id) || (m.self && state.mode === "talking");
       const name = memberName(m);
       const real = String(m.name || "Guest");
-      const removeButton = state.roomAdmin && !state.offlineMode && !m.self ? `<button type="button" class="member-remove" data-remove-id="${escapeHTML(m.id)}" aria-label="Remove ${escapeHTML(name)} from channel">Remove</button>` : "";
-      const mode = speaking ? ["tx", "TX NOW"] : m.mode === "listen" ? ["listen", "LISTEN"] : ["talk", "TALK"];
-      const sub = [name !== real ? real : "", m.admin ? "HOST" : "", linkTag(m)].filter(Boolean).join(" · ");
+      const removeButton = !m.self && !state.offlineMode ? `<button type="button" class="member-more" data-member-menu="${escapeHTML(m.id)}" aria-label="More for ${escapeHTML(name)}">⋯</button>` : "";
+      const mode = speaking ? ["tx", "TX NOW"] : m.muted ? ["muted", "MUTED"] : m.role === "listener" ? ["listen", "LISTEN ONLY"] : m.mode === "listen" ? ["listen", "LISTEN"] : ["talk", "TALK"];
+      const roleTag = m.role === "host" || m.admin ? "HOST" : m.role === "cohost" ? "CO-HOST" : "";
+      const sub = [name !== real ? real : "", roleTag, state.directTo === m.id ? "DIRECT" : "", linkTag(m)].filter(Boolean).join(" · ");
       const pencil = m.self ? "" : `<button type="button" class="nick-edit" data-nick-id="${escapeHTML(m.id)}" aria-label="Nickname for ${escapeHTML(real)}" title="Nickname">${PENCIL_SVG}</button>`;
       const body = editingNick === m.id
         ? `<span class="member-name"><input class="nick-input" data-nick-input="${escapeHTML(m.id)}" maxlength="24" value="${escapeHTML(nicknames[m.id] || "")}" placeholder="${escapeHTML(real)}" aria-label="Nickname for ${escapeHTML(real)}"></span><button type="button" class="nick-edit save" data-nick-save="${escapeHTML(m.id)}" aria-label="Save nickname">✓</button>`
@@ -654,7 +673,7 @@ function render() {
   const lockTitle = `${state.roomLocked ? "Locked" : "Open"} · ${state.current?.name || "channel"}`;
   const lockStatus = state.offlineMode ? "Not available in nearby mode."
     : !backend?.isConnected() ? "Available when connected."
-    : !state.roomAdmin ? "Only the host can lock or unlock."
+    : !state.roomAdmin ? "Only the host or a co-host can lock."
     : state.roomLocked ? "New members can't join." : "Anyone with the code can join.";
   for (const [title, status, button] of [["#room-lock-title", "#room-lock-status", "#room-lock-toggle"], ["#channel-lock-title", "#channel-lock-status", "#channel-lock-toggle"]]) {
     $(title).textContent = lockTitle;
@@ -669,6 +688,7 @@ function render() {
   $("#me-avatar").textContent = (state.name[0] || "G").toUpperCase();
   renderChannels();
   syncNotificationTalk();
+  renderActivity();
 }
 
 /* ---------- sounds ---------- */
@@ -867,6 +887,8 @@ async function beginTalking() {
     return;
   }
   if (state.connectionBlockedCode === state.current?.code) { showBlock("CHANNEL LOCKED", "ASK THE HOST TO UNLOCK"); return; }
+  if (!state.roomHost && state.selfMuted && !state.offlineMode) { showBlock("MUTED BY HOST", "YOU CAN STILL LISTEN"); return; }
+  if (!state.roomHost && state.selfRole === "listener" && !state.offlineMode) { showBlock("LISTEN ONLY", "ASK THE HOST TO TALK"); return; }
   if (backend?.configured() && !backend.isConnected()) { showBlock("NOT CONNECTED", "RECONNECTING · TRY AGAIN"); return; }
   state.holding = true;
   clearTimeout(micIdleTimer);
@@ -880,7 +902,8 @@ async function beginTalking() {
     const stream = await getMic();
     if (!state.holding) { dlog("released before mic was ready"); state.mode = "idle"; releaseMicLater(); render(); return; }
     // Go live first, before any UI work, so the first word is not lost.
-    backend?.transmit?.(true);
+    backend?.transmit?.(true, state.directTo);
+    if (state.directTo) touchDirect();
     dlog(`on air after ${Math.round(performance.now() - pressAt)}ms`);
     state.mode = "talking";
     state.talkStarted = Date.now();
@@ -927,7 +950,12 @@ function stopTalking(event) {
     backend?.transmit?.(false);
     releaseMicLater();
   }
-  if (wasTalking) beep("end");
+  if (wasTalking) {
+    beep("end");
+    const secs = Math.max(1, Math.round((Date.now() - state.talkStarted) / 1000));
+    logActivity(state.directTo ? `You talked to ${nickFor(state.directTo)} directly · ${secs} s` : `You talked · ${secs} s`);
+    if (state.directTo) touchDirect();
+  }
   render();
 }
 
@@ -1311,6 +1339,94 @@ dialog.addEventListener("close", () => {
   notify(joining ? `Joined ${channel.name}.` : `Created ${channel.name}. Tap Invite to add people.`);
 });
 
+/* ---------- member menu: direct call, mute, role, team name, remove ---------- */
+let menuMemberId = null;
+function openMemberMenu(id) {
+  const m = state.members.find((x) => x.id === id);
+  if (!m) return;
+  menuMemberId = id;
+  const canManage = state.roomAdmin && !state.offlineMode && m.role !== "host" && !(m.role === "cohost" && !state.roomHost);
+  $("#member-menu-title").textContent = memberName(m);
+  $("#member-menu-sub").textContent = [String(m.name || "Guest") !== memberName(m) ? m.name : "", m.role === "host" ? "Host" : m.role === "cohost" ? "Co-host" : m.role === "listener" ? "Listen only" : "Member", m.muted ? "Muted" : ""].filter(Boolean).join(" · ");
+  $("#menu-direct").textContent = state.directTo === id ? "End direct call" : "Talk directly";
+  $("#menu-manage").hidden = !canManage;
+  $("#menu-role-row").hidden = !state.roomHost;
+  $("#menu-mute").textContent = m.muted ? "Unmute" : "Mute";
+  $("#menu-role").value = m.role === "cohost" || m.role === "listener" ? m.role : "member";
+  $("#menu-team").value = m.teamName || "";
+  $("#member-menu").showModal();
+}
+async function menuAction(work, done) {
+  const id = menuMemberId;
+  try { await work(id); if (done) notify(done); } catch (error) { notify(error.message || "Couldn't change that member."); }
+}
+$("#menu-direct")?.addEventListener("click", () => { $("#member-menu").close(); if (state.directTo === menuMemberId) endDirect(); else startDirect(menuMemberId); });
+$("#menu-mute")?.addEventListener("click", () => {
+  const m = state.members.find((x) => x.id === menuMemberId);
+  $("#member-menu").close();
+  menuAction((id) => backend.setMemberMuted(id, !m?.muted), m?.muted ? `${memberName(m)} can talk again.` : `${memberName(m)} is muted.`);
+});
+$("#menu-role")?.addEventListener("change", (event) => menuAction((id) => backend.setMemberRole(id, event.target.value), "Role updated."));
+$("#menu-team-save")?.addEventListener("click", () => menuAction((id) => backend.setTeamName(id, $("#menu-team").value.trim()), $("#menu-team").value.trim() ? "Team name set for everyone." : "Team name cleared."));
+$("#menu-remove")?.addEventListener("click", () => {
+  const m = state.members.find((x) => x.id === menuMemberId);
+  if (!m || !window.confirm(`Remove ${memberName(m)} from this channel?`)) return;
+  $("#member-menu").close();
+  menuAction((id) => backend.removeMember(id), `${memberName(m)} was removed from the channel.`);
+});
+$("#menu-close")?.addEventListener("click", () => $("#member-menu").close());
+
+// Direct call: your talk key reaches one member only. Ends by tapping the display, or after 30 s of quiet.
+let directTimer = null;
+function startDirect(id, incoming = false) {
+  const m = state.members.find((x) => x.id === id);
+  if (!m || m.self) return;
+  const fresh = state.directTo !== id;
+  state.directTo = id;
+  touchDirect();
+  if (fresh) {
+    logActivity(incoming ? `${nickFor(id, m.name)} started a direct call` : `Direct call with ${nickFor(id, m.name)}`);
+    if (!incoming) notify(`Direct call: only ${memberName(m)} hears you. Tap the display to end.`);
+  }
+  render();
+}
+function touchDirect() {
+  clearTimeout(directTimer);
+  directTimer = setTimeout(() => { if (state.mode === "idle" && !state.talkers.size) endDirect("ended"); else touchDirect(); }, 30000);
+}
+function endDirect(reason = "") {
+  if (!state.directTo) return;
+  const who = nickFor(state.directTo);
+  clearTimeout(directTimer);
+  state.directTo = null;
+  logActivity(`Direct call with ${who} ${reason || "ended"}`);
+  render();
+}
+
+/* ---------- activity: what happened on each channel this session (memory only, never sent) ---------- */
+const activity = new Map(); // channel code -> [{ at, text }]
+function logActivity(text, code = state.current?.code) {
+  if (!code) return;
+  const list = activity.get(code) || [];
+  list.unshift({ at: Date.now(), text });
+  if (list.length > 40) list.length = 40;
+  activity.set(code, list);
+  renderActivitySoon();
+}
+let activityQueued = false;
+function renderActivitySoon() {
+  if (activityQueued) return;
+  activityQueued = true;
+  setTimeout(() => { activityQueued = false; renderActivity(); }, 0);
+}
+function renderActivity() {
+  const list = activity.get(state.current?.code) || [];
+  const html = list.length
+    ? list.slice(0, 20).map((a) => `<li><time>${new Date(a.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time><span>${escapeHTML(a.text)}</span></li>`).join("")
+    : '<li class="empty">Who talks, joins and leaves shows up here.</li>';
+  for (const id of ["#activity-list", "#console-activity"]) { const el = $(id); if (el) el.innerHTML = html; }
+}
+
 /* ---------- emergency: hold SOS to alert every channel you are on ---------- */
 const sosKey = $("#sos-key");
 let sosTimer = null;
@@ -1368,6 +1484,7 @@ function receiveSos(sos, channel) {
   map.hidden = !lastSos.where;
   map.href = lastSos.where || "#";
   if (repeat) return;
+  logActivity(`SOS from ${who}`, channel?.code);
   if (!$("#sos-dialog").open) $("#sos-dialog").showModal();
   sosAlarm();
   try { navigator.vibrate?.([600, 200, 600, 200, 600]); } catch { /* not supported */ }
@@ -1404,6 +1521,7 @@ function showBlock(main, sub, fix = null) {
 }
 document.querySelector(".lcd")?.addEventListener("click", () => {
   const fix = state.block && Date.now() < state.block.until ? state.block.fix : null;
+  if (!fix && state.directTo && state.mode === "idle") { endDirect(); return; }
   if (!fix) return;
   state.block = null;
   render();

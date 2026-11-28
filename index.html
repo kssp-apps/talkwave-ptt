@@ -122,6 +122,8 @@
         <section class="panel">
           <h2>In channel <span id="console-count"></span></h2>
           <ul class="member-list" id="console-members"></ul>
+          <h2 class="activity-head">Activity</h2>
+          <ul class="activity-list" id="console-activity"></ul>
         </section>
         <section class="panel shortcuts">
           <h2>Keyboard</h2>
@@ -140,6 +142,8 @@
             <button type="button" id="room-lock-toggle" disabled>LOCK</button>
           </div>
           <ul class="member-list" id="member-list"></ul>
+          <h3 class="activity-head">Activity</h3>
+          <ul class="activity-list" id="activity-list"></ul>
           <p class="site-links"><a href="download/">Get the apps</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a></p>
         </form>
       </dialog>
@@ -164,6 +168,21 @@
           <div class="invite-code"><small>Invite code</small><b id="invite-code">—</b></div>
           <div class="dialog-actions even"><button type="button" class="ghost" id="invite-copy">Copy link</button><button type="button" id="invite-share">Share link</button></div>
           <button type="button" class="ghost invite-close" id="invite-close">Close</button>
+        </form>
+      </dialog>
+
+      <dialog id="member-menu" class="name-setup-dialog member-menu" aria-labelledby="member-menu-title">
+        <form method="dialog">
+          <div><h2 id="member-menu-title">Member</h2><small id="member-menu-sub"></small></div>
+          <button type="button" id="menu-direct">Talk directly</button>
+          <div id="menu-manage" class="menu-manage">
+            <h3>Manage</h3>
+            <button type="button" id="menu-mute" class="secondary">Mute</button>
+            <label class="menu-row" id="menu-role-row"><span>Role</span><select id="menu-role"><option value="member">Member</option><option value="cohost">Co-host</option><option value="listener">Listen only</option></select></label>
+            <label class="menu-row"><span>Team name</span><span class="menu-team"><input id="menu-team" maxlength="24" placeholder="Shown to everyone" /><button type="button" id="menu-team-save" class="secondary">Set</button></span></label>
+            <button type="button" id="menu-remove" class="danger">Remove from channel</button>
+          </div>
+          <button type="button" class="ghost invite-close" id="menu-close">Close</button>
         </form>
       </dialog>
 

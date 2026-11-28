@@ -37,6 +37,33 @@ r = await A.rpc("remove_member", { p_topic: topic, p_user: aId }); check("host c
 r = await C.rpc("join_room", { p_topic: topic, p_key: "x".repeat(40) }); check("guessed key does not grant entry", !!r.error, r.error?.message);
 r = await B.from("turn_credential_limits").select("*"); check("TURN limits table hidden", !!r.error || r.data.length === 0, r.error?.message);
 r = await C.rpc("claim_turn_credential_slot"); const first = r.data; r = await C.rpc("claim_turn_credential_slot"); check("TURN credentials limited per minute", first === true && r.data === false, `${first},${r.data}`);
+// Roles, mute and team names (second room, so the tests above stay independent)
+{
+  const t2 = `talkwave:ROLE${Date.now().toString(36).toUpperCase()}`;
+  const H = await user("h"), D = await user("d"), E = await user("e"), O = await user("o");
+  const id = async (c) => (await c.auth.getUser()).data.user.id;
+  const hId = await id(H), dId = await id(D), eId = await id(E), oId = await id(O);
+  await H.rpc("join_room", { p_topic: t2 }); await D.rpc("join_room", { p_topic: t2 }); await E.rpc("join_room", { p_topic: t2 });
+  r = await D.rpc("set_member_role", { p_topic: t2, p_user: eId, p_role: "cohost" }); check("member cannot set roles", !!r.error, r.error?.message);
+  r = await D.rpc("set_member_muted", { p_topic: t2, p_user: eId, p_muted: true }); check("member cannot mute", !!r.error, r.error?.message);
+  r = await D.rpc("set_team_name", { p_topic: t2, p_user: eId, p_name: "x" }); check("member cannot set team names", !!r.error, r.error?.message);
+  r = await O.rpc("room_roster", { p_topic: t2 }); check("outsider cannot read roster", !!r.error, r.error?.message);
+  r = await H.rpc("set_member_role", { p_topic: t2, p_user: dId, p_role: "cohost" }); check("host makes co-host", !r.error, r.error?.message);
+  r = await D.rpc("set_member_role", { p_topic: t2, p_user: eId, p_role: "cohost" }); check("co-host cannot set roles", !!r.error, r.error?.message);
+  r = await D.rpc("set_member_muted", { p_topic: t2, p_user: hId, p_muted: true }); check("co-host cannot mute host", !!r.error, r.error?.message);
+  r = await D.rpc("set_member_muted", { p_topic: t2, p_user: eId, p_muted: true }); check("co-host mutes member", !r.error, r.error?.message);
+  r = await E.rpc("set_member_muted", { p_topic: t2, p_user: eId, p_muted: false }); check("muted member cannot unmute self", !!r.error, r.error?.message);
+  r = await D.rpc("set_team_name", { p_topic: t2, p_user: eId, p_name: "  Truck 2\u0007 " + "x".repeat(40) }); check("co-host sets team name", !r.error, r.error?.message);
+  r = await E.rpc("room_roster", { p_topic: t2 });
+  const me = r.data?.members?.find((m) => m.id === eId);
+  check("roster shows mute and clean team name", me?.muted === true && me?.team_name?.startsWith("Truck 2") && me.team_name.length <= 24, JSON.stringify(me));
+  r = await D.rpc("set_room_lock", { p_topic: t2, p_locked: true }); check("co-host can lock", !r.error, r.error?.message);
+  r = await H.rpc("set_member_role", { p_topic: t2, p_user: hId, p_role: "listener" }); check("host cannot change own role", !!r.error, r.error?.message);
+  r = await H.rpc("set_member_role", { p_topic: t2, p_user: eId, p_role: "boss" }); check("unknown role refused", !!r.error, r.error?.message);
+  r = await D.rpc("remove_member", { p_topic: t2, p_user: eId }); check("co-host removes member", !r.error, r.error?.message);
+  r = await E.rpc("room_roster", { p_topic: t2 }); check("removed member cannot read roster", !!r.error, r.error?.message);
+  r = await H.rpc("set_member_muted", { p_topic: t2, p_user: oId, p_muted: true }); check("cannot mute a non-member", !!r.error, r.error?.message);
+}
 r = await anon.rpc("delete_my_account"); check("signed-out cannot delete accounts", !!r.error, r.error?.message);
 // Realtime: outsider cannot receive private broadcast
 const got = []; const ch = C.channel(topic.replace(/^talkwave:/, "talkwave:"), { config: { private: true } });

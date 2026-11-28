@@ -253,6 +253,8 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .settings-page-header h2{font-size:22px}
 .settings-page-header button{width:42px;height:42px;border:1px solid #41464b;border-radius:50%;background:linear-gradient(180deg,var(--key-hi),var(--key));font-size:32px;line-height:1;color:var(--key-ink);box-shadow:0 3px 6px #0008}
 #settings-dialog .switch-row{flex-direction:row;align-items:center;justify-content:space-between;font-size:15px}
+#settings-dialog .switch-row{gap:12px;min-height:48px;padding:6px 0}
+#settings-dialog .switch-row+.switch-row{border-top:1px solid #2c3034}
 #settings-dialog .switch-row input{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:50px;height:30px;margin:0;border-radius:15px;background:#3a3f44;border:1px solid #4a5056;cursor:pointer;transition:background .2s,border-color .2s}
 #settings-dialog .switch-row input::before{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:#d8dadc;box-shadow:0 1px 3px #0009;transition:transform .2s}
 #settings-dialog .switch-row input:checked{background:var(--ptt);border-color:var(--ptt)}
@@ -480,3 +482,26 @@ html.high-contrast small,html.high-contrast .member-name small,html.high-contras
 .sos-map[hidden]{display:none}
 @keyframes sos-blink{50%{opacity:.35}}
 @media(prefers-reduced-motion:reduce){.sos-badge{animation:none}}
+
+/* ---------- member menu, direct calls, activity ---------- */
+.member-list .member-more{flex:none;width:30px;height:30px;border:1px solid #3a3f44;border-radius:50%;background:#24272a;color:#c9cdd1;font-size:18px;line-height:1;padding:0}
+.mode-pill.muted{color:#ffb6a8;border-color:#5a3631;background:#302321}
+.member-menu h2{margin:0;font-size:20px}.member-menu small{color:#9aa0a6;font-size:13px}
+.member-menu button{width:100%}
+.member-menu .menu-manage{display:flex;flex-direction:column;gap:10px;border-top:1px solid #33373b;padding-top:12px}
+.member-menu .menu-manage[hidden],#menu-role-row[hidden]{display:none}
+.member-menu h3{margin:0}
+.menu-row{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#b6bbc0}
+.menu-row select,.menu-row input{width:100%;height:38px;border-radius:10px;border:1px solid #4a4f55;background:#1b1d1f;color:var(--key-ink);padding:0 10px;font:600 14px inherit}
+.menu-team{display:grid;grid-template-columns:1fr 70px;gap:8px}
+.member-menu button.danger{background:#302321;color:#ffb6a8;border:1px solid #5a3631}
+.member-menu button.secondary{background:#3a3f44;color:var(--key-ink)}
+.activity-head{margin-top:6px}
+.activity-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:180px;overflow:auto;font-size:13px}
+.activity-list li{display:grid;grid-template-columns:auto 1fr;gap:8px;color:#c9cdd1}
+.activity-list time{white-space:nowrap;color:#7d8389;font-variant-numeric:tabular-nums}
+.activity-list .empty{display:block;color:#9aa0a6}
+.member-menu form>button,.member-menu .menu-manage>button,.menu-team button{height:42px;border:0;border-radius:12px;font:800 14px inherit;cursor:pointer}
+#menu-direct{background:var(--ptt);color:#1b1d1b}
+.menu-team button{height:38px}
+.member-menu .invite-close{height:auto;background:none}

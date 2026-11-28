@@ -79,6 +79,11 @@ const makeTalkwaveBackend = (options = {}) => {
   let roomConnected = false;
   let roomLocked = false;
   let roomOwnerId = null;
+  let roster = new Map(); // id -> { role, muted, teamName } from room_roster()
+  let privateTo = null; // while talking to one member only
+  const rosterOf = (id) => roster.get(id) || { role: "member", muted: false, teamName: "" };
+  const silenced = (id) => { const r = rosterOf(id); return r.muted || r.role === "listener"; };
+  const managerLevel = () => (roomOwnerId === clientId ? 2 : rosterOf(clientId).role === "cohost" ? 1 : 0);
   let ownOnlineAt = null;
   let micTrack = null; // attached to all peers; enabled only while transmitting
   let transmitting = false;
@@ -298,14 +303,19 @@ const makeTalkwaveBackend = (options = {}) => {
     if (text.includes("locked")) return "locked";
     if (text.includes("removed")) return "removed";
     if (text.includes("not_host")) return "not_host";
+    if (text.includes("not_member")) return "not_member";
     return text || "error";
   }
 
   function emitPresence(channel = activeChannel) {
     if (!channel || channel !== activeChannel) return;
     const snapshot = roomSnapshot(channel);
-    const members = snapshot.entries.map(({ id, meta }) => ({ id, name: String(meta.name || "Guest").slice(0, 32), self: id === clientId, admin: id === roomOwnerId, mode: meta.mode === "listen" ? "listen" : "talk" }));
-    callbacks.onPresence?.(members, { ownerId: roomOwnerId, locked: roomLocked, canManage: roomOwnerId === clientId });
+    const members = snapshot.entries.map(({ id, meta }) => {
+      const r = rosterOf(id);
+      return { id, name: String(meta.name || "Guest").slice(0, 32), self: id === clientId, admin: id === roomOwnerId, mode: meta.mode === "listen" ? "listen" : "talk", role: id === roomOwnerId ? "host" : r.role, muted: r.muted, teamName: r.teamName };
+    });
+    const me = rosterOf(clientId);
+    callbacks.onPresence?.(members, { ownerId: roomOwnerId, locked: roomLocked, canManage: managerLevel() > 0, isHost: roomOwnerId === clientId, selfRole: roomOwnerId === clientId ? "host" : me.role, selfMuted: me.muted });
   }
 
   function loadSdk() {
@@ -359,7 +369,7 @@ const makeTalkwaveBackend = (options = {}) => {
   }
   function applyAudible() {
     peers.forEach((peer, id) => {
-      const audible = !outputMuted && !(audibleIds.size > 0 && !audibleIds.has(id));
+      const audible = !outputMuted && !(audibleIds.size > 0 && !audibleIds.has(id)) && !(silenced(id) && id !== roomOwnerId);
       if (peer.voiceGain) peer.voiceGain.gain.value = audible ? outputVolume : 0;
       else if (peer.audio) { peer.audio.muted = !audible; peer.audio.volume = outputVolume; }
     });
@@ -431,7 +441,9 @@ const makeTalkwaveBackend = (options = {}) => {
   }
   async function attachMic(pc) {
     const sender = audioSender(pc);
-    if (sender && sender.track !== micTrack) await sender.replaceTrack(micTrack).catch(() => {});
+    const peerId = [...peers.entries()].find(([, p]) => p.pc === pc)?.[0];
+    const track = privateTo && peerId !== privateTo ? null : micTrack; // a direct call reaches one member only
+    if (sender && sender.track !== track) await sender.replaceTrack(track).catch(() => {});
     if (sender && micTrack) voicePriority(sender);
   }
 
@@ -605,6 +617,8 @@ const makeTalkwaveBackend = (options = {}) => {
     roomConnected = false;
     roomLocked = false;
     roomOwnerId = null;
+    roster = new Map();
+    privateTo = null;
     ownOnlineAt = null;
     clearInterval(watchdog);
     [...peers.keys()].forEach(dropPeer);
@@ -652,16 +666,20 @@ const makeTalkwaveBackend = (options = {}) => {
         .on("broadcast", { event: "talking" }, ({ payload }) => {
           if (!payload || typeof payload.senderId !== "string" || payload.senderId === clientId) return;
           if (payload.on && !isPresent(payload.senderId)) return; // ignore spoofed sender IDs (a stop is always safe)
+          if (payload.to && payload.to !== clientId) return; // a direct call between two other members
+          if (payload.on && silenced(payload.senderId) && payload.senderId !== roomOwnerId) return; // muted or listen-only
           const now = Date.now();
           const at = Number(payload.at);
           callbacks.onTalking?.({
             senderId: payload.senderId,
             name: String(payload.name || "Guest").slice(0, 32),
             on: Boolean(payload.on),
+            direct: Boolean(payload.to),
             at: Number.isFinite(at) && Math.abs(now - at) < 10000 ? at : now,
           });
         })
         .on("broadcast", { event: "rtc-signal" }, ({ payload }) => receiveSignal(payload))
+        .on("broadcast", { event: "member-update" }, () => { if (channel === activeChannel) refreshRosterSoon(); })
         .on("broadcast", { event: "sos" }, ({ payload }) => {
           if (!payload || typeof payload.senderId !== "string" || payload.senderId === clientId || !isPresent(payload.senderId)) return;
           const lat = Number(payload.lat), lon = Number(payload.lon);
@@ -675,12 +693,13 @@ const makeTalkwaveBackend = (options = {}) => {
           });
         })
         .on("broadcast", { event: "room-control" }, ({ payload }) => {
-          if (!payload || payload.senderId !== roomOwnerId || channel !== activeChannel) return;
-          roomLocked = Boolean(payload.locked);
-          emitPresence(channel);
+          if (!payload || channel !== activeChannel) return;
+          refreshRosterSoon(); // the lock state is read back from the server
+
         })
         .on("broadcast", { event: "remove-member" }, async ({ payload }) => {
-          if (!payload || channel !== activeChannel || payload.senderId !== roomOwnerId) return;
+          if (!payload || channel !== activeChannel) return;
+          if (payload.senderId !== roomOwnerId && rosterOf(payload.senderId).role !== "cohost") return;
           if (payload.targetId !== clientId) {
             // Everyone cuts the removed member off at once: no voice link, no talking state.
             banned.add(payload.targetId);
@@ -698,6 +717,7 @@ const makeTalkwaveBackend = (options = {}) => {
         })
         // Someone joined while we are talking: tell them at once instead of at the next heartbeat.
         .on("presence", { event: "join" }, ({ key }) => {
+          if (channel === activeChannel && key !== clientId && !roster.has(key)) refreshRosterSoon(); // a new member's role
           if (channel !== activeChannel || !transmitting || key === clientId) return;
           sendTalking(true, true).catch(() => {});
         })
@@ -713,6 +733,7 @@ const makeTalkwaveBackend = (options = {}) => {
               clearInterval(watchdog);
               watchdog = setInterval(checkLinks, 2000);
               emitPresence(channel);
+              loadRoster(channel).catch(() => {});
               syncPeers();
             } catch (trackError) {
               callbacks.onError?.(trackError.message || "Couldn’t join the room presence.");
@@ -733,12 +754,42 @@ const makeTalkwaveBackend = (options = {}) => {
     }
   }
 
+  // Roles, mutes and team names come from the server, never from a message payload.
+  let rosterTimer = null;
+  async function loadRoster(channel = activeChannel) {
+    if (!channel || channel !== activeChannel || !client) return;
+    const result = await client.rpc("room_roster", { p_topic: channel.subTopic || channel.topic.replace(/^realtime:/, "") });
+    if (result.error || channel !== activeChannel) return;
+    roster = new Map((result.data?.members || []).map((m) => [m.id, { role: m.role || "member", muted: Boolean(m.muted), teamName: String(m.team_name || "").slice(0, 24) }]));
+    roomOwnerId = result.data?.host || roomOwnerId;
+    roomLocked = Boolean(result.data?.locked);
+    applyAudible();
+    if (transmitting && silenced(clientId) && roomOwnerId !== clientId) callbacks.onSilenced?.();
+    emitPresence(channel);
+  }
+  function refreshRosterSoon() {
+    clearTimeout(rosterTimer);
+    rosterTimer = setTimeout(() => loadRoster().catch(() => {}), 150);
+  }
+  async function manage(rpc, args, targetId) {
+    if (!activeChannel || !roomConnected) throw new Error("Join the channel first.");
+    const channel = activeChannel;
+    if (managerLevel() === 0) throw new Error("Only the host or a co-host can do that.");
+    const result = await client.rpc(rpc, { p_topic: channel.subTopic || channel.topic.replace(/^realtime:/, ""), p_user: targetId, ...args });
+    if (result.error) throw new Error(rpcError(result.error) === "not_host" ? "Only the host can change that member." : result.error.message);
+    await loadRoster(channel);
+    await channel.send({ type: "broadcast", event: "member-update", payload: { senderId: clientId } });
+  }
+  const setMemberRole = (id, role) => manage("set_member_role", { p_role: role }, id);
+  const setMemberMuted = (id, muted) => manage("set_member_muted", { p_muted: Boolean(muted) }, id);
+  const setTeamName = (id, name) => manage("set_team_name", { p_name: String(name || "").slice(0, 24) }, id);
+
   async function setRoomLocked(locked) {
     if (!activeChannel || !roomConnected) throw new Error("Join the channel before changing its lock.");
     const channel = activeChannel;
-    if (roomOwnerId !== clientId) throw new Error("Only the channel host can change its lock.");
+    if (managerLevel() === 0) throw new Error("Only the host or a co-host can change the lock.");
     const result = await client.rpc("set_room_lock", { p_topic: channel.subTopic || channel.topic.replace(/^realtime:/, ""), p_locked: Boolean(locked) });
-    if (result.error) throw new Error(rpcError(result.error) === "not_host" ? "Only the channel host can change its lock." : result.error.message);
+    if (result.error) throw new Error(rpcError(result.error) === "not_host" ? "Only the host or a co-host can change the lock." : result.error.message);
     roomLocked = Boolean(locked);
     emitPresence(channel);
     await channel.send({ type: "broadcast", event: "room-control", payload: { senderId: clientId, locked: roomLocked } });
@@ -749,10 +800,10 @@ const makeTalkwaveBackend = (options = {}) => {
     if (!activeChannel || !roomConnected) throw new Error("Join the channel before removing a member.");
     const channel = activeChannel;
     const snapshot = roomSnapshot(channel);
-    if (roomOwnerId !== clientId) throw new Error("Only the channel host can remove members.");
+    if (managerLevel() === 0) throw new Error("Only the host or a co-host can remove members.");
     if (!targetId || targetId === clientId || !snapshot.entries.some(({ id }) => id === targetId)) throw new Error("That member is no longer in the channel.");
     const result = await client.rpc("remove_member", { p_topic: channel.subTopic || channel.topic.replace(/^realtime:/, ""), p_user: targetId });
-    if (result.error) throw new Error(result.error.message);
+    if (result.error) throw new Error(rpcError(result.error) === "not_host" ? "Only the host can remove that member." : result.error.message);
     banned.add(targetId);
     dropPeer(targetId);
     emitPresence(channel);
@@ -771,20 +822,31 @@ const makeTalkwaveBackend = (options = {}) => {
   function sendTalking(on, heartbeat = false) {
     if (!activeChannel || !roomConnected) return Promise.resolve();
     if (on && !heartbeat) talkStartedAt = Date.now();
-    return activeChannel.send({ type: "broadcast", event: "talking", payload: { senderId: clientId, name: window.TALKWAVE_DISPLAY_NAME || "Guest", on, at: talkStartedAt } });
+    const payload = { senderId: clientId, name: window.TALKWAVE_DISPLAY_NAME || "Guest", on, at: talkStartedAt };
+    if (privateTo) payload.to = privateTo;
+    return activeChannel.send({ type: "broadcast", event: "talking", payload });
   }
 
   // Instant: no renegotiation, just unmute the already-attached track.
   // While talking, repeat the "talking" signal so a lost start or stop message heals within seconds
   // (listeners drop a speaker they haven't heard from for 4 s).
   let talkHeartbeat = null;
-  function transmit(on) {
+  // to: a member id for a direct call (only they get the voice), or null for the whole channel.
+  async function transmit(on, to = null) {
+    if (on) {
+      const next = to && isPresent(to) ? to : null;
+      if (next !== privateTo) { privateTo = next; await Promise.all([...peers.values()].map((peer) => attachMic(peer.pc))); }
+    }
     transmitting = on;
     if (micTrack) micTrack.enabled = on;
     clearInterval(talkHeartbeat);
     talkHeartbeat = on ? setInterval(() => { if (transmitting) sendTalking(true, true).catch(() => {}); }, 1500) : null;
     sendTalking(on).catch(() => {});
-    if (!on) setTimeout(() => { if (!transmitting) sendTalking(false).catch(() => {}); }, 400); // repeat the stop once
+    if (!on) setTimeout(() => {
+      if (transmitting) return;
+      sendTalking(false).catch(() => {}); // repeat the stop once
+      if (privateTo) { privateTo = null; Promise.all([...peers.values()].map((peer) => attachMic(peer.pc))).catch(() => {}); }
+    }, 400);
   }
 
   // Diagnostics: which network routes (ICE candidates) each link found and whether any pair works.
@@ -816,6 +878,9 @@ const makeTalkwaveBackend = (options = {}) => {
     disconnect,
     setRoomLocked,
     removeMember,
+    setMemberRole,
+    setMemberMuted,
+    setTeamName,
     setMic,
     transmit,
     setAudible,

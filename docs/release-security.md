@@ -99,3 +99,9 @@ Internal testing published; closed testing (Alpha) at 100% sent for Google revie
 - Internal testing: published and available to internal testers.
 - Closed testing – Alpha: promoted from internal testing at 100% rollout and sent for Google review.
 - Includes: NFC pairing removed, one-tap Google sign-in for returning accounts with auth warm-up, on/off slider switches, Help & legal links in Settings.
+
+### Member roles (2026-11-28)
+
+- Supabase migration `20261128020000_member_roles.sql` (roles, mute, team names, `room_roster`): applied to the production project through the SQL Editor; it returned success. A signed-out call to `room_roster` is refused with "permission denied".
+- Server tests in `scripts/security-test.mjs` cover who can set roles, mute and team names (44 checks pass on the local stack).
+- Listen-only and mute are enforced by every member's app from the server roster, because voice goes directly between devices. The roster can only be changed through the host and co-host functions.
