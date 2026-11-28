@@ -566,25 +566,22 @@ function render() {
   }));
   $("#console-members").innerHTML = list.innerHTML;
   $("#console-count").textContent = `· ${count}`;
-  $("#room-lock-status").textContent = state.offlineMode
-    ? "Host controls are unavailable in nearby mode."
-    : !backend?.isConnected() ? "Channel controls are available when connected."
-    : state.roomLocked ? "Locked · new members can't join."
-    : "Open · members can join with the channel code.";
-  // Lock control: in USERS and on the Channels screen. Shown to everyone, usable only by the channel's host.
+  // Lock control: same row in USERS and on the Channels screen. Shown to everyone, usable only by the host.
   const canLock = state.roomAdmin && !state.offlineMode && backend?.isConnected();
-  $("#room-lock-toggle").hidden = false;
-  $("#room-lock-toggle").disabled = !canLock;
-  $("#room-lock-toggle").textContent = state.roomLocked ? "Unlock channel" : "Lock channel";
-  $("#channel-lock-title").textContent = `${state.roomLocked ? "Locked" : "Open"} · ${state.current?.name || "channel"}`;
-  $("#channel-lock-status").textContent = state.offlineMode ? "Not available in nearby mode."
+  const lockTitle = `${state.roomLocked ? "Locked" : "Open"} · ${state.current?.name || "channel"}`;
+  const lockStatus = state.offlineMode ? "Not available in nearby mode."
     : !backend?.isConnected() ? "Available when connected."
     : !state.roomAdmin ? "Only the host can lock or unlock."
     : state.roomLocked ? "New members can't join." : "Anyone with the code can join.";
-  const lockButton = $("#channel-lock-toggle");
-  lockButton.disabled = !canLock;
-  lockButton.setAttribute("aria-pressed", String(state.roomLocked));
-  lockButton.textContent = state.roomLocked ? "UNLOCK" : "LOCK";
+  for (const [title, status, button] of [["#room-lock-title", "#room-lock-status", "#room-lock-toggle"], ["#channel-lock-title", "#channel-lock-status", "#channel-lock-toggle"]]) {
+    $(title).textContent = lockTitle;
+    $(status).textContent = lockStatus;
+    const b = $(button);
+    b.hidden = false;
+    b.disabled = !canLock;
+    b.setAttribute("aria-pressed", String(state.roomLocked));
+    b.textContent = state.roomLocked ? "UNLOCK" : "LOCK";
+  }
 
   $("#me-avatar").textContent = (state.name[0] || "G").toUpperCase();
   renderChannels();

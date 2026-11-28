@@ -126,7 +126,7 @@
           <h2>Keyboard</h2>
           <p><kbd>Space</kbd> hold to talk</p>
           <p><kbd>←</kbd> <kbd>→</kbd> change channel</p>
-          <p><kbd>N</kbd> new channel · <kbd>I</kbd> invite · <kbd>B</kbd> sound effects</p>
+          <p><kbd>N</kbd> channels · <kbd>I</kbd> invite · <kbd>B</kbd> sound effects</p>
           <p class="site-links"><a href="download/">Get the apps</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a></p>
         </section>
       </aside>
@@ -134,9 +134,9 @@
       <dialog id="members-dialog" class="members">
         <form method="dialog">
           <div class="members-head"><span>IN CHANNEL</span><button value="close" class="close">✕</button></div>
-          <div class="room-controls" id="room-controls">
-            <span id="room-lock-status">Channel status unavailable</span>
-            <button type="button" id="room-lock-toggle" hidden>Lock channel</button>
+          <div class="channel-lock" id="room-controls">
+            <span class="channel-lock-text"><b id="room-lock-title">Lock</b><small id="room-lock-status">Channel status unavailable</small></span>
+            <button type="button" id="room-lock-toggle" disabled>LOCK</button>
           </div>
           <ul class="member-list" id="member-list"></ul>
           <p class="site-links"><a href="download/">Get the apps</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a></p>
