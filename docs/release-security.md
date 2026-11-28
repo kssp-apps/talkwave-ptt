@@ -46,15 +46,16 @@ Review the Android manifest and native services, client-side HTML construction a
 - `npm audit --omit=dev --audit-level=high` — unable to reach `registry.npmjs.org` from this environment; dependency advisory status remains unverified.
 - Credential-pattern scan of tracked source — no high-confidence private credential literals found. This is a targeted check, not a full history scan or a substitute for Gitleaks/TruffleHog.
 - Emulator check — version 1.3.3 (code 8) installed and launched on `emulator-5560`; tapping the top-right profile icon showed only the Account panel, with the signed-in test account, display-name change, sign-out, and delete actions. The emulator screenshot is `/tmp/talkwave-account-updated.png`. The second running emulator has a different signing key, so its app data was left intact.
-- Play pre-launch checks — pending review submission.
-- The Play Closed testing bundle upload is recorded below; Google review and test rollout are still pending.
+- Play pre-launch checks — pending completion of Google's review process.
+- The Play Closed testing release was submitted for review; closed-test rollout is pending approval.
 
 ### Deployment record
 
 - Supabase migration `20261128010000_authenticated_voice_access.sql`: applied to the configured production project; SQL Editor returned success.
 - TURN Edge Function: deployed to the configured project. An unauthenticated function test returned HTTP 401 with `sign in required`, as intended.
 - GitHub Pages: version 1.3.3 web UI published from `main` at https://kssp-apps.github.io/talkwave-ptt/ after merge `ea6c80e`; live page verified to contain the focused Account panel and display-name control.
-- Play Closed testing – Alpha: version 1.3.3 (code 8) uploaded and saved as a draft release. Play lists 12,565 supported phones and one non-blocking warning about the absent deobfuscation file. Submission is blocked by the required App access sign-in details; Google review and rollout have not started.
+- Play Closed testing – Alpha: version 1.3.3 (code 8) uploaded and submitted for review. Play lists 12,565 supported phones and one warning about the absent deobfuscation file. Automated quick checks were still running after submission; approval and rollout are pending.
+- Play App access: a temporary QA account was provided to Google reviewers with first-run display-name instructions. The optional Google/trusted-partner testing switch was left off. The password is not stored in this repository.
 
 The npm audit requires access to the npm advisory service. A network failure means dependency vulnerability status is unknown; do not interpret an unavailable advisory check as a clean result. Apply and verify database migrations against the configured Supabase project before publishing the candidate. Play's pre-launch checks and physical-device testing complement, but do not replace, the source review.
 
