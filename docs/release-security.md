@@ -79,7 +79,10 @@ The npm audit requires access to the npm advisory service. A network failure mea
 - TURN requests are limited per authenticated account. This does not provide a global service quota against many newly created accounts; monitor Cloudflare usage during closed testing.
 - Free-tier service limits can change. Review Supabase, Cloudflare, and Play Console usage before expanding the test audience.
 
-### 1.3.7 (code 12) — 28 Nov 2026: internal testing published; closed testing (Alpha) at 100% sent for Google review. Instant push-to-talk (muted mic kept between presses), 10 ms Opus packets, screen-off listening on Android (inaudible keep-awake tone, WebView kept at important priority, Realtime heartbeats in a worker), no crash when the radio is turned on from the background, Account section and symmetric Settings, anonymous sign-ins disabled on the live project, reviewer account created.
+### 1.3.7 (code 12) — 28 November 2026
+
+Internal testing published; closed testing (Alpha) at 100% sent for Google review. Instant push-to-talk (muted mic kept between presses), 10 ms Opus packets, screen-off listening on Android (inaudible keep-awake tone, WebView kept at important priority, Realtime heartbeats in a worker), no crash when the radio is turned on from the background, Account section and symmetric Settings, anonymous sign-ins disabled on the live project, reviewer account created.
+
 ### 1.3.6 (code 11) — 28 November 2026
 
 - Internal testing: published and available to internal testers.
