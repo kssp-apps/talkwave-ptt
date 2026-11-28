@@ -1,0 +1,80 @@
+# Issues and resolutions
+
+A log of problems found while building and releasing Talkwave-PTT, what caused each one, and how it was fixed. Newest first. Versions refer to the Android app (`versionName` / `versionCode`).
+
+---
+
+## 1. Android app crashed when the radio was turned on in the background
+
+- **Seen:** 28 Nov 2026, during screen-off testing (present since the foreground service was added).
+- **Symptom:** turning the radio back on while the app was in the background (screen off, or from the notification) closed the app.
+- **Cause:** Android 12+ refuses `startForegroundService()` while an app is in the background and throws `ForegroundServiceStartNotAllowedException`. `TalkwaveService.start()` did not catch it.
+- **Fix (1.3.7):** `TalkwaveService.start()` catches the refusal, remembers the channel in `pendingChannel`, and returns `false`; `MainActivity.onResume()` starts the service as soon as the app is opened again. `AudioRoute.keepAlive` reports `{ running }` to the web layer.
+- **Verified:** emulator, screen off → radio off → radio on: no crash, channel reconnects, service starts on reopen.
+
+## 2. Phones stopped receiving voice after the screen had been off for a while
+
+- **Seen:** 28 Nov 2026, real phones.
+- **Symptom:** after some minutes with the screen off, transmissions from the other phone were not heard.
+- **Cause:** Android pauses a hidden WebView's JavaScript completely (timers ran 0 times in 60 s on the emulator), even with the foreground service, wake lock and Wi-Fi lock. The Supabase Realtime heartbeat stopped, the server dropped the phone from the channel within about a minute, and it missed "talking" signals and new WebRTC offers.
+- **Fix (1.3.7):**
+  - While the radio is on, the app plays an inaudible 30 Hz tone at −60 dB (`keepAwake()` in `app.js`). Chromium does not pause pages that are playing audio. It stops when the radio is turned off.
+  - Realtime heartbeats run in a Web Worker (`realtime: { worker: true, heartbeatIntervalMs: 15000 }` in `backend.js`; CSP allows `worker-src 'self' blob:`).
+  - The WebView renderer runs at `RENDERER_PRIORITY_IMPORTANT`, and `MainActivity` resumes WebView timers in `onPause`/`onStop` while the radio is on.
+- **Verified:** emulator with the screen off for 7 minutes received 7/7 transmissions about a second after each was sent; the user confirmed on real phones.
+- **Note:** keeping the audio output active costs some battery while the radio is on. Phones with aggressive battery savers may still need Talkwave-PTT set to **Unrestricted** battery use.
+
+## 3. Push-to-talk was slow to open the mic; beeps were garbled; the listener heard a delay
+
+- **Seen:** 28 Nov 2026, real phones and web.
+- **Symptom:** "OPENING MIC" on every press, a noticeable lag before going on air, broken start beeps, and late audio on the other side.
+- **Cause:** the app opened the microphone (`getUserMedia`) on every press and closed it on release. On Android that took up to seconds on the emulator and switched the phone into call-audio mode mid-beep; the listener only started hearing once the new track was attached.
+- **Fix (1.3.7):**
+  - After a transmission the mic track stays attached but muted (nothing is sent) for 2 minutes (`MIC_IDLE_MS`), so the next press only unmutes it.
+  - Voice uses 10 ms Opus packets (default 20 ms) with in-band FEC (`lowLatency()` SDP adjustment in `backend.js`), the sender is marked high priority, and the mic is requested with `latency: 0`. The receiver already used `jitterBufferTarget = 0`.
+  - Web: audio is unlocked on the first tap, and a tab switch keeps the muted mic for the same window instead of closing it.
+- **Verified:** press-to-air about 10 ms warm and about 90 ms cold on the emulator (was 5–6 s); a browser loopback call sends 100 packets/s (10 ms). The privacy policy and README describe the muted window.
+
+## 4. Google sign-in did nothing in the Play Store version
+
+- **Seen:** 28 Nov 2026 (1.3.6 from Play).
+- **Symptom:** after choosing an account in the Google sheet the app returned to the login screen with no message. The sideloaded APK worked.
+- **Cause:** Play re-signs the app with its own key. The SHA-1 of the certificate inside the APK Play delivers (`F5:4F:46:47:57:EA:98:01:EF:48:70:5A:E8:EC:CB:5F:94:E5:E9:F5`) was not registered as an Android OAuth client. The fingerprint copied from the Play Console app-signing page did not match the delivered APK. The plugin also reported the failure as a cancellation, so no error was shown.
+- **Fix:** downloaded the signed universal APK from Play Console → App bundle explorer, read its certificate with `apksigner verify --print-certs`, and registered that SHA-1 in the Google Cloud OAuth client **Talkwave Android (Play store)**. No app release was needed.
+- **Lesson:** always take the Play fingerprint from the delivered APK, not only the console page.
+
+## 5. Saved sign-in sheet showed only some Google accounts
+
+- **Seen:** 28 Nov 2026.
+- **Symptom:** the dark "Choose a saved sign-in" sheet listed only accounts that had used Talkwave before, with no way to pick another.
+- **Cause:** the fast path asks Credential Manager only for previously authorized accounts (`setFilterByAuthorizedAccounts(true)`), and Cancel ended sign-in.
+- **Fix (1.3.7):** Cancel on the saved sheet now opens the full Google account list (all accounts, "Add another account"). Cancelling the full list returns to the login screen.
+
+## 6. Google Play reviewers could not sign in
+
+- **Seen:** 28 Nov 2026, during the security audit.
+- **Cause:** the QA test account listed in Play Console → App content → Sign in details did not exist on the live Supabase project.
+- **Fix:** the account was created in Supabase (Authentication → Users → Add user, auto-confirmed) with the same email and password as Play Console. Login confirmed on the release build.
+
+## 7. Anonymous sign-ins were enabled on the live project
+
+- **Seen:** 28 Nov 2026, security audit.
+- **Risk:** anyone could create empty anonymous accounts. They could not join or manage channels (`require_account()` rejects anonymous sessions), but they add clutter and abuse potential.
+- **Fix:** disabled **Allow anonymous sign-ins** in Supabase → Authentication → Sign In / Providers; confirmed `anonymous_users: false` in `/auth/v1/settings`. The app never uses anonymous sign-in, so review and normal sign-in are unaffected. Two empty anonymous accounts created by the probes remain in the user list and can be deleted.
+
+## 8. Settings layout was uneven
+
+- **Fix (1.3.7):** Account section added at the top (with **Edit display name**). Sections use one order (title, description, actions). Button rows are equal width (grid), Push to talk is three equal buttons, Channels & backup is three full-width buttons, and closed sections share one height. On desktop, the three console panels are equal width and height. Browsers wrap `<details>` content, so grid rules apply to inner `.settings-actions` rows, not the `<details>` element.
+
+## 9. NFC channel pairing did not work on real phones
+
+- **Fix (1.3.5):** removed entirely (HCE service, NFC permission, plugin and UI). Channels are shared with the Invite button.
+
+## 10. Emulator could not open a voice link to a browser on the Mac
+
+- **Context:** testing only. The emulator sits behind its own NAT, so without a TURN relay it cannot reach the Mac's WebRTC candidates. The local Supabase stack has no Cloudflare TURN credentials.
+- **Workaround:** voice paths were tested between two browser users (`localhost` and `127.0.0.1` are different origins, so each keeps its own session); the emulator was used for presence, talk signals, background behavior and UI.
+
+## 11. Local web server could not read the project folder
+
+- **Context:** testing only. The preview server could not read `~/Documents` (macOS privacy protection), so the built `www/` folder is copied to a scratch folder and served from there.

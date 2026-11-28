@@ -9,7 +9,9 @@
     "ios": "npm run sync && cap open ios",
     "android": "npm run sync && cap open android",
     "vendor": "cp node_modules/@supabase/supabase-js/dist/umd/supabase.js vendor/supabase.js",
-    "build:local": "npm run build && node scripts/local-config.js && cap sync android"
+    "build:local": "npm run build && node scripts/local-config.js && cap sync android",
+    "test:security": "node scripts/security-test.mjs && node scripts/realtime-test.mjs",
+    "check": "node --check app.js && node --check backend.js && node --check analytics.js && node --check scripts/local-config.js"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",

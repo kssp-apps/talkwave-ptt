@@ -1,28 +1,27 @@
 # Release and security review
 
-## Android closed-test candidate
+## Current release
 
-- Version name: `1.3.3`
-- Version code: `8`
-- Package: `app.talkwave.walkie`
-- Artifact: `android/app/build/outputs/bundle/release/app-release.aab`
-- Track: Google Play Console **Closed testing**
+- Version: **1.3.7 (code 12)**, package `app.talkwave.walkie`
+- Internal testing: published 28 Nov 2026. Closed testing (Alpha): 100% rollout, sent for Google review.
+- Artifact: `android/app/build/outputs/bundle/release/app-release.aab` (copied to `Talkwave-PTT.aab`)
 - Release notes: `android/release-notes/en-US/default.txt`
-- Candidate bundle SHA-256: `f9c9684a3bfd2d316d2f8765a06e7ec5f5dae7ce2b118809bfe9a61634db3f1d`
-- The top-right profile control opens a focused Account panel showing the current display name and an inline edit control, plus sign-in, sign-out, and account deletion. It does not open general Settings. Settings is a full-screen page with safe-area spacing and internal scrolling; the Account panel remains a compact dialog. On the web, a Google sign-in also fills the display name from the Google profile; a manually renamed name remains saved until the next Google sign-in.
-- The upload signing configuration is read from `~/.talkwave-keys/keystore.properties`. The keystore and its passwords must remain outside this repository.
+- Signing: upload key from `~/.talkwave-keys/keystore.properties` (outside the repo); Play App Signing re-signs delivered APKs. See [release-process.md](release-process.md) for the Google sign-in fingerprints.
 
-## UI follow-up awaiting approval
+## Security audit — 28 Nov 2026
 
-- Android emulator build: version `1.3.4` (code `9`), signed APK at `android/app/build/outputs/apk/release/app-release.apk`.
-- Settings now opens as a full-screen page with a safe-area header/back button and scrolling sections. Account shows the current display name and provides an inline pencil editor.
-- The Android app refreshes its embedded WebView cache once after app upgrades so updated web assets render.
-- Google and email sign-in now confirm that Supabase can read back the signed-in session before the sign-in view closes. Empty or unavailable sessions keep the sign-in screen open with next steps instead of leaving the app in an ambiguous partial state. The browser Google callback awaits the same completion flow.
-- Shared source updates web UI too. GitHub Pages deployment is intentionally waiting for the user's approval after reviewing the emulator.
+- **Repository:** no secrets (service-role keys, TURN tokens, keystores, OAuth secrets) in tracked files; `npm audit` reports 0 vulnerabilities.
+- **Server rules:** 26/26 checks pass in `scripts/security-test.mjs` (signed-out access, table access, host-only lock/remove, locked rooms, removed members, key guessing, TURN rate limit, account deletion). `scripts/realtime-test.mjs` confirms private channels reject outsiders and their messages.
+- **Live project:** RPCs, tables and the TURN function refuse requests without a session. **Anonymous sign-ins disabled.** Play reviewer account created and confirmed working on the release build.
+- **Client:** all user-provided text is escaped before rendering; CSP restricts scripts, connections and workers (`worker-src 'self' blob:` for the Realtime heartbeat worker).
+- **Android:** backup disabled, services not exported, 0 lint errors; plain HTTP to localhost is allowed only in debug builds.
+- **Open items:** two empty anonymous accounts created by the audit probes remain in Supabase Auth and can be deleted. Real-phone voice across networks is verified by the owner, not by automated tests.
+
+Problems found and fixed are logged in [issues-and-resolutions.md](issues-and-resolutions.md).
 
 Before the app build is rolled out, apply the Supabase migrations in timestamp order and deploy the matching TURN Edge Function. In particular, `20261128010000_authenticated_voice_access.sql` adds authenticated room authorization and the atomic TURN credential request limit. The Edge Function validates the bearer token with Supabase Auth and refuses anonymous sessions. Its gateway may keep JWT verification disabled; the handler performs the user check itself. Without the migration and function deployment, relay requests fail closed and use STUN fallback.
 
-## Security changes in this release candidate
+## Security changes in 1.3.x
 
 - Supabase room controls and private Realtime membership checks now call `require_account()`, preventing anonymous Auth sessions from using legacy host or member records.
 - TURN credentials are issued only after Supabase validates a signed-in, non-anonymous user token.
@@ -34,7 +33,7 @@ Before the app build is rolled out, apply the Supabase migrations in timestamp o
 
 ## Review scope and checks
 
-Review the Android manifest and native services, client-side HTML construction and escaping, authentication and room RPC call paths, Supabase migrations, TURN function, and checked-in configuration for credential exposure. Re-run the release checklist below for each candidate:
+Review the Android manifest and native services, client-side HTML construction and escaping, authentication and room RPC call paths, Supabase migrations, TURN function, and checked-in configuration for credential exposure. Re-run the checklist in [testing.md](testing.md#5-before-each-release) and the steps below for each candidate:
 
 1. `npm run build`
 2. `node --check app.js && node --check backend.js && node --check analytics.js`
@@ -43,7 +42,7 @@ Review the Android manifest and native services, client-side HTML construction a
 5. Inspect the generated bundle's package, version code, version name, and upload signature before Play upload.
 6. In Play Console, inspect the Closed testing release summary and wait for the pre-launch report before inviting testers to install.
 
-### Candidate results
+### 1.3.3–1.3.4 candidate results (history)
 
 - `npm run sync` — passed; the web assets copied into Android match the reviewed `app.js` and `backend.js`.
 - `node --check app.js`, `npm run build`, and `npm run sync` — passed after adding the focused Account panel.
@@ -61,7 +60,7 @@ Review the Android manifest and native services, client-side HTML construction a
 - Play pre-launch checks — pending completion of Google's review process.
 - The Play Closed testing release was submitted for review; closed-test rollout is pending approval.
 
-### Deployment record
+### 1.3.3 deployment record (history)
 
 - Supabase migration `20261128010000_authenticated_voice_access.sql`: applied to the configured production project; SQL Editor returned success.
 - TURN Edge Function: deployed to the configured project. An unauthenticated function test returned HTTP 401 with `sign in required`, as intended.
@@ -73,7 +72,7 @@ The npm audit requires access to the npm advisory service. A network failure mea
 
 ## Known limits
 
-- A local static review is not a formal penetration test or independent security audit.
+- A local static review plus automated server tests is not a formal penetration test or independent security audit.
 - Android nearby voice and multi-hop forwarding need physical-device coverage for discovery, range, audio quality, battery use, and reconnect behavior. The browser and Apple app cannot join nearby sessions, and server-enforced channel locks/removal do not apply in nearby mode.
 - Channel invite codes are shareable join credentials for unlocked channels. Per-channel device keys strengthen membership recovery, but backups contain those keys and must be kept private.
 - TURN requests are limited per authenticated account. This does not provide a global service quota against many newly created accounts; monitor Cloudflare usage during closed testing.
