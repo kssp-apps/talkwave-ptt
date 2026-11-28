@@ -328,12 +328,37 @@
   }
 
   /* ---------- peer links ---------- */
+  // Real-time voice: 10 ms Opus packets (default 20 ms) with in-band error correction.
+  function lowLatency(desc) {
+    if (!desc?.sdp) return desc;
+    const opus = desc.sdp.match(/a=rtpmap:(\d+) opus\/48000/i)?.[1];
+    if (!opus) return desc;
+    let sdp = desc.sdp.replace(new RegExp(`(a=fmtp:${opus} [^\r\n]*)`), (line) => {
+      let out = line;
+      if (!/minptime=/.test(out)) out += ";minptime=10";
+      else out = out.replace(/minptime=\d+/, "minptime=10");
+      if (!/useinbandfec=/.test(out)) out += ";useinbandfec=1";
+      return out;
+    });
+    sdp = sdp.replace(/a=ptime:\d+\r\n/g, "").replace(/a=maxptime:\d+\r\n/g, "");
+    sdp = sdp.replace(new RegExp(`(a=fmtp:${opus} [^\r\n]*\r\n)`), "$1a=ptime:10\r\n");
+    return { type: desc.type, sdp };
+  }
+  async function voicePriority(sender) {
+    try {
+      const params = sender.getParameters();
+      if (!params.encodings?.length) return;
+      params.encodings.forEach((e) => { e.priority = "high"; e.networkPriority = "high"; });
+      await sender.setParameters(params);
+    } catch { /* optional */ }
+  }
   function audioSender(pc) {
     return pc.getTransceivers().find((t) => t.receiver.track?.kind === "audio")?.sender || pc.getSenders()[0];
   }
   async function attachMic(pc) {
     const sender = audioSender(pc);
     if (sender && sender.track !== micTrack) await sender.replaceTrack(micTrack).catch(() => {});
+    if (sender && micTrack) voicePriority(sender);
   }
 
   function dropPeer(peerId) {
@@ -383,7 +408,7 @@
     if (peer.pc.signalingState !== "stable" || peer.offering) return;
     peer.offering = true;
     try {
-      await peer.pc.setLocalDescription(await peer.pc.createOffer());
+      await peer.pc.setLocalDescription(lowLatency(await peer.pc.createOffer()));
       await sendSignal(peerId, { type: "offer", description: peer.pc.localDescription });
     } catch (error) {
       callbacks.onError?.(`Couldn’t start voice link: ${error.message}`);
@@ -415,16 +440,16 @@
         const existing = peers.get(from);
         if (existing && (existing.pc.signalingState !== "stable" || existing.pc.remoteDescription)) dropPeer(from);
         const peer = createPeer(from);
-        await peer.pc.setRemoteDescription(signal.description);
+        await peer.pc.setRemoteDescription(lowLatency(signal.description));
         peer.pc.getTransceivers().forEach((t) => { t.direction = "sendrecv"; });
         await attachMic(peer.pc);
         await flushCandidates(peer);
-        await peer.pc.setLocalDescription(await peer.pc.createAnswer());
+        await peer.pc.setLocalDescription(lowLatency(await peer.pc.createAnswer()));
         await sendSignal(from, { type: "answer", description: peer.pc.localDescription });
       } else if (signal.type === "answer") {
         const peer = peers.get(from);
         if (peer?.pc.signalingState === "have-local-offer") {
-          await peer.pc.setRemoteDescription(signal.description);
+          await peer.pc.setRemoteDescription(lowLatency(signal.description));
           await flushCandidates(peer);
         }
       } else if (signal.type === "ice" && signal.candidate) {

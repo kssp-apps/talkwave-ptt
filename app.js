@@ -533,7 +533,7 @@ const micLive = () => Boolean(state.stream?.getAudioTracks().some((t) => t.ready
 let micPromise = null;
 async function getMic() {
   if (micLive()) return state.stream;
-  micPromise ||= navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+  micPromise ||= navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, latency: 0 } })
     .then(async (stream) => {
       state.stream = stream;
       await backend?.setMic?.(stream);
