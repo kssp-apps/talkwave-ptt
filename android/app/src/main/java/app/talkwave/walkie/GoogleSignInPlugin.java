@@ -96,7 +96,7 @@ public class GoogleSignInPlugin extends Plugin {
                     @Override public void onError(GetCredentialException error) {
                         if (pending == cancel) pending = null;
                         if (call != pendingCall) return;
-                        step((first ? "account sheet" : "full sign-in") + " error: " + error.getClass().getSimpleName() + " " + error.getType());
+                        step((first ? "account sheet" : "full sign-in") + " error: " + error.getClass().getSimpleName() + " " + String.valueOf(error.getMessage()));
                         if (error instanceof GetCredentialCancellationException) {
                             pendingCall = null;
                             call.reject("cancelled", "CANCELLED");
@@ -115,7 +115,7 @@ public class GoogleSignInPlugin extends Plugin {
                         }
                         pendingCall = null;
                         if (error instanceof NoCredentialException) call.reject("No Google account on this phone. Add one in Settings, or continue with email.", "NO_ACCOUNT");
-                        else call.reject("Google sign-in failed (" + error.getType() + "). Try again, or continue with email.");
+                        else call.reject("Google sign-in failed (" + error.getClass().getSimpleName() + "). Try again, or continue with email.");
                     }
                 });
     }
