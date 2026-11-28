@@ -38,9 +38,21 @@ public class GoogleSignInPlugin extends Plugin {
 
     private void request(PluginCall call, GetCredentialRequest request, String clientId, String nonce, boolean quick) {
         CredentialManager manager = CredentialManager.create(getContext());
-        manager.getCredentialAsync(getActivity(), request, new CancellationSignal(), ContextCompat.getMainExecutor(getContext()),
+        CancellationSignal cancel = new CancellationSignal();
+        final boolean[] done = { false };
+        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        // Some phones never answer the quick (saved-account) request. Give it a few seconds, then show the full sheet.
+        if (quick) main.postDelayed(() -> {
+            if (done[0]) return;
+            done[0] = true;
+            cancel.cancel();
+            fullSheet(call, clientId, nonce);
+        }, 10000);
+        manager.getCredentialAsync(getActivity(), request, cancel, ContextCompat.getMainExecutor(getContext()),
                 new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
                     @Override public void onResult(GetCredentialResponse response) {
+                        if (done[0]) return;
+                        done[0] = true;
                         Credential credential = response.getCredential();
                         if (!(credential instanceof CustomCredential)
                                 || !GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
@@ -55,19 +67,22 @@ public class GoogleSignInPlugin extends Plugin {
                         call.resolve(result);
                     }
                     @Override public void onError(GetCredentialException error) {
+                        if (done[0]) return;
+                        done[0] = true;
                         // Quick sheet failed, found no saved account, or the user tapped Cancel
-                        // to pick a different account: show the full Google account list.
-                        if (quick) {
-                            GetSignInWithGoogleOption.Builder full = new GetSignInWithGoogleOption.Builder(clientId);
-                            if (nonce != null && !nonce.isEmpty()) full.setNonce(nonce);
-                            request(call, new GetCredentialRequest.Builder().addCredentialOption(full.build()).build(), clientId, nonce, false);
-                            return;
-                        }
+                        // to pick a different account: show the full Google account list once the first sheet has closed.
+                        if (quick) { main.postDelayed(() -> fullSheet(call, clientId, nonce), 350); return; }
                         if (error instanceof GetCredentialCancellationException) call.reject("cancelled", "CANCELLED");
                         else if (error instanceof NoCredentialException) call.reject("No Google account on this phone. Add one in Settings, or continue with email.", "NO_ACCOUNT");
                         else call.reject(error.getMessage() == null ? "Google sign-in failed." : error.getMessage());
                     }
                 });
+    }
+
+    private void fullSheet(PluginCall call, String clientId, String nonce) {
+        GetSignInWithGoogleOption.Builder full = new GetSignInWithGoogleOption.Builder(clientId);
+        if (nonce != null && !nonce.isEmpty()) full.setNonce(nonce);
+        request(call, new GetCredentialRequest.Builder().addCredentialOption(full.build()).build(), clientId, nonce, false);
     }
 
     @PluginMethod

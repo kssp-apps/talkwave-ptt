@@ -1174,7 +1174,9 @@ window.addEventListener("talkwave-google-account", () => setLoginMessage("Signin
 $("#google-signin").addEventListener("click", async () => {
   $("#google-signin").disabled = true;
   setLoginMessage("Opening Google…", true);
-  try { await signedInFromLogin(await backend.auth.signInWithGoogleNative()); }
+  // Never leave the button stuck if Google doesn't answer.
+  const giveUp = new Promise((_, reject) => setTimeout(() => reject(new Error("Google didn't respond. Try again, or continue with email.")), 60000));
+  try { await signedInFromLogin(await Promise.race([backend.auth.signInWithGoogleNative(), giveUp])); }
   catch (error) { if (error?.code !== "CANCELLED" && error?.message !== "cancelled") setLoginMessage(error.message || "Google sign-in failed. Try again."); else setLoginMessage(""); }
   finally { $("#google-signin").disabled = false; }
 });
