@@ -13,6 +13,10 @@ How Talkwave-PTT keeps push-to-talk fast and keeps listening when the app is not
 
 Nothing is sent while the track is muted. One person talks at a time; a turn ends on release or after 60 seconds.
 
+## Listening to several channels
+
+Channels marked **Listen** (up to 5) each get their own receive-only connection (`talkwaveBackend.createListener()`), sharing the sign-in client, relay credentials and Web Audio engine with the selected channel. The mic is never attached to them. Their voice is muted while the selected channel is busy or while you transmit. Talking on a listened channel shows `RX ◂ NAME / ON CH nn · NAME`; the `+N` tag counts listened channels. Dropped listen connections reconnect every 15–20 s.
+
 ## Latency settings
 
 | Setting | Where | Effect |

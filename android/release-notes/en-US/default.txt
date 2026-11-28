@@ -1,3 +1,3 @@
+New: listen to up to 5 other channels at once (New → Listen). You always talk on the selected channel.
 Fixed: a member could hear beeps but no voice in channels with 3 or more people.
 Fixed: the line could stay busy after someone stopped talking.
-Smoother push-to-talk and louder beeps.

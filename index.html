@@ -39,6 +39,7 @@
             <span class="lcd-tag" id="mode-tag">RX</span>
             <span class="lcd-tag beep-tag" id="beep-tag">♪</span>
             <span class="lcd-tag" id="route-tag">SPK</span>
+            <span class="lcd-tag scan-tag" id="scan-tag" hidden title="Also listening to other channels">+0</span>
             <span class="battery" aria-hidden="true"><i></i></span>
           </div>
           <div class="lcd-main">
@@ -150,6 +151,7 @@
         <h2>New or join channel</h2>
         <section class="channel-manager" aria-label="Saved channels">
           <h3>Saved channels</h3>
+          <p class="manage-hint">Turn on <b>Listen</b> to hear other channels at the same time. You always talk on the selected channel.</p>
           <ul id="manage-channels"></ul>
         </section>
         <label>Channel name<input id="new-channel-name" maxlength="28" placeholder="Family group" autocomplete="off" /></label>

@@ -124,7 +124,12 @@ function renderChannels() {
 function renderChannelManager() {
   const list = $("#manage-channels");
   if (!list) return;
-  list.innerHTML = state.channels.map((channel) => `<li><button type="button" class="saved-channel" data-select="${escapeHTML(channel.code)}" aria-current="${channel.code === state.current?.code}">${escapeHTML(channel.name)}<small>${escapeHTML(channel.code)}</small></button><button type="button" class="saved-channel-delete" data-delete="${escapeHTML(channel.code)}" aria-label="Delete ${escapeHTML(channel.name)}">×</button></li>`).join("");
+  list.innerHTML = state.channels.map((channel) => {
+    const current = channel.code === state.current?.code;
+    const listen = `<button type="button" class="saved-channel-listen" data-listen="${escapeHTML(channel.code)}" aria-pressed="${current || Boolean(channel.listen)}" ${current ? "disabled" : ""} aria-label="${current ? "Selected channel" : `Listen to ${escapeHTML(channel.name)} too`}">${current ? "TALK" : channel.listen ? "LISTEN ✓" : "LISTEN"}</button>`;
+    return `<li><button type="button" class="saved-channel" data-select="${escapeHTML(channel.code)}" aria-current="${current}">${escapeHTML(channel.name)}<small>${escapeHTML(channel.code)}</small></button>${listen}<button type="button" class="saved-channel-delete" data-delete="${escapeHTML(channel.code)}" aria-label="Delete ${escapeHTML(channel.name)}">×</button></li>`;
+  }).join("");
+  list.querySelectorAll("[data-listen]").forEach((button) => button.addEventListener("click", () => toggleListen(button.dataset.listen)));
   list.querySelectorAll("[data-select]").forEach((button) => button.addEventListener("click", () => {
     selectChannel(button.dataset.select);
     if (dialog.open) dialog.close("selected");
@@ -136,6 +141,7 @@ function deleteChannel(code) {
   const channel = state.channels.find((item) => item.code === code);
   if (!channel || !window.confirm(`Delete “${channel.name}” from this device?`)) return;
   const wasCurrent = state.current?.code === code;
+  stopMonitor(code);
   state.channels = state.channels.filter((item) => item.code !== code);
   if (!state.channels.length) state.channels.push(withKey({ name: "My channel", code: newCode() }));
   saveChannels();
@@ -171,6 +177,7 @@ function selectChannel(code) {
   render();
   if (state.offlineMode) restartOfflineChannel();
   else connect();
+  syncMonitors();
   if (state.power && typeof keepAlive === "function") keepAlive(true);
 }
 
@@ -296,6 +303,7 @@ async function toggleOfflineMode() {
     state.members = [];
     updateOfflineButton();
     connect();
+    syncMonitors();
     notify("Internet radio mode restored.");
     return;
   }
@@ -305,6 +313,7 @@ async function toggleOfflineMode() {
   state.roomAdmin = false;
   stopTalking();
   releaseMic("nearby mode");
+  [...monitors.keys()].forEach(stopMonitor);
   await backend?.disconnect?.();
   try {
     await startOfflineChannel();
@@ -335,6 +344,116 @@ if (offlineRadio) {
   });
   $("#offline-radio-toggle").addEventListener("click", toggleOfflineMode);
 }
+
+/* ---------- listening to more channels ---------- */
+// Channels marked "Listen" are joined receive-only (the mic is never attached), so you hear them while you
+// talk on the selected channel. The selected channel has priority: other channels go quiet while it is busy
+// or while you transmit.
+const MAX_MONITORS = 5;
+const monitors = new Map(); // code -> { conn, talkers: Map(id -> { name, timer }), connectAt }
+function monitoredChannels() {
+  return state.channels.filter((c) => c.listen && c.code !== state.current?.code).slice(0, MAX_MONITORS);
+}
+function toggleListen(code) {
+  const channel = state.channels.find((c) => c.code === code);
+  if (!channel || code === state.current?.code) return;
+  if (!channel.listen && monitoredChannels().length >= MAX_MONITORS) { notify(`You can listen to up to ${MAX_MONITORS} other channels.`); return; }
+  channel.listen = !channel.listen;
+  saveChannels();
+  syncMonitors();
+  renderChannels();
+  notify(channel.listen ? `Listening to ${channel.name} too. You still talk on ${state.current?.name || "the selected channel"}.` : `Stopped listening to ${channel.name}.`);
+}
+function syncMonitors() {
+  const want = new Set(state.power && !state.offlineMode && state.setupComplete && backend?.configured() ? monitoredChannels().map((c) => c.code) : []);
+  for (const code of [...monitors.keys()]) if (!want.has(code)) stopMonitor(code);
+  for (const code of want) if (!monitors.has(code)) startMonitor(code);
+  renderScanTag();
+}
+function startMonitor(code) {
+  const channel = state.channels.find((c) => c.code === code);
+  if (!channel || !backend?.createListener) return;
+  const entry = { conn: backend.createListener(), talkers: new Map(), connectAt: Date.now() };
+  monitors.set(code, entry);
+  dlog(`listen: joining ${code}`);
+  entry.callbacks = {
+    onStatus: (status) => { if (status === "connected") dlog(`listen: ${code} connected`); renderScanTag(); },
+    onPresence: (members) => {
+      const ids = new Set(members.map((m) => m.id));
+      for (const id of [...entry.talkers.keys()]) if (!ids.has(id)) monitorTalker(code, id, null, false);
+    },
+    onAccessDenied: (message) => { notify(`${channel.name}: ${message || "you can't listen to this channel."}`); channel.listen = false; saveChannels(); stopMonitor(code); renderChannels(); },
+    onRemovedFromChannel: () => { notify(`The host removed you from ${channel.name}.`); channel.listen = false; saveChannels(); stopMonitor(code); renderChannels(); },
+    onTalking: ({ senderId, name, on }) => monitorTalker(code, senderId, name, on),
+    onLinks: () => {},
+    onError: () => {},
+    onVoicePlaybackBlocked: () => { state.audioBlocked = true; renderSoon(); },
+  };
+  entry.conn.connect(code, channel.name, entry.callbacks, channel.key).catch?.(() => {});
+  applyMonitorAudio();
+}
+function stopMonitor(code) {
+  const entry = monitors.get(code);
+  if (!entry) return;
+  entry.talkers.forEach((t) => clearTimeout(t.timer));
+  monitors.delete(code);
+  entry.conn.disconnect().catch?.(() => {});
+  dlog(`listen: left ${code}`);
+  renderScanTag();
+  render();
+}
+function monitorTalker(code, id, name, on) {
+  const entry = monitors.get(code);
+  if (!entry) return;
+  const had = entry.talkers.get(id);
+  if (on) {
+    clearTimeout(had?.timer);
+    entry.talkers.set(id, { name, timer: setTimeout(() => monitorTalker(code, id, null, false), 4000) });
+    if (had) return;
+    if (state.mode === "idle" && state.talkers.size === 0) beep("in");
+  } else {
+    if (!had) return;
+    clearTimeout(had.timer);
+    entry.talkers.delete(id);
+    if (state.mode === "idle" && state.talkers.size === 0 && !scanTalker()) beep("out");
+  }
+  applyMonitorAudio();
+  render();
+}
+// The first person talking on a listened channel: { code, name, channel }.
+function scanTalker() {
+  for (const [code, entry] of monitors) {
+    const first = entry.talkers.values().next().value;
+    if (first) return { code, name: first.name, channel: state.channels.find((c) => c.code === code) };
+  }
+  return null;
+}
+// Selected channel first: other channels are muted while it is busy or while you talk.
+function applyMonitorAudio() {
+  const quiet = state.mode !== "idle" || state.talkers.size > 0;
+  monitors.forEach((entry) => {
+    entry.conn.setAudible([...entry.talkers.keys()]);
+    entry.conn.setOutputMuted(quiet || speakerMuted());
+  });
+}
+function speakerMuted() { return !audioRoute && localStorage.getItem("talkwave-speaker") === "off"; }
+function renderScanTag() {
+  const tag = $("#scan-tag");
+  if (!tag) return;
+  const count = monitors.size;
+  tag.hidden = count === 0;
+  tag.textContent = `+${count}`;
+  tag.classList.toggle("off", ![...monitors.values()].some((m) => m.conn.isConnected()));
+}
+// Reconnect listened channels that dropped.
+setInterval(() => {
+  monitors.forEach((entry, code) => {
+    if (entry.conn.isConnected() || Date.now() - entry.connectAt < 20000) return;
+    entry.connectAt = Date.now();
+    const channel = state.channels.find((c) => c.code === code);
+    if (channel) entry.conn.connect(code, channel.name, entry.callbacks, channel.key).catch?.(() => {});
+  });
+}, 15000);
 
 /* ---------- who is talking ---------- */
 function addTalker(id, name, at, ttlMs = 4000) {
@@ -383,8 +502,11 @@ function linkTag(member) {
 }
 function render() {
   backend?.setAudible?.([...state.talkers.keys()]);
+  applyMonitorAudio();
   const others = [...state.talkers.values()];
   const busy = others.length > 0 && state.mode === "idle";
+  const scan = state.mode === "idle" && !busy ? scanTalker() : null;
+  radio.classList.toggle("scan-rx", Boolean(scan));
   radio.classList.toggle("talking", state.mode === "talking");
   radio.classList.toggle("connecting", state.mode === "connecting");
   radio.classList.toggle("receiving", busy);
@@ -399,6 +521,10 @@ function render() {
   } else if (busy) {
     $("#speaker-name").textContent = `RX ◂ ${name(others[0].name)}`;
     $("#speaker-sub").textContent = state.audioBlocked ? "TAP SCREEN FOR SOUND" : "CHANNEL BUSY";
+  } else if (scan) {
+    const index = state.channels.findIndex((c) => c.code === scan.code);
+    $("#speaker-name").textContent = `RX ◂ ${name(scan.name)}`;
+    $("#speaker-sub").textContent = state.audioBlocked ? "TAP SCREEN FOR SOUND" : `ON CH ${String(index + 1).padStart(2, "0")} · ${name(scan.channel?.name || "")}`.slice(0, 32);
   } else {
     $("#speaker-name").textContent = "READY";
     $("#speaker-sub").textContent = state.offlineMode
@@ -833,10 +959,11 @@ function applyDisplayName(next) {
   scheduleBackup();
   $("#account-display-name").textContent = next;
   const current = state.current;
+  [...monitors.keys()].forEach(stopMonitor);
   if (current) {
     state.current = null;
     selectChannel(current.code);
-  }
+  } else syncMonitors();
   notify(`You're now ${next}.`);
   return true;
 }
@@ -1375,11 +1502,13 @@ function setPower(on, { fromNotification = false } = {}) {
     beep("in");
     if (state.offlineMode) restartOfflineChannel();
     else connect();
+    syncMonitors();
     keepAlive(true);
   } else {
     stopTalking();
     releaseMic("radio off");
     backend?.disconnect?.();
+    [...monitors.keys()].forEach(stopMonitor);
     if (state.offlineMode) offlineRadio?.stop?.();
     state.talkers.forEach((t) => clearTimeout(t.timer));
     state.talkers.clear();
@@ -1442,7 +1571,7 @@ if (!audioRoute) {
 if (window.Capacitor?.isNativePlatform?.()) document.querySelectorAll(".settings-link[target]").forEach((link) => link.removeAttribute("target"));
 
 document.getElementById("copy-diagnostics")?.addEventListener("click", async () => {
-  const head = [`Talkwave-PTT diagnostics`, navigator.userAgent, `app ${audioRoute ? "android" : "web"}, beeps ${state.beeps}, power ${state.power}`];
+  const head = [`Talkwave-PTT diagnostics`, navigator.userAgent, `app ${audioRoute ? "android" : "web"}, beeps ${state.beeps}, power ${state.power}, listening to ${monitors.size} more (${[...monitors.values()].filter((m) => m.conn.isConnected()).length} connected)`];
   let voice = "";
   try { voice = `voice ${JSON.stringify(backend?.voiceLevels?.() || {})} links ${JSON.stringify(backend?.links?.().map((l) => l.state) || [])}`; } catch { /* optional */ }
   const text = [...head, voice, ...diag].join("\n");

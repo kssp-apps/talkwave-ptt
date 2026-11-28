@@ -1,7 +1,11 @@
 // Talkwave-PTT realtime + voice engine.
 // Supabase Realtime carries presence, "who is talking" and WebRTC signalling; voice flows peer to peer.
 // The microphone is attached only during push-to-talk and detached again in RX mode.
-(() => {
+// One instance per channel connection. The selected channel uses window.talkwaveBackend; channels you only
+// listen to use extra instances from talkwaveBackend.createListener(). All instances share the sign-in client,
+// relay credentials and audio engine.
+const talkwaveShared = (window.__talkwaveShared ||= {});
+const makeTalkwaveBackend = () => {
   const config = window.TALKWAVE_CONFIG || {};
   const STUN_SERVERS = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
   let iceServers = STUN_SERVERS;
@@ -14,6 +18,18 @@
     // Local test builds only (scripts/local-config.js): a relay on this machine so emulators can reach each other.
     if (Array.isArray(config.localIceServers) && config.localIceServers.length) { iceServers = config.localIceServers; return iceServers; }
     if (Date.now() < iceExpires) return iceServers;
+    // Relay credentials are limited to one request per account per minute: share them across channel connections.
+    if (talkwaveShared.iceExpires > Date.now()) {
+      ({ iceServers, relayAvailable, iceExpires } = talkwaveShared);
+      return iceServers;
+    }
+    if (talkwaveShared.icePromise) {
+      await talkwaveShared.icePromise;
+      ({ iceServers, relayAvailable, iceExpires } = talkwaveShared);
+      return iceServers;
+    }
+    let done;
+    talkwaveShared.icePromise = new Promise((r) => { done = r; });
     try {
       const session = await currentSession();
       if (!session) throw new Error("Sign in to use the relay.");
@@ -46,6 +62,9 @@
       relayAvailable = false;
       iceExpires = Date.now() + 60 * 1000; // retry in a minute
     }
+    Object.assign(talkwaveShared, { iceServers, relayAvailable, iceExpires });
+    talkwaveShared.icePromise = null;
+    done();
     return iceServers;
   }
   const LINK_TIMEOUT_MS = 8000;
@@ -103,8 +122,9 @@
   const NATIVE_REDIRECT = "app.talkwave.walkie://auth-callback";
   async function getClient() {
     if (client) return client;
+    if (talkwaveShared.client) return (client = talkwaveShared.client);
     const sdk = await loadSdk();
-    client ||= sdk.createClient(config.supabaseUrl, config.supabasePublishableKey, {
+    client = talkwaveShared.client ||= sdk.createClient(config.supabaseUrl, config.supabasePublishableKey, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: !isNative(), flowType: "pkce", storageKey: "talkwave-auth" },
       // Heartbeats run in a Web Worker so a backgrounded or screen-off app keeps its channel connection.
       realtime: { worker: true, heartbeatIntervalMs: 15000 },
@@ -308,7 +328,7 @@
   function getVoiceContext() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
-    voiceContext ||= new Ctx({ latencyHint: "interactive" });
+    voiceContext ||= talkwaveShared.voiceContext ||= new Ctx({ latencyHint: "interactive" });
     if (voiceContext.state === "suspended") voiceContext.resume().catch(() => {});
     return voiceContext;
   }
@@ -564,6 +584,10 @@
 
   /* ---------- channel ---------- */
   async function disconnect() {
+    connectGen++; // stops any connect() still in progress
+    return leaveRoom();
+  }
+  async function leaveRoom() {
     roomConnected = false;
     roomLocked = false;
     roomOwnerId = null;
@@ -576,19 +600,27 @@
     if (channel && client) await client.removeChannel(channel);
   }
 
+  // Each connect() gets a number; a newer call (quick channel switch) makes older ones stop where they are,
+  // so an old room can never be left subscribed in the background.
+  let connectGen = 0;
   async function connect(roomId, roomName, listeners = {}, memberKey = null) {
     callbacks = listeners;
     if (!configured()) {
       callbacks.onStatus?.("demo");
       return false;
     }
+    const gen = ++connectGen; // any older connect() still running is now stale
+    const stale = () => gen !== connectGen;
     try {
-      await disconnect();
+      await leaveRoom();
+      if (stale()) return false;
       await getClient();
       clientId = await ensureUser();
       await loadIceServers();
+      if (stale()) return false;
       const topic = `talkwave:${roomId}`;
       const access = await client.rpc("join_room", memberKey ? { p_topic: topic, p_key: memberKey } : { p_topic: topic });
+      if (stale()) return false;
       if (access.error) {
         const reason = rpcError(access.error);
         if (reason === "removed") { callbacks.onStatus?.("locked"); callbacks.onRemovedFromChannel?.(); return false; }
@@ -639,7 +671,7 @@
           if (roomConnected) syncPeers();
         })
         .subscribe(async (status, error) => {
-          if (channel !== activeChannel) return; // late callback from a room we left
+          if (channel !== activeChannel) { client.removeChannel(channel).catch?.(() => {}); return; } // a room we already left
           if (status === "SUBSCRIBED") {
             ownOnlineAt = new Date().toISOString();
             try {
@@ -746,7 +778,7 @@
     return [...peers.entries()].map(([id, peer]) => ({ id, state: peer.pc.connectionState }));
   }
 
-  window.talkwaveBackend = {
+  return {
     auth,
     configured,
     connect,
@@ -767,4 +799,6 @@
     clientId: () => clientId,
     talkStartedAt: () => talkStartedAt,
   };
-})();
+};
+window.talkwaveBackend = makeTalkwaveBackend();
+window.talkwaveBackend.createListener = makeTalkwaveBackend;
