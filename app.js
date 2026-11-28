@@ -778,12 +778,8 @@ function changeDisplayName() {
 }
 $("#me-button").addEventListener("click", async () => {
   const user = await backend?.auth?.user?.().catch(() => null);
-  if (!user) { showLogin(); return; }
-  const accountSection = $("#account-section");
-  accountSection.open = true;
-  const settings = $("#settings-dialog");
-  if (!settings.open) settings.showModal();
-  accountSection.scrollIntoView({ block: "nearest" });
+  updateAccountControls(user);
+  $("#account-dialog").showModal();
 });
 
 function setBeeps(on) {
@@ -878,7 +874,9 @@ $("#nfc-share").addEventListener("click", () => startNfcPairing(true));
 $("#nfc-scan").addEventListener("click", () => startNfcPairing(false));
 $("#settings-name").addEventListener("click", () => { $("#settings-dialog").close(); changeDisplayName(); });
 $("#settings-channels").addEventListener("click", () => { $("#settings-dialog").close(); $("#add-channel").click(); });
-$("#account-signin").addEventListener("click", () => { $("#settings-dialog").close(); showLogin(); });
+$("#account-signin").addEventListener("click", () => { $("#account-dialog").close(); showLogin(); });
+$("#account-name").addEventListener("click", () => { $("#account-dialog").close(); changeDisplayName(); });
+$("#account-done").addEventListener("click", () => $("#account-dialog").close());
 if (nfcPairing) {
   $("#nfc-settings").hidden = true;
   nfcPairing.getStatus?.().then(({ available }) => { $("#nfc-settings").hidden = !available; }).catch(() => {});

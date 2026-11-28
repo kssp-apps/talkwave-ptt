@@ -10,7 +10,7 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web and native apps. H
 - See who is online and who currently has the talk button held.
 - The first account to register a channel becomes its host. The host can lock new joins and remove members. Supabase enforces locks and removals; a removed account cannot rejoin that channel.
 - In the web and Capacitor apps, RX/listening mode does not open or retain the microphone. Access is requested when the user first transmits and capture ends when they release. The separate SwiftUI app has a different audio lifecycle.
-- The top-right profile control opens account settings for signed-in users and the sign-in flow when signed out; display-name editing remains in Settings.
+- The top-right profile control opens a focused Account panel for display-name changes, sign-in, sign-out, and account deletion. Other preferences stay in Settings.
 - Coordinate one speaker at a time across connected clients. A speaking turn ends when the button is released or after 60 seconds.
 - Choose radio sounds and audio output, and use keyboard push-to-talk on desktop.
 - On Android, use a configurable volume key or headset button for push-to-talk, switch between speaker and earpiece, and keep listening while the screen is off using the foreground notification.
@@ -76,7 +76,7 @@ The Android app uses Google Credential Manager for its Google sign-in sheet and 
 
 ### Android closed testing release
 
-The current candidate is version **1.3.2 (version code 7)**. Build a signed Android App Bundle with `cd android && ./gradlew bundleRelease`; release signing reads `~/.talkwave-keys/keystore.properties` and keeps the upload key outside the repository. Before uploading a build that includes the protected TURN endpoint, apply the Supabase migrations in timestamp order and deploy `supabase/functions/turn-credentials/index.ts`. Then upload `android/app/build/outputs/bundle/release/app-release.aab` to the Play Console **Closed testing** track, add release notes from `android/release-notes/en-US/default.txt`, review the generated Play pre-launch report, and roll out to the closed-test list. Keep signing keys, passwords, and TURN secrets out of Git.
+The current candidate is version **1.3.3 (version code 8)**. Build a signed Android App Bundle with `cd android && ./gradlew bundleRelease`; release signing reads `~/.talkwave-keys/keystore.properties` and keeps the upload key outside the repository. Before uploading a build that includes the protected TURN endpoint, apply the Supabase migrations in timestamp order and deploy `supabase/functions/turn-credentials/index.ts`. Then upload `android/app/build/outputs/bundle/release/app-release.aab` to the Play Console **Closed testing** track, add release notes from `android/release-notes/en-US/default.txt`, review the generated Play pre-launch report, and roll out to the closed-test list. Keep signing keys, passwords, and TURN secrets out of Git.
 
 There is also a separate SwiftUI project at `native/TalkwavePTT/TalkwavePTT.xcodeproj` for iPhone, iPad, and Mac. See [native/README.md](native/README.md) for its dependencies and build notes.
 
