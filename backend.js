@@ -104,6 +104,8 @@
     const sdk = await loadSdk();
     client ||= sdk.createClient(config.supabaseUrl, config.supabasePublishableKey, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: !isNative(), flowType: "pkce", storageKey: "talkwave-auth" },
+      // Heartbeats run in a Web Worker so a backgrounded or screen-off app keeps its channel connection.
+      realtime: { worker: true, heartbeatIntervalMs: 15000 },
     });
     return client;
   }

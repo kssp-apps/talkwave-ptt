@@ -1284,7 +1284,34 @@ window.addEventListener("btpttup", () => {
 });
 
 /* ---------- power: ON keeps the radio connected (and running in the background on Android) ---------- */
+// Android stops a hidden web page's timers, which drops the channel connection with the screen off.
+// Pages that are playing audio are exempt, so while the radio is on the app plays an inaudible
+// 30 Hz tone at -60 dB (phone speakers can't reproduce it) to keep listening in the background.
+let keepAwakeTone = null;
+function keepAwake(on) {
+  if (!audioRoute) return; // native Android/iOS app only; browsers keep their own rules
+  try {
+    if (on && !keepAwakeTone) {
+      audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      osc.frequency.value = 30;
+      gain.gain.value = 0.001;
+      osc.connect(gain);
+      gain.connect(audioContext.destination);
+      osc.start();
+      keepAwakeTone = { osc, gain };
+      audioContext.resume?.().catch?.(() => {});
+    } else if (!on && keepAwakeTone) {
+      keepAwakeTone.osc.stop();
+      keepAwakeTone.osc.disconnect();
+      keepAwakeTone.gain.disconnect();
+      keepAwakeTone = null;
+    }
+  } catch { /* audio unavailable */ }
+}
 function keepAlive(on) {
+  keepAwake(on);
   audioRoute?.keepAlive?.({ on, channel: state.current ? `CH ${$("#ch-num").textContent} · ${state.current.name}` : "your channel" }).catch(() => {});
 }
 function setPower(on, { fromNotification = false } = {}) {

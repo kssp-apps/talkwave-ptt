@@ -22,6 +22,8 @@ public class TalkwaveService extends Service {
     private static final String CHANNEL_ID = "talkwave_on";
     private static final int NOTIFICATION_ID = 7;
 
+    /** True while the radio is on, so the activity keeps the WebView running in the background. */
+    static volatile boolean active = false;
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
 
@@ -38,6 +40,7 @@ public class TalkwaveService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            active = false;
             MainActivity.notifyApp("poweroff"); // the radio turns itself off in the app
             stopForeground(true);
             stopSelf();
@@ -51,6 +54,7 @@ public class TalkwaveService extends Service {
             startForeground(NOTIFICATION_ID, notification);
         }
         acquireLocks();
+        active = true;
         return START_STICKY;
     }
 
@@ -97,6 +101,7 @@ public class TalkwaveService extends Service {
 
     @Override
     public void onDestroy() {
+        active = false;
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
         super.onDestroy();

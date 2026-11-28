@@ -39,6 +39,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GoogleSignInPlugin.class);
         super.onCreate(savedInstanceState);
         refreshWebAssetsAfterUpgrade();
+        // Keep the radio's web view at full priority when it is not on screen, so Android
+        // does not throttle or kill it while the radio is listening in the background.
+        if (Build.VERSION.SDK_INT >= 26 && getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().setRendererPriorityPolicy(android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        }
         setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         audioManager.registerAudioDeviceCallback(deviceCallback, handler);
@@ -98,6 +103,27 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         if (mediaSession != null) mediaSession.setActive(true);
         applyRoute();
+    }
+
+    // A walkie-talkie must keep listening with the screen off: while the radio is on, undo the
+    // WebView pause that Android applies when the activity leaves the screen.
+    private void keepRadioRunning() {
+        if (!TalkwaveService.active || getBridge() == null || getBridge().getWebView() == null) return;
+        android.webkit.WebView webView = getBridge().getWebView();
+        webView.onResume();
+        webView.resumeTimers();
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        keepRadioRunning();
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        keepRadioRunning();
     }
 
     @Override
