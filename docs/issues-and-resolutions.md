@@ -99,3 +99,11 @@ A log of problems found while building and releasing Talkwave-PTT, what caused e
 - **Symptom:** "Talkwave-PTT wants to use your confidential information stored in supabase.gotrue.swift in your keychain".
 - **Cause:** the Mac app is ad-hoc signed, so each new build looks like a different app to the login keychain.
 - **Fix:** on macOS the session is stored in the app's sandbox container (`SandboxSessionStorage`, file mode 0600). iPhone and iPad keep the keychain. A Developer ID–signed build could move back to the keychain.
+
+## Android: mic reopened on presses, missing beeps, sign-in stuck (28 Nov 2026, 1.3.8)
+
+- **Symptoms (Play 1.3.7 on a Galaxy S25 Ultra):** "OPENING MIC" on many presses, laggy press, beeps missing, Google sign-in stuck on "Opening Google…". The emulator could not reproduce them, and the phone could not be connected for live debugging.
+- **Causes found in code:** a tap released before the mic was ready closed the mic at once; returning from the background always started cold; beeps were dropped when Android had paused the page's audio; the keep-awake tone shared the beep audio context; the Google quick sheet could wait forever.
+- **Fixes:** quick taps keep the mic warm; the mic reopens muted when the app returns if it was in use; beeps resume audio first and are louder; keep-awake tone has its own audio context; Google quick sheet times out after 10 s into the full sheet (60 s overall fallback); `connect()` ignores calls with no channel.
+- **Diagnostics:** Settings → Help & legal → Copy diagnostics (press, mic and beep timings; no audio or names).
+- **Verified on emulator:** first press 321 ms, warm presses 0 ms, warm after background return. Not yet verified on the phone.

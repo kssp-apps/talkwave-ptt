@@ -8,7 +8,8 @@ How Talkwave-PTT keeps push-to-talk fast and keeps listening when the app is not
 2. If the mic track is already open (muted), `backend.transmit(true)` unmutes it and broadcasts a `talking` event. The display shows `TX ▸ NAME` and the start tone plays. No renegotiation.
 3. If the mic is closed, the display shows `OPENING MIC`, `getUserMedia` opens it, and the track is attached to every peer with `replaceTrack`.
 4. Release mutes the track, broadcasts `talking: off`, plays the end tone and starts the 2-minute idle timer (`MIC_IDLE_MS`). After that the mic is closed.
-5. The mic closes immediately when the radio is turned off or the channel changes. The Android app also closes it when it goes to the background; a browser tab switch keeps it muted for the idle window.
+5. The mic closes immediately when the radio is turned off. Switching channels keeps it muted and ready. The Android app closes it when it goes to the background and, if it was in use just before, reopens it muted when the app returns; a browser tab switch keeps it muted for the idle window.
+6. A quick tap that ends before the mic is ready keeps the mic warm instead of closing it. Beeps resume the audio output first if Android paused it. Settings → Help & legal → **Copy diagnostics** shows press, mic and beep timings.
 
 Nothing is sent while the track is muted. One person talks at a time; a turn ends on release or after 60 seconds.
 

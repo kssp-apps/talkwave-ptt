@@ -103,4 +103,4 @@ End-to-end, background and pre-release checks: [docs/testing.md](docs/testing.md
 
 ## Privacy
 
-No voice recording or message history. In the web and Android apps the mic opens on the first press, stays muted for up to 2 minutes after release, and closes immediately when the radio is turned off or the channel changes (and when the Android app goes to the background). See the [Privacy Policy](privacy/index.html) and [Terms of Use](terms/index.html).
+No voice recording or message history. In the web and Android apps the mic opens on the first press, stays muted for up to 2 minutes after release (also across channel switches), and closes immediately when the radio is turned off or the Android app goes to the background. If it was in use just before, the Android app reopens it muted when you come back, so the next press is instant. See the [Privacy Policy](privacy/index.html) and [Terms of Use](terms/index.html).

@@ -197,7 +197,7 @@ function setStatus(kind, text) {
 }
 
 function connect() {
-  if (!state.power) return;
+  if (!state.power || !state.current) return;
   if (state.offlineMode) return;
   if (state.connectionBlockedCode === state.current?.code) return;
   state.connectAt = Date.now();
@@ -517,7 +517,7 @@ function playSteps(steps) {
         src = ctx.createOscillator();
         src.type = wave || "square";
         src.frequency.value = freq;
-        const level = wave ? 0.12 : 0.035;
+        const level = wave ? 0.2 : 0.07; // louder: on Android voice-mode audio plays quieter than media
         gain.gain.setValueAtTime(0.0001, t);
         gain.gain.linearRampToValueAtTime(level, t + 0.004);
         gain.gain.setValueAtTime(level, t + len - 0.008);
@@ -791,7 +791,17 @@ document.addEventListener("visibilitychange", () => {
   // Native app: close the mic in the background. Web: a quick tab switch keeps the muted mic for
   // the normal idle window so the next press is instant; nothing is sent while muted.
   dlog("app hidden");
-  if (audioRoute) releaseMic("app went to background"); else releaseMicLater();
+  if (audioRoute) { warmOnReturn = micLive(); releaseMic("app went to background"); } else releaseMicLater();
+});
+// Android: if the mic was in use just before the app left the screen, reopen it (muted) as soon as the app
+// is back, so the next press is instant instead of waiting for the mic to start.
+let warmOnReturn = false;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !warmOnReturn) return;
+  warmOnReturn = false;
+  if (!state.power || state.offlineMode || !state.setupComplete || state.mode !== "idle") return;
+  dlog("app back: warming mic");
+  getMic().then(() => { if (state.mode === "idle") releaseMicLater(); }).catch(() => dlog("mic warm-up failed"));
 });
 // Browsers only allow audio playback after a user gesture; resume on the first tap.
 document.addEventListener("pointerdown", () => {
