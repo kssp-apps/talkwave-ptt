@@ -3,7 +3,7 @@
 ## Identifiers
 
 - Package: `app.talkwave.walkie`
-- Version: `android/app/build.gradle` (`versionCode`, `versionName`) — current **1.3.9 (code 14)**
+- Version: `android/app/build.gradle` (`versionCode`, `versionName`) — current **1.3.10 (code 15)**
 - Release notes: `android/release-notes/en-US/default.txt`
 - Upload key: read from `~/.talkwave-keys/keystore.properties` (outside the repo). Never commit keystores or passwords.
 

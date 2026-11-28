@@ -417,3 +417,4 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .channel-lock button:disabled{opacity:.45}
 .room-controls button:disabled{opacity:.45}
 .members .channel-lock{margin:4px 0 10px}
+.link-button.inline{display:inline;padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}

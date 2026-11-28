@@ -1,4 +1,4 @@
-New: listen to up to 5 other channels at once (CHNL → LISTEN). You always talk on the selected channel.
+Fixed: Google sign-in could stay on "Opening Google…" after choosing an account on some Samsung phones.
+New: listen to up to 5 other channels at once (CHNL → LISTEN).
 New: redesigned Channels screen and an even key row (NEW is now CHNL).
-Fixed: a member could hear beeps but no voice in channels with 3 or more people.
-Fixed: the line could stay busy after someone stopped talking.
+Fixed: hearing beeps but no voice in channels with 3 or more people.

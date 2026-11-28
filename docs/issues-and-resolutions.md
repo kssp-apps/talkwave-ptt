@@ -140,3 +140,10 @@ A log of problems found while building and releasing Talkwave-PTT, what caused e
 | Server security tests | 27/27 pass |
 
 Times are on one machine; real phones add audio hardware and network time.
+
+## Google sign-in stuck after choosing an account on a Galaxy S25 Ultra (28 Nov 2026, 1.3.10)
+
+- **Symptom:** the account list opened, but after choosing an account the app stayed on "Opening Google…"; the quick one-tap sheet showed no accounts.
+- **Cause (from the code; the phone could not be connected for live logs):** the app made two Credential Manager requests in a row — a quick sheet limited to accounts already used with the app (empty after a reinstall) and then the full list from inside the first one's error callback. On Samsung phones (Credential Manager shared with Samsung Pass) the second result could fail to come back, and nothing recovered.
+- **Fix:** one request that lists every Google account on the phone (one tap for a returning account); Google's full sign-in screen only when the phone has no usable account; a new tap cancels a request that never answered; 20 s after returning to the app without an answer the request is cancelled with a clear message. Every step is logged ("google: …") and **Copy diagnostics** is now on the sign-in screen.
+- **Verified on the emulator:** steps logged, no-account case opens Google's sign-in, Back returns `TYPE_USER_CANCELED` to the app. Not yet verified on the S25.

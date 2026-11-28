@@ -1,6 +1,9 @@
 package app.talkwave.walkie;
 
 import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
 import androidx.core.content.ContextCompat;
 import androidx.credentials.Credential;
 import androidx.credentials.CredentialManager;
@@ -20,69 +23,111 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
-/** Native "Sign in with Google" sheet (Credential Manager), like MySplitIt. Returns a Google ID token for Supabase. */
+/**
+ * Native "Sign in with Google" (Credential Manager). Returns a Google ID token for Supabase.
+ *
+ * One request at a time: a bottom sheet listing every Google account on the phone (returning accounts
+ * sign in with one tap). Only if the phone reports no usable account do we open Google's full sign-in
+ * screen. A new tap cancels any request that never answered, and every step is reported to the page
+ * as a "googleSignInStep" event for Settings → Copy diagnostics.
+ */
 @CapacitorPlugin(name = "GoogleSignIn")
 public class GoogleSignInPlugin extends Plugin {
+    private static final String TAG = "TalkwaveGoogle";
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private CancellationSignal pending;
+    private PluginCall pendingCall;
+
+    private void step(String message) {
+        Log.i(TAG, message);
+        JSObject data = new JSObject();
+        data.put("step", message);
+        notifyListeners("googleSignInStep", data);
+    }
+
     @PluginMethod
     public void signIn(PluginCall call) {
         String clientId = call.getString("serverClientId");
         String nonce = call.getString("nonce");
         if (clientId == null || clientId.isEmpty()) { call.reject("Missing Google client ID."); return; }
-        // Fast path: an account that already signed in to Talkwave is picked automatically
-        // (one-tap, no account list). Otherwise fall back to the full Google sheet.
-        GetGoogleIdOption.Builder quick = new GetGoogleIdOption.Builder()
-                .setServerClientId(clientId).setFilterByAuthorizedAccounts(true).setAutoSelectEnabled(true);
-        if (nonce != null && !nonce.isEmpty()) quick.setNonce(nonce);
-        request(call, new GetCredentialRequest.Builder().addCredentialOption(quick.build()).build(), clientId, nonce, true);
+        // A previous request that never answered must not block this one.
+        if (pending != null) { step("cancelling unanswered request"); pending.cancel(); }
+        if (pendingCall != null) { pendingCall.reject("cancelled", "CANCELLED"); pendingCall = null; }
+        pendingCall = call;
+        GetGoogleIdOption.Builder accounts = new GetGoogleIdOption.Builder()
+                .setServerClientId(clientId)
+                .setFilterByAuthorizedAccounts(false) // list every Google account on the phone
+                .setAutoSelectEnabled(true);          // one tap for a returning account
+        if (nonce != null && !nonce.isEmpty()) accounts.setNonce(nonce);
+        step("account sheet");
+        request(call, new GetCredentialRequest.Builder().addCredentialOption(accounts.build()).build(), clientId, nonce, true);
     }
 
-    private void request(PluginCall call, GetCredentialRequest request, String clientId, String nonce, boolean quick) {
-        CredentialManager manager = CredentialManager.create(getContext());
+    private void request(PluginCall call, GetCredentialRequest request, String clientId, String nonce, boolean first) {
         CancellationSignal cancel = new CancellationSignal();
-        final boolean[] done = { false };
-        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
-        // Some phones never answer the quick (saved-account) request. Give it a few seconds, then show the full sheet.
-        if (quick) main.postDelayed(() -> {
-            if (done[0]) return;
-            done[0] = true;
-            cancel.cancel();
-            fullSheet(call, clientId, nonce);
-        }, 10000);
-        manager.getCredentialAsync(getActivity(), request, cancel, ContextCompat.getMainExecutor(getContext()),
+        pending = cancel;
+        CredentialManager.create(getContext()).getCredentialAsync(getActivity(), request, cancel, ContextCompat.getMainExecutor(getContext()),
                 new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
                     @Override public void onResult(GetCredentialResponse response) {
-                        if (done[0]) return;
-                        done[0] = true;
+                        if (pending == cancel) pending = null;
+                        if (call != pendingCall) return; // a newer tap took over
+                        pendingCall = null;
                         Credential credential = response.getCredential();
                         if (!(credential instanceof CustomCredential)
                                 || !GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
-                            call.reject("Google didn't return an account.");
+                            step("unexpected credential type " + credential.getType());
+                            call.reject("Google didn't return an account. Try again, or continue with email.");
                             return;
                         }
-                        GoogleIdTokenCredential google = GoogleIdTokenCredential.createFrom(credential.getData());
-                        JSObject result = new JSObject();
-                        result.put("idToken", google.getIdToken());
-                        result.put("email", google.getId());
-                        result.put("name", google.getDisplayName());
-                        call.resolve(result);
+                        try {
+                            GoogleIdTokenCredential google = GoogleIdTokenCredential.createFrom(credential.getData());
+                            step("account chosen");
+                            JSObject result = new JSObject();
+                            result.put("idToken", google.getIdToken());
+                            result.put("email", google.getId());
+                            result.put("name", google.getDisplayName());
+                            call.resolve(result);
+                        } catch (Exception e) {
+                            step("token read failed: " + e.getClass().getSimpleName());
+                            call.reject("Google sign-in failed. Try again, or continue with email.");
+                        }
                     }
+
                     @Override public void onError(GetCredentialException error) {
-                        if (done[0]) return;
-                        done[0] = true;
-                        // Quick sheet failed, found no saved account, or the user tapped Cancel
-                        // to pick a different account: show the full Google account list once the first sheet has closed.
-                        if (quick) { main.postDelayed(() -> fullSheet(call, clientId, nonce), 350); return; }
-                        if (error instanceof GetCredentialCancellationException) call.reject("cancelled", "CANCELLED");
-                        else if (error instanceof NoCredentialException) call.reject("No Google account on this phone. Add one in Settings, or continue with email.", "NO_ACCOUNT");
-                        else call.reject(error.getMessage() == null ? "Google sign-in failed." : error.getMessage());
+                        if (pending == cancel) pending = null;
+                        if (call != pendingCall) return;
+                        step((first ? "account sheet" : "full sign-in") + " error: " + error.getClass().getSimpleName() + " " + error.getType());
+                        if (error instanceof GetCredentialCancellationException) {
+                            pendingCall = null;
+                            call.reject("cancelled", "CANCELLED");
+                            return;
+                        }
+                        // No usable account in the sheet: open Google's full sign-in screen, after the sheet has closed.
+                        if (first && error instanceof NoCredentialException) {
+                            main.postDelayed(() -> {
+                                if (call != pendingCall) return;
+                                GetSignInWithGoogleOption.Builder full = new GetSignInWithGoogleOption.Builder(clientId);
+                                if (nonce != null && !nonce.isEmpty()) full.setNonce(nonce);
+                                step("full sign-in");
+                                request(call, new GetCredentialRequest.Builder().addCredentialOption(full.build()).build(), clientId, nonce, false);
+                            }, 400);
+                            return;
+                        }
+                        pendingCall = null;
+                        if (error instanceof NoCredentialException) call.reject("No Google account on this phone. Add one in Settings, or continue with email.", "NO_ACCOUNT");
+                        else call.reject("Google sign-in failed (" + error.getType() + "). Try again, or continue with email.");
                     }
                 });
     }
 
-    private void fullSheet(PluginCall call, String clientId, String nonce) {
-        GetSignInWithGoogleOption.Builder full = new GetSignInWithGoogleOption.Builder(clientId);
-        if (nonce != null && !nonce.isEmpty()) full.setNonce(nonce);
-        request(call, new GetCredentialRequest.Builder().addCredentialOption(full.build()).build(), clientId, nonce, false);
+    /** Called from the page when it gives up waiting, so the next tap starts clean. */
+    @PluginMethod
+    public void cancel(PluginCall call) {
+        if (pending != null) pending.cancel();
+        pending = null;
+        if (pendingCall != null) { pendingCall.reject("cancelled", "CANCELLED"); pendingCall = null; }
+        step("cancelled by app");
+        call.resolve();
     }
 
     @PluginMethod

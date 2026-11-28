@@ -1336,14 +1336,41 @@ function showLogin(message = "") {
 }
 // Android app: the phone's own Google account sheet (no browser).
 window.addEventListener("talkwave-google-account", () => setLoginMessage("Signing in…", true));
+// Native Google sign-in steps go to the diagnostics log.
+window.Capacitor?.Plugins?.GoogleSignIn?.addListener?.("googleSignInStep", ({ step }) => dlog(`google: ${step}`));
+let googleWaiting = false;
+let googleGiveUp = null;
+// If the account sheet closed but Android never reported back, recover 20 s after the app is on screen again.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !googleWaiting) return;
+  dlog("google: back in app, waiting for result");
+  clearTimeout(googleGiveUp?.timer);
+  googleGiveUp?.arm(20000);
+});
 $("#google-signin").addEventListener("click", async () => {
   $("#google-signin").disabled = true;
   setLoginMessage("Opening Google…", true);
+  dlog("google: tapped");
+  googleWaiting = true;
   // Never leave the button stuck if Google doesn't answer.
-  const giveUp = new Promise((_, reject) => setTimeout(() => reject(new Error("Google didn't respond. Try again, or continue with email.")), 60000));
-  try { await signedInFromLogin(await Promise.race([backend.auth.signInWithGoogleNative(), giveUp])); }
-  catch (error) { if (error?.code !== "CANCELLED" && error?.message !== "cancelled") setLoginMessage(error.message || "Google sign-in failed. Try again."); else setLoginMessage(""); }
-  finally { $("#google-signin").disabled = false; }
+  const giveUp = new Promise((_, reject) => {
+    googleGiveUp = {
+      arm(ms) {
+        this.timer = setTimeout(() => {
+          dlog("google: no answer, giving up");
+          window.Capacitor?.Plugins?.GoogleSignIn?.cancel?.().catch?.(() => {});
+          reject(new Error("Google didn't finish signing in. Tap Continue with Google again, or continue with email."));
+        }, ms);
+      },
+    };
+    googleGiveUp.arm(60000);
+  });
+  try { await signedInFromLogin(await Promise.race([backend.auth.signInWithGoogleNative().then((u) => { dlog("google: signed in"); return u; }), giveUp])); }
+  catch (error) {
+    dlog(`google: failed ${error?.code || ""} ${String(error?.message || "").slice(0, 80)}`);
+    if (error?.code !== "CANCELLED" && error?.message !== "cancelled") setLoginMessage(error.message || "Google sign-in failed. Try again."); else setLoginMessage("");
+  }
+  finally { googleWaiting = false; clearTimeout(googleGiveUp?.timer); $("#google-signin").disabled = false; }
 });
 function setEmailMode(create) {
   creatingAccount = create;
@@ -1596,6 +1623,7 @@ if (!audioRoute) {
 // In the Android app, open legal pages in the phone's browser (Capacitor hands off external links).
 if (window.Capacitor?.isNativePlatform?.()) document.querySelectorAll(".settings-link[target]").forEach((link) => link.removeAttribute("target"));
 
+document.getElementById("login-diagnostics")?.addEventListener("click", () => document.getElementById("copy-diagnostics")?.click());
 document.getElementById("copy-diagnostics")?.addEventListener("click", async () => {
   const head = [`Talkwave-PTT diagnostics`, navigator.userAgent, `app ${audioRoute ? "android" : "web"}, beeps ${state.beeps}, power ${state.power}, listening to ${monitors.size} more (${[...monitors.values()].filter((m) => m.conn.isConnected()).length} connected)`];
   let voice = "";
