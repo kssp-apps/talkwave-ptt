@@ -164,10 +164,10 @@
         <details class="settings-section" open>
           <summary>Account</summary>
           <small id="settings-account-email">Not signed in</small>
-          <div class="settings-actions"><button type="button" id="settings-account">Manage account</button></div>
+          <div class="settings-actions"><button type="button" id="settings-account">Manage account</button><button type="button" id="settings-name">Change display name</button></div>
           <small>Sign in or out, change your display name, or delete your account.</small>
         </details>
-        <details class="settings-section" open>
+        <details class="settings-section">
           <summary>Audio</summary>
           <label class="switch-row"><span>Radio sound effects</span><input type="checkbox" id="sounds-on" role="switch" /></label>
           <small>Play a tone when the radio starts, stops, or changes channel.</small>
@@ -180,21 +180,21 @@
           <button type="button" data-key="up">Volume up</button>
           <button type="button" data-key="off">Off</button>
         </details>
-        <details class="settings-section" id="offline-radio-settings" hidden>
-          <summary>Nearby voice · Android</summary>
-          <button type="button" id="offline-radio-toggle">Start nearby mode</button>
-          <small>Talk to nearby Android phones without mobile data or internet. Bluetooth and nearby-device access are requested when you start.</small>
-        </details>
-        <details class="settings-section">
-          <summary>Profile & channels</summary>
-          <div class="settings-actions"><button type="button" id="settings-name">Change display name</button><button type="button" id="settings-channels">Manage saved channels</button></div>
-          <small>Your name and channels are saved to Documents/Talkwave on this phone. After a fresh install, restore them from that file.</small>
-          <div class="settings-actions"><button type="button" id="backup-export">Save backup file</button><button type="button" id="backup-import">Restore from backup file</button></div>
-        </details>
         <details class="settings-section">
           <summary>Startup</summary>
           <label class="switch-row"><span>Restore radio power on launch</span><input type="checkbox" id="restore-radio" role="switch" /></label>
           <small>When enabled, the app restores the radio’s last on or off state when it opens.</small>
+        </details>
+        <details class="settings-section">
+          <summary>Channels &amp; backup</summary>
+          <div class="settings-actions"><button type="button" id="settings-channels">Manage saved channels</button></div>
+          <small>Your channels and name are saved to Documents/Talkwave on this phone. After a fresh install, restore them from that file.</small>
+          <div class="settings-actions"><button type="button" id="backup-export">Save backup file</button><button type="button" id="backup-import">Restore from backup file</button></div>
+        </details>
+        <details class="settings-section" id="offline-radio-settings" hidden>
+          <summary>Nearby voice · Android</summary>
+          <button type="button" id="offline-radio-toggle">Start nearby mode</button>
+          <small>Talk to nearby Android phones without mobile data or internet. Bluetooth and nearby-device access are requested when you start.</small>
         </details>
         <details class="settings-section">
           <summary>Help &amp; legal</summary>

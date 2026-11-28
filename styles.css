@@ -252,6 +252,7 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .account-name-editor .settings-actions{justify-content:flex-end}
 .settings-section{border:1px solid #3a3f44;border-radius:12px;padding:10px 12px 12px;margin:0;display:flex;flex-direction:column;gap:8px}
 .settings-section[hidden]{display:none!important}
+.settings-section:not([open]){gap:0;padding-bottom:10px}
 .settings-section>summary{font-size:11px;font-weight:800;letter-spacing:1.2px;color:#9aa0a6;text-transform:uppercase;padding:0 4px;cursor:pointer;list-style:none}
 .settings-section>summary::-webkit-details-marker{display:none}
 .settings-section>summary:after{content:"＋";float:right;color:#ffb27a;font-size:14px;line-height:10px}
@@ -275,8 +276,9 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .side-left .side-ptt.aligning{background:linear-gradient(90deg,#3a2a10,var(--ptt));box-shadow:6px 0 20px #e8711d99}
 @media(max-width:979px){.side-left .radio{padding-right:max(12px,env(safe-area-inset-right));padding-left:max(18px,env(safe-area-inset-left))}}
 
-.ptt-key-choice{display:none;border:1px solid #3a3f44;border-radius:12px;padding:8px 10px 10px;margin:0;flex-wrap:wrap;gap:6px}
+.ptt-key-choice{display:none;flex-wrap:wrap}
 .has-audio-route .ptt-key-choice{display:flex}
+.ptt-key-choice[open]{gap:6px}
 .ptt-key-choice button{border:1px solid #44494e;background:#2c3034;border-radius:16px;padding:7px 11px;font-size:13px;font-weight:700}
 .ptt-key-choice button[aria-pressed="true"]{border-color:var(--ptt);background:#3a2a1d;color:#ffb27a}
 #offline-radio-toggle{align-self:flex-start;border:1px solid #44494e;background:#2c3034;color:var(--key-ink);border-radius:16px;padding:8px 12px;font:700 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
