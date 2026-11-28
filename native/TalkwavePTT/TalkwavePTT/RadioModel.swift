@@ -395,10 +395,12 @@ final class RadioModel: ObservableObject {
         status = .connecting
         connectStartedAt = Date()
         let topic = "talkwave:\(current.code)"
+        var accessToken = ""
         // The signed-in Google account is this install's identity; the server checks it for the channel lock.
         do {
             guard account != nil else { status = .off; return }
             let session = try await supabase.auth.session // refreshes an expired token
+            accessToken = session.accessToken
             await supabase.realtimeV2.setAuth(session.accessToken)
             clientId = session.user.id.uuidString.lowercased()
             let access: JoinRoomResult = try await supabase.rpc("join_room", params: JoinRoomParams(p_topic: topic, p_key: current.key)).execute().value
@@ -412,7 +414,7 @@ final class RadioModel: ObservableObject {
             status = .error
             return
         }
-        await voice.start(clientId: clientId)
+        await voice.start(clientId: clientId, accessToken: accessToken)
         guard generation == connectGeneration else { return }
         let id = clientId
         let channel = supabase.realtimeV2.channel(topic) {

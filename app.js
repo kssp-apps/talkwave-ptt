@@ -764,7 +764,7 @@ document.addEventListener("pointerdown", () => {
 }, { capture: true });
 
 /* ---------- controls ---------- */
-$("#me-button").addEventListener("click", () => {
+function changeDisplayName() {
   const next = window.prompt("Your name on the channel", state.name)?.trim().slice(0, 32);
   if (!next || next === state.name) return;
   state.name = next;
@@ -775,6 +775,11 @@ $("#me-button").addEventListener("click", () => {
   state.current = null;
   selectChannel(current.code);
   notify(`You're now ${next}.`);
+}
+$("#me-button").addEventListener("click", async () => {
+  const user = await backend?.auth?.user?.().catch(() => null);
+  updateAccountControls(user);
+  $("#account-dialog").showModal();
 });
 
 function setBeeps(on) {
@@ -867,8 +872,11 @@ async function startNfcPairing(share) {
 }
 $("#nfc-share").addEventListener("click", () => startNfcPairing(true));
 $("#nfc-scan").addEventListener("click", () => startNfcPairing(false));
-$("#settings-name").addEventListener("click", () => { $("#settings-dialog").close(); $("#me-button").click(); });
+$("#settings-name").addEventListener("click", () => { $("#settings-dialog").close(); changeDisplayName(); });
 $("#settings-channels").addEventListener("click", () => { $("#settings-dialog").close(); $("#add-channel").click(); });
+$("#account-signin").addEventListener("click", () => { $("#account-dialog").close(); showLogin(); });
+$("#account-name").addEventListener("click", () => { $("#account-dialog").close(); changeDisplayName(); });
+$("#account-done").addEventListener("click", () => $("#account-dialog").close());
 if (nfcPairing) {
   $("#nfc-settings").hidden = true;
   nfcPairing.getStatus?.().then(({ available }) => { $("#nfc-settings").hidden = !available; }).catch(() => {});
@@ -1036,8 +1044,14 @@ $("#name-setup-form").addEventListener("submit", (event) => {
   nameSetupDialog.close();
   startApp();
 });
+function updateAccountControls(user) {
+  $("#account-email").textContent = user?.email ? `Signed in as ${user.email}` : "Not signed in";
+  $("#account-signin").hidden = Boolean(user);
+  $("#sign-out").hidden = !user;
+  $("#delete-account").hidden = !user;
+}
 function continueAfterLogin(user) {
-  if (user?.email) $("#account-email").textContent = `Signed in as ${user.email}`;
+  updateAccountControls(user);
   const blank = !nameSetupInput.value.trim() || nameSetupInput.value === "Guest";
   if (!localStorage.getItem("talkwave-display-name") && user?.name && blank) nameSetupInput.value = String(user.name).slice(0, 32);
   if (localStorage.getItem("talkwave-display-name")) {
@@ -1070,6 +1084,8 @@ function signedInFromLogin(user) {
   continueAfterLogin(user);
 }
 function showLogin(message = "") {
+  if (!backend?.configured?.()) { notify("Sign-in is unavailable until the Talkwave server is configured."); return; }
+  updateAccountControls(null);
   setLoginMessage(message);
   loginPanel("choices");
   if (!loginDialog.open) loginDialog.showModal();

@@ -13,15 +13,23 @@
   async function loadIceServers() {
     if (Date.now() < iceExpires) return iceServers;
     try {
+      const session = await currentSession();
+      if (!session) throw new Error("Sign in to use the relay.");
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 5000);
-      const response = await fetch(`${config.supabaseUrl}/functions/v1/turn-credentials`, {
-        method: "POST",
-        headers: { apikey: config.supabasePublishableKey, "Content-Type": "application/json" },
-        body: "{}",
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
+      let response;
+      try {
+        response = await fetch(`${config.supabaseUrl}/functions/v1/turn-credentials`, {
+          method: "POST",
+          headers: {
+            apikey: config.supabasePublishableKey,
+            Authorization: `Bearer ${session.access_token}`,
+            "Content-Type": "application/json",
+          },
+          body: "{}",
+          signal: controller.signal,
+        });
+      } finally { clearTimeout(timer); }
       if (!response.ok) throw new Error(`relay ${response.status}`);
       const data = await response.json();
       const servers = (data.iceServers ? [].concat(data.iceServers) : [])
@@ -87,7 +95,7 @@
     if (client) await client.removeChannel(channel);
   }
 
-  // Anonymous Supabase sign-in: a stable per-install identity the server uses for host and lock checks.
+  // Supabase Auth keeps the signed-in account identity used for channel membership and host checks.
   /* ---------- Google sign-in (required) ---------- */
   const isNative = () => Boolean(window.Capacitor?.isNativePlatform?.());
   const NATIVE_REDIRECT = "app.talkwave.walkie://auth-callback";
@@ -466,9 +474,9 @@
     }
     try {
       await disconnect();
-      await loadIceServers();
       await getClient();
       clientId = await ensureUser();
+      await loadIceServers();
       const topic = `talkwave:${roomId}`;
       const access = await client.rpc("join_room", memberKey ? { p_topic: topic, p_key: memberKey } : { p_topic: topic });
       if (access.error) {
