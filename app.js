@@ -1050,10 +1050,24 @@ function updateAccountControls(user) {
   $("#sign-out").hidden = !user;
   $("#delete-account").hidden = !user;
 }
-function continueAfterLogin(user) {
+function continueAfterLogin(user, { googleSignIn = false } = {}) {
   updateAccountControls(user);
+  const savedName = localStorage.getItem("talkwave-display-name");
+  const googleName = !isNativeApp && user?.provider === "google" ? String(user.name || "").trim().replace(/\s+/g, " ").slice(0, 32) : "";
+  const syncGoogleName = Boolean(googleName && (googleSignIn || !savedName || savedName.trim().toLowerCase() === "guest"));
+  if (syncGoogleName) {
+    nameSetupInput.value = googleName;
+    if (!savedName) {
+      nameSetupDialog.showModal();
+      window.setTimeout(() => { nameSetupInput.focus(); nameSetupInput.select(); }, 100);
+      return;
+    }
+    state.name = googleName;
+    window.TALKWAVE_DISPLAY_NAME = googleName;
+    localStorage.setItem("talkwave-display-name", googleName);
+  }
   const blank = !nameSetupInput.value.trim() || nameSetupInput.value === "Guest";
-  if (!localStorage.getItem("talkwave-display-name") && user?.name && blank) nameSetupInput.value = String(user.name).slice(0, 32);
+  if (!savedName && user?.name && blank) nameSetupInput.value = String(user.name).slice(0, 32);
   if (localStorage.getItem("talkwave-display-name")) {
     window.TALKWAVE_DISPLAY_NAME = state.name;
     if (!state.setupComplete) startApp();
@@ -1081,7 +1095,7 @@ function setLoginMessage(message = "", ok = false) {
 function signedInFromLogin(user) {
   if (loginDialog.open) loginDialog.close();
   setLoginMessage("");
-  continueAfterLogin(user);
+  continueAfterLogin(user, { googleSignIn: user?.provider === "google" });
 }
 function showLogin(message = "") {
   if (!backend?.configured?.()) { notify("Sign-in is unavailable until the Talkwave server is configured."); return; }

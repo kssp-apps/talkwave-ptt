@@ -113,10 +113,35 @@
     const { data } = await c.auth.getSession();
     return signedIn(data.session) ? data.session : null;
   }
-  function userInfo(session) {
+  function profileName(...profiles) {
+    for (const profile of profiles) {
+      if (!profile) continue;
+      const candidate = profile.full_name || profile.name || [profile.given_name, profile.family_name].filter(Boolean).join(" ");
+      const name = String(candidate || "").trim().replace(/\s+/g, " ").slice(0, 32);
+      if (name) return name;
+    }
+    return "";
+  }
+  function googleProfileFromToken(token) {
+    try {
+      const payload = String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      const padded = payload.padEnd(Math.ceil(payload.length / 4) * 4, "=");
+      const bytes = Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+      return JSON.parse(new TextDecoder().decode(bytes));
+    } catch { return {}; }
+  }
+  function userInfo(session, googleProfile = null) {
     if (!session) return null;
-    const m = session.user.user_metadata || {};
-    return { id: session.user.id, email: session.user.email || m.email || "", name: m.full_name || m.name || "", avatar: m.avatar_url || m.picture || "" };
+    const user = session.user;
+    const metadata = user.user_metadata || {};
+    const googleIdentity = user.identities?.find((identity) => identity.provider === "google")?.identity_data || {};
+    return {
+      id: user.id,
+      email: user.email || metadata.email || "",
+      name: profileName(googleProfile, googleIdentity, metadata),
+      avatar: googleProfile?.picture || googleIdentity.picture || metadata.avatar_url || metadata.picture || "",
+      provider: googleProfile ? "google" : user.app_metadata?.provider || "",
+    };
   }
   const GOOGLE_CLIENT_ID = "423179142525-kt54q98tbuaqstvoki2cggo1vls3728g.apps.googleusercontent.com";
   const SITE = (config.publicUrl || location.origin + location.pathname).replace(/\/?$/, "/");
@@ -130,7 +155,7 @@
     const c = await getClient();
     const { data, error } = await c.auth.signInWithIdToken({ provider: "google", token: idToken, nonce });
     if (error) throw error;
-    return userInfo(data.session);
+    return userInfo(data.session, googleProfileFromToken(idToken));
   }
   function friendly(error) {
     const m = String(error?.message || error || "");

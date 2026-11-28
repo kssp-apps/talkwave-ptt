@@ -9,7 +9,7 @@
 - Track: Google Play Console **Closed testing**
 - Release notes: `android/release-notes/en-US/default.txt`
 - Candidate bundle SHA-256: `f9c9684a3bfd2d316d2f8765a06e7ec5f5dae7ce2b118809bfe9a61634db3f1d`
-- The top-right profile control opens a focused Account panel for display-name changes, sign-in, sign-out, and account deletion. It does not open the general Settings menu.
+- The top-right profile control opens a focused Account panel for display-name changes, sign-in, sign-out, and account deletion. It does not open the general Settings menu. On the web, a Google sign-in also fills the display name from the Google profile; a manually renamed name remains saved until the next Google sign-in.
 - The upload signing configuration is read from `~/.talkwave-keys/keystore.properties`. The keystore and its passwords must remain outside this repository.
 
 Before the app build is rolled out, apply the Supabase migrations in timestamp order and deploy the matching TURN Edge Function. In particular, `20261128010000_authenticated_voice_access.sql` adds authenticated room authorization and the atomic TURN credential request limit. The Edge Function validates the bearer token with Supabase Auth and refuses anonymous sessions. Its gateway may keep JWT verification disabled; the handler performs the user check itself. Without the migration and function deployment, relay requests fail closed and use STUN fallback.
@@ -37,7 +37,7 @@ Review the Android manifest and native services, client-side HTML construction a
 
 - `npm run sync` — passed; the web assets copied into Android match the reviewed `app.js` and `backend.js`.
 - `node --check app.js`, `npm run build`, and `npm run sync` — passed after adding the focused Account panel.
-- The profile control opens only the Account panel in the shared browser/Capacitor UI. That panel includes display-name editing; the general preferences menu stays separate.
+- The profile control opens only the Account panel in the shared browser/Capacitor UI. That panel includes display-name editing; the general preferences menu stays separate. The web sign-in flow seeds the display name from the Google ID token and stored provider profile.
 - `node --check app.js`, `backend.js`, and `analytics.js` — passed.
 - `./gradlew testReleaseUnitTest bundleRelease` — passed. Gradle reports no Android unit-test sources, so this is a successful task run without app-specific unit tests.
 - `xcodebuild ... -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` — passed after updating the SwiftUI client's TURN request to send its signed-in token.
