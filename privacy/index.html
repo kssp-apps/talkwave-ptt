@@ -47,7 +47,7 @@
         <ul>
           <li>No accounts, no sign-up, no email or phone number. Each install gets an anonymous, random ID so channel locks can work.</li>
           <li><b>Your voice is never recorded or stored.</b> It is sent live to the people in your channel and nowhere else.</li>
-          <li>No advertising, no analytics, no tracking, and we don't sell or share your data.</li>
+          <li>No advertising and no tracking, and we don't sell or share your data. The website (not the apps) uses Cloudflare Web Analytics, which counts page views without cookies or personal identifiers.</li>
           <li>Your name, channels and settings stay on your own device (and in a backup file you control). The server keeps only what a channel lock needs: random IDs and fingerprints, never names or voice.</li>
         </ul>
       </section>
@@ -80,6 +80,7 @@
           <li><b>Cloudflare</b> (TURN voice relay) — can forward encrypted WebRTC voice when two devices can't connect directly. The app does not send Cloudflare the audio in a form it can decode; provider handling and operational logs are governed by Cloudflare's policies.</li>
           <li><b>Google STUN servers</b> — help devices discover how to reach each other on the internet.</li>
           <li><b>Google Play services Nearby Connections</b> (Android nearby mode) — discovers and connects nearby Android devices without internet. Google documents that its Nearby SDK may collect connection performance metrics and device information; users can manage Google's Usage &amp; diagnostics setting on their device.</li>
+          <li><b>Cloudflare Web Analytics</b> (website only) — counts page visits, referrer, browser type and country without cookies, fingerprinting or storing IP addresses. It is not loaded in the Android or iOS apps.</li>
           <li><b>GitHub</b> — hosts this website, the web app and the downloads, and may keep standard server logs.</li>
         </ul>
         <p>Each service handles data under its own privacy policy.</p>
@@ -119,5 +120,6 @@
       </section>
       <footer>Questions? Open an issue at <a href="https://github.com/kssp-apps/talkwave-ptt/issues">github.com/kssp-apps/talkwave-ptt</a>.</footer>
     </main>
+      <script src="../analytics.js"></script>
   </body>
 </html>

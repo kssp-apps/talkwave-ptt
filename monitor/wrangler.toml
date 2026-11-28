@@ -1,0 +1,21 @@
+name = "talkwave-monitor"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[[kv_namespaces]]
+binding = "STATUS"
+id = "80ae4f4a61e644279bbe0f5445469914"
+
+[vars]
+SITE_URL = "https://kssp-apps.github.io/talkwave-ptt/"
+SUPABASE_URL = "https://nhzwbqpwuqpwnzysxbkw.supabase.co"
+SUPABASE_KEY = "sb_publishable_gGk99xzW5DxLI_MjLpCSUQ_aN0PL2Cu"
+GITHUB_REPO = "kssp-apps/talkwave-ptt"
+# Optional secret for alerts: wrangler secret put GITHUB_TOKEN  (fine-grained token, Issues: read & write)
+
+[observability]
+enabled = true
+head_sampling_rate = 1
