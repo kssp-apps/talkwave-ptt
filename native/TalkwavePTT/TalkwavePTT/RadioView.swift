@@ -27,18 +27,23 @@ struct ContentView: View {
 
     var body: some View {
         GeometryReader { geo in
+            #if os(macOS)
+            let wide = geo.size.width >= 640 // Mac: always the side-by-side console layout
+            #else
             let wide = geo.size.width >= 820
+            #endif
             ZStack {
                 RadialGradient(colors: [Color(red: 0.23, green: 0.25, blue: 0.27), Color(red: 0.07, green: 0.07, blue: 0.08)],
                                center: .top, startRadius: 0, endRadius: geo.size.height)
                     .ignoresSafeArea()
                 if wide {
-                    HStack(alignment: .center, spacing: 32) {
-                        RadioView(compact: false).frame(width: min(420, geo.size.width * 0.45))
-                        ConsoleView().frame(width: min(420, geo.size.width * 0.45)).frame(maxHeight: .infinity)
+                    let gap: CGFloat = geo.size.width > 1100 ? 32 : 20
+                    let radioWidth = min(520, max(340, (geo.size.width - gap * 3) * 0.42))
+                    HStack(alignment: .top, spacing: gap) {
+                        RadioView(compact: false).frame(width: radioWidth)
+                        ConsoleView().frame(maxWidth: 760, maxHeight: .infinity)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(32)
+                    .padding(gap)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     RadioView(compact: true)

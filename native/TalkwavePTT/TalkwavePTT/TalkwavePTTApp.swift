@@ -8,6 +8,9 @@ struct TalkwavePTTApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(radio)
+                #if os(macOS)
+                .frame(minWidth: 760, minHeight: 640)
+                #endif
                 .onOpenURL { url in
                     // talkwave invite links: ...?join=CODE&name=NAME
                     let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -17,7 +20,7 @@ struct TalkwavePTTApp: App {
                 }
         }
         #if os(macOS)
-        .defaultSize(width: 900, height: 860)
+        .defaultSize(width: 1100, height: 780)
         .windowResizability(.contentMinSize)
         #endif
     }
