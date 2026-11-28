@@ -8,7 +8,7 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web and native apps. H
 - Sign in with Google or email and a password to use internet-connected channels. On the web, Google sign-in fills your Talkwave display name from your Google profile; you can still rename yourself from the Account panel. The name is remembered on that device.
 - See who is online and who currently has the talk button held.
 - The first account to register a channel becomes its host. The host can lock new joins and remove members. Supabase enforces locks and removals; a removed account cannot rejoin that channel.
-- In the web and Capacitor apps, RX/listening mode does not open or retain the microphone. Access is requested when the user first transmits and capture ends when they release. The separate SwiftUI app has a different audio lifecycle.
+- In the web and Capacitor apps, RX/listening mode does not open or retain the microphone. Access is requested when the user first transmits. After release the track stays muted (nothing is sent) for up to two minutes so the next press is instant; power off, leaving the channel or backgrounding the app closes it immediately. The separate SwiftUI app has a different audio lifecycle.
 - The top-right profile control opens a focused Account panel showing your current display name; use its edit icon to rename yourself in place, sign in, sign out, or delete your account. Other preferences stay in Settings.
 - Coordinate one speaker at a time across connected clients. A speaking turn ends when the button is released or after 60 seconds.
 - Choose radio sounds and audio output, and use keyboard push-to-talk on desktop.
