@@ -110,37 +110,102 @@
     const m = session.user.user_metadata || {};
     return { id: session.user.id, email: session.user.email || m.email || "", name: m.full_name || m.name || "", avatar: m.avatar_url || m.picture || "" };
   }
+  const GOOGLE_CLIENT_ID = "423179142525-kt54q98tbuaqstvoki2cggo1vls3728g.apps.googleusercontent.com";
+  const SITE = (config.publicUrl || location.origin + location.pathname).replace(/\/?$/, "/");
+  async function makeNonce() {
+    const raw = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+    const hashed = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    return { raw, hashed };
+  }
+  async function signInWithGoogleToken(idToken, nonce) {
+    const c = await getClient();
+    const { data, error } = await c.auth.signInWithIdToken({ provider: "google", token: idToken, nonce });
+    if (error) throw error;
+    return userInfo(data.session);
+  }
+  function friendly(error) {
+    const m = String(error?.message || error || "");
+    if (/invalid login credentials/i.test(m)) return "Wrong email or password.";
+    if (/email not confirmed/i.test(m)) return "Confirm your email first: tap the link we emailed you.";
+    if (/already registered|already been registered/i.test(m)) return "That email already has an account. Sign in instead.";
+    if (/password should be|weak/i.test(m)) return "Choose a longer password (at least 8 characters).";
+    if (/rate limit|too many/i.test(m)) return "Too many tries. Wait a minute and try again.";
+    return m || "Something went wrong. Try again.";
+  }
+  let gisPromise;
+  function loadGis() {
+    if (window.google?.accounts?.id) return Promise.resolve();
+    gisPromise ||= new Promise((resolve, reject) => {
+      const s = Object.assign(document.createElement("script"), { src: "https://accounts.google.com/gsi/client", async: true });
+      s.onload = resolve; s.onerror = () => reject(new Error("Couldn't load Google sign-in."));
+      document.head.append(s);
+    });
+    return gisPromise;
+  }
   const auth = {
     async user() { return userInfo(await currentSession()); },
-    async signInWithGoogle() {
-      const c = await getClient();
-      if (!isNative()) {
-        const redirectTo = location.origin + location.pathname;
-        const { error } = await c.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
-        if (error) throw error;
-        return;
-      }
-      // Google blocks sign-in inside app web views, so it opens in the system browser and comes back by deep link.
-      const { data, error } = await c.auth.signInWithOAuth({ provider: "google", options: { redirectTo: NATIVE_REDIRECT, skipBrowserRedirect: true } });
-      if (error) throw error;
-      const a = Object.assign(document.createElement("a"), { href: data.url, target: "_blank", rel: "noopener" });
-      document.body.append(a); a.click(); a.remove();
+    isNative,
+    /** Android: the native Google account sheet (Credential Manager), no browser. */
+    async signInWithGoogleNative() {
+      const plugin = window.Capacitor?.Plugins?.GoogleSignIn;
+      if (!plugin) throw new Error("Google sign-in isn't available in this app version.");
+      const nonce = await makeNonce();
+      const res = await plugin.signIn({ serverClientId: GOOGLE_CLIENT_ID, nonce: nonce.hashed });
+      return signInWithGoogleToken(res.idToken, nonce.raw);
     },
-    async finishNativeSignIn(url) {
+    /** Web: Google's own "Sign in with Google" button and popup. */
+    async renderGoogleButton(container, onSignedIn, onError) {
+      await loadGis();
+      const nonce = await makeNonce();
+      google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        nonce: nonce.hashed,
+        ux_mode: "popup",
+        use_fedcm_for_prompt: true,
+        callback: async ({ credential }) => {
+          try { onSignedIn(await signInWithGoogleToken(credential, nonce.raw)); }
+          catch (error) { onError(friendly(error)); }
+        },
+      });
+      container.innerHTML = "";
+      google.accounts.id.renderButton(container, { theme: "filled_black", size: "large", shape: "pill", text: "continue_with", width: Math.min(360, container.clientWidth || 320) });
+    },
+    async signInWithEmail(email, password) {
       const c = await getClient();
-      const parsed = new URL(url);
-      const params = new URLSearchParams(parsed.search || parsed.hash.replace(/^#/, ""));
-      if (params.get("error")) throw new Error(params.get("error_description") || params.get("error"));
-      const code = params.get("code");
-      if (!code) throw new Error("Google sign-in did not return a code.");
-      const { data, error } = await c.auth.exchangeCodeForSession(code);
-      if (error) throw error;
+      const { data, error } = await c.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      if (error) throw new Error(friendly(error));
       return userInfo(data.session);
+    },
+    /** Makes an account and emails a confirmation link. Returns null until the email is confirmed. */
+    async createEmailAccount(email, password) {
+      const c = await getClient();
+      const { data, error } = await c.auth.signUp({ email: email.trim().toLowerCase(), password, options: { emailRedirectTo: SITE } });
+      if (error) throw new Error(friendly(error));
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error("That email already has an account. Sign in instead.");
+      return data.session ? userInfo(data.session) : null;
+    },
+    async resendConfirmation(email) {
+      const c = await getClient();
+      const { error } = await c.auth.resend({ type: "signup", email: email.trim().toLowerCase(), options: { emailRedirectTo: SITE } });
+      if (error) throw new Error(friendly(error));
+    },
+    async resetPassword(email) {
+      const c = await getClient();
+      const { error } = await c.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: SITE });
+      if (error) throw new Error(friendly(error));
+    },
+    async setNewPassword(password) {
+      const c = await getClient();
+      const { error } = await c.auth.updateUser({ password });
+      if (error) throw new Error(friendly(error));
     },
     async signOut() {
       await disconnect();
       const c = await getClient();
       await c.auth.signOut();
+      window.Capacitor?.Plugins?.GoogleSignIn?.signOut?.().catch?.(() => {});
+      window.google?.accounts?.id?.disableAutoSelect?.();
     },
     async deleteAccount() {
       await disconnect();
@@ -148,10 +213,11 @@
       const { error } = await c.rpc("delete_my_account");
       if (error) throw error;
       await c.auth.signOut({ scope: "local" });
+      window.Capacitor?.Plugins?.GoogleSignIn?.signOut?.().catch?.(() => {});
     },
     async onChange(callback) {
       const c = await getClient();
-      c.auth.onAuthStateChange((_event, session) => callback(userInfo(signedIn(session) ? session : null)));
+      c.auth.onAuthStateChange((event, session) => callback(userInfo(signedIn(session) ? session : null), event));
     },
   };
 

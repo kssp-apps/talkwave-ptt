@@ -1049,31 +1049,106 @@ function continueAfterLogin(user) {
   }
 }
 
-/* ---------- Google sign-in (required) ---------- */
+/* ---------- sign-in (required): Google or email, like MySplitIt ---------- */
 const loginDialog = $("#login-dialog");
 const loginStatus = $("#login-status");
+const isNativeApp = Boolean(window.Capacitor?.isNativePlatform?.());
+let creatingAccount = false;
 loginDialog.addEventListener("cancel", (event) => event.preventDefault());
-function showLogin(message = "") {
-  loginStatus.textContent = message;
-  $("#google-signin").disabled = false;
-  if (!loginDialog.open) loginDialog.showModal();
+function loginPanel(name) {
+  $("#login-choices").hidden = name !== "choices";
+  $("#email-panel").hidden = name !== "email";
+  $("#confirm-panel").hidden = name !== "confirm";
 }
+function setLoginMessage(message = "", ok = false) {
+  loginStatus.textContent = message;
+  loginStatus.classList.toggle("ok", ok);
+}
+function signedInFromLogin(user) {
+  if (loginDialog.open) loginDialog.close();
+  setLoginMessage("");
+  continueAfterLogin(user);
+}
+function showLogin(message = "") {
+  setLoginMessage(message);
+  loginPanel("choices");
+  if (!loginDialog.open) loginDialog.showModal();
+  if (!isNativeApp) {
+    // Web: Google's own button opens its account popup.
+    const holder = $("#google-web-button");
+    $("#google-signin").hidden = true;
+    holder.hidden = false;
+    backend.auth.renderGoogleButton(holder, signedInFromLogin, (m) => setLoginMessage(m)).catch(() => {
+      holder.hidden = true; $("#google-signin").hidden = false;
+    });
+  }
+}
+// Android app: the phone's own Google account sheet (no browser).
+$("#google-signin").addEventListener("click", async () => {
+  $("#google-signin").disabled = true;
+  setLoginMessage("");
+  try { signedInFromLogin(await backend.auth.signInWithGoogleNative()); }
+  catch (error) { if (error?.code !== "CANCELLED" && error?.message !== "cancelled") setLoginMessage(error.message || "Google sign-in failed. Try again."); }
+  finally { $("#google-signin").disabled = false; }
+});
+function setEmailMode(create) {
+  creatingAccount = create;
+  $("#mode-signin").setAttribute("aria-selected", String(!create));
+  $("#mode-create").setAttribute("aria-selected", String(create));
+  $("#password-label").textContent = create ? "Choose a password" : "Password";
+  $("#login-password").autocomplete = create ? "new-password" : "current-password";
+  $("#password-hint").hidden = !create;
+  $("#create-note").hidden = !create;
+  $("#forgot-password").hidden = create;
+  $("#email-submit").textContent = create ? "Create account" : "Sign in";
+  setLoginMessage("");
+}
+$("#email-choice").addEventListener("click", () => { loginPanel("email"); setEmailMode(false); $("#login-email").focus(); });
+$("#other-ways").addEventListener("click", () => { setLoginMessage(""); loginPanel("choices"); });
+$("#mode-signin").addEventListener("click", () => setEmailMode(false));
+$("#mode-create").addEventListener("click", () => setEmailMode(true));
+const loginEmail = () => $("#login-email").value.trim().toLowerCase();
+const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 $("#login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  $("#google-signin").disabled = true;
-  loginStatus.textContent = window.Capacitor?.isNativePlatform?.() ? "Finish signing in in your browser, then come back." : "Opening Google…";
-  try { await backend.auth.signInWithGoogle(); }
-  catch (error) { showLogin(error.message || "Google sign-in failed. Try again."); }
-});
-// Android: the browser returns to the app with app.talkwave.walkie://auth-callback?code=…
-window.addEventListener("authcallback", async (event) => {
-  let detail = event.detail || event || {};
-  if (typeof detail === "string") { try { detail = JSON.parse(detail); } catch { detail = {}; } }
+  const email = loginEmail();
+  const password = $("#login-password").value;
+  if (!validEmail(email)) { setLoginMessage("Enter a valid email address."); return; }
+  if (creatingAccount ? password.length < 8 : !password) { setLoginMessage(creatingAccount ? "Choose a password of at least 8 characters." : "Enter your password."); return; }
+  $("#email-submit").disabled = true;
   try {
-    const user = await backend.auth.finishNativeSignIn(detail.url || "");
-    if (loginDialog.open) loginDialog.close();
-    continueAfterLogin(user);
-  } catch (error) { showLogin(error.message || "Google sign-in failed. Try again."); }
+    if (creatingAccount) {
+      const user = await backend.auth.createEmailAccount(email, password);
+      if (user) { signedInFromLogin(user); return; }
+      $("#confirm-text").textContent = `We emailed a link to ${email}. Tap it to confirm your address, then come back and sign in.`;
+      loginPanel("confirm");
+      setLoginMessage("");
+    } else {
+      signedInFromLogin(await backend.auth.signInWithEmail(email, password));
+    }
+  } catch (error) { setLoginMessage(error.message); }
+  finally { $("#email-submit").disabled = false; }
+});
+$("#confirm-done").addEventListener("click", () => { loginPanel("email"); setEmailMode(false); $("#login-password").focus(); });
+$("#resend-confirm").addEventListener("click", async () => {
+  try { await backend.auth.resendConfirmation(loginEmail()); setLoginMessage("Sent again. Check your spam folder too.", true); }
+  catch (error) { setLoginMessage(error.message); }
+});
+$("#forgot-password").addEventListener("click", async () => {
+  const email = loginEmail();
+  if (!validEmail(email)) { setLoginMessage("Type your email above, then tap Forgot password."); return; }
+  try {
+    await backend.auth.resetPassword(email);
+    setLoginMessage(`If ${email} has a Talkwave account, we've emailed it a link to set a new password. Check your spam folder too.`, true);
+  } catch (error) { setLoginMessage(error.message); }
+});
+// The password-reset link opens the website signed in for recovery: ask for the new password.
+backend?.auth?.onChange?.(async (user, event) => {
+  if (event !== "PASSWORD_RECOVERY") return;
+  const next = window.prompt("Choose a new Talkwave password (at least 8 characters):");
+  if (!next || next.length < 8) { notify("Password not changed."); return; }
+  try { await backend.auth.setNewPassword(next); notify("Password changed. You're signed in."); }
+  catch (error) { notify(error.message); }
 });
 $("#sign-out").addEventListener("click", async () => {
   if (!window.confirm("Sign out of Talkwave on this device?")) return;

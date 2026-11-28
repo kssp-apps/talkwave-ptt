@@ -613,34 +613,78 @@ struct SoundsSheet: View {
 }
 
 
-/// Required Google sign-in, shown until an account is signed in.
+/// Required sign-in (Google or email, like MySplitIt), shown until an account is signed in.
 struct LoginView: View {
     @EnvironmentObject var radio: RadioModel
+    @State private var emailMode = false
+    @State private var creating = false
+    @State private var email = ""
+    @State private var password = ""
+    @State private var busy = false
+    @State private var message = ""
+    @State private var info = ""
+
+    private var ready: Bool { email.contains("@") && email.contains(".") && password.count >= (creating ? 8 : 1) }
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.7).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
                 Text("Welcome to Talkwave-PTT").font(.system(size: 22, weight: .bold)).foregroundStyle(Color.keyInk)
-                Text("Sign in to use the radio. Your Google account keeps your channels and host controls on every device.")
-                    .font(.system(size: 15)).foregroundStyle(Color(white: 0.75))
-                    .fixedSize(horizontal: false, vertical: true)
-                Button { Task { await radio.signInWithGoogle() } } label: {
-                    HStack(spacing: 10) {
-                        Text("G").font(.system(size: 18, weight: .bold)).foregroundStyle(.blue)
-                        Text(radio.signingIn ? "Signing in…" : "Continue with Google").font(.system(size: 16, weight: .semibold))
+                Text("Sign in to use the radio. Your account keeps your channels and host controls on every device.")
+                    .font(.system(size: 15)).foregroundStyle(Color(white: 0.75)).fixedSize(horizontal: false, vertical: true)
+                if !emailMode {
+                    Button { Task { await radio.signInWithGoogle() } } label: {
+                        HStack(spacing: 10) {
+                            Text("G").font(.system(size: 18, weight: .bold)).foregroundStyle(.blue)
+                            Text(radio.signingIn ? "Signing in…" : "Continue with Google").font(.system(size: 16, weight: .semibold))
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 13)
+                        .background(Capsule().fill(.white)).foregroundStyle(Color(white: 0.12))
+                    }.buttonStyle(.plain).disabled(radio.signingIn)
+                    Button { emailMode = true; message = ""; info = "" } label: {
+                        Text("Continue with email").font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 13)
+                            .background(Capsule().stroke(Color(white: 0.35))).foregroundStyle(Color.keyInk)
+                    }.buttonStyle(.plain)
+                } else {
+                    Picker("", selection: $creating) { Text("Sign in").tag(false); Text("New account").tag(true) }
+                        .pickerStyle(.segmented).onChange(of: creating) { message = ""; info = "" }
+                    TextField("Email", text: $email)
+                        .textContentType(.emailAddress)
+                        #if os(iOS)
+                        .keyboardType(.emailAddress).textInputAutocapitalization(.never)
+                        #endif
+                        .autocorrectionDisabled().textFieldStyle(.roundedBorder)
+                    SecureField(creating ? "Choose a password (8+ characters)" : "Password", text: $password)
+                        .textContentType(creating ? .newPassword : .password).textFieldStyle(.roundedBorder)
+                    Button {
+                        busy = true; message = ""; info = ""
+                        Task {
+                            if creating { let r = await radio.createEmailAccount(email, password: password); if !r.isEmpty { info = r; creating = false } }
+                            else if let r = await radio.signInWithEmail(email, password: password) { message = r }
+                            busy = false
+                        }
+                    } label: {
+                        Text(busy ? "Please wait…" : creating ? "Create account" : "Sign in").font(.system(size: 15, weight: .heavy))
+                            .frame(maxWidth: .infinity).padding(.vertical, 12).background(Capsule().fill(Color.orange)).foregroundStyle(Color(red: 0.16, green: 0.08, blue: 0.02))
+                    }.buttonStyle(.plain).disabled(!ready || busy)
+                    if !creating {
+                        Button("Forgot password?") {
+                            guard email.contains("@") else { message = "Type your email above, then tap Forgot password."; return }
+                            Task { info = await radio.resetPassword(email) }
+                        }.tint(.orange)
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, 13)
-                    .background(Capsule().fill(.white)).foregroundStyle(Color(white: 0.12))
+                    Button("Other ways to sign in") { emailMode = false; message = ""; info = "" }.tint(.orange)
                 }
-                .buttonStyle(.plain).disabled(radio.signingIn)
+                if !message.isEmpty { Text(message).font(.system(size: 13)).foregroundStyle(.orange) }
+                if !info.isEmpty { Text(info).font(.system(size: 13)).foregroundStyle(.green) }
                 HStack(spacing: 6) {
                     Link("Privacy", destination: URL(string: "https://kssp-apps.github.io/talkwave-ptt/privacy/")!)
                     Text("·").foregroundStyle(.gray)
                     Link("Terms", destination: URL(string: "https://kssp-apps.github.io/talkwave-ptt/terms/")!)
                 }.font(.system(size: 13)).tint(.orange)
             }
-            .padding(24)
-            .frame(maxWidth: 420)
+            .padding(24).frame(maxWidth: 420)
             .background(RoundedRectangle(cornerRadius: 22).fill(Color(red: 0.13, green: 0.14, blue: 0.15)))
             .padding(24)
         }

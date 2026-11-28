@@ -331,6 +331,44 @@ final class RadioModel: ObservableObject {
         }
     }
 
+    /// Email and password, like MySplitIt. Returns a message to show, or nil when signed in.
+    func signInWithEmail(_ email: String, password: String) async -> String? {
+        do {
+            let session = try await supabase.auth.signIn(email: email.trimmingCharacters(in: .whitespaces).lowercased(), password: password)
+            account = session.user.email ?? email
+            if power { await connect() }
+            return nil
+        } catch { return RadioModel.authMessage(error) }
+    }
+
+    /// Makes an account and emails a confirmation link. Returns a message to show.
+    func createEmailAccount(_ email: String, password: String) async -> String {
+        do {
+            let clean = email.trimmingCharacters(in: .whitespaces).lowercased()
+            let result = try await supabase.auth.signUp(email: clean, password: password, redirectTo: Config.publicURL)
+            if let session = result.session { account = session.user.email ?? clean; if power { await connect() }; return "" }
+            return "We emailed a link to \(clean). Tap it to confirm your address, then sign in."
+        } catch { return RadioModel.authMessage(error) }
+    }
+
+    func resetPassword(_ email: String) async -> String {
+        do {
+            let clean = email.trimmingCharacters(in: .whitespaces).lowercased()
+            try await supabase.auth.resetPasswordForEmail(clean, redirectTo: Config.publicURL)
+            return "If \(clean) has a Talkwave account, we've emailed it a link to set a new password."
+        } catch { return RadioModel.authMessage(error) }
+    }
+
+    static func authMessage(_ error: Error) -> String {
+        let m = String(describing: error).lowercased()
+        if m.contains("invalid login credentials") || m.contains("invalid_credentials") { return "Wrong email or password." }
+        if m.contains("email not confirmed") { return "Confirm your email first: tap the link we emailed you." }
+        if m.contains("already registered") { return "That email already has an account. Sign in instead." }
+        if m.contains("password") && m.contains("weak") || m.contains("at least") { return "Choose a longer password (at least 8 characters)." }
+        if m.contains("rate") { return "Too many tries. Wait a minute and try again." }
+        return "Something went wrong. Try again."
+    }
+
     func signOut() async {
         await disconnect()
         try? await supabase.auth.signOut()

@@ -333,3 +333,18 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .google-button:disabled{opacity:.6}
 .login-note{min-height:1.2em;font-size:13px;color:#ffb27a;margin:0}
 .settings-actions button.danger{border-color:#7a2a22;color:#ffb6a8}
+.login-choices,.email-panel{display:flex;flex-direction:column;gap:10px}
+.login-choices[hidden],.email-panel[hidden]{display:none}
+.google-web-button{display:flex;justify-content:center;min-height:44px}
+.google-web-button[hidden],.google-button[hidden]{display:none}
+.email-button{border:1px solid #4a4f55;border-radius:24px;padding:12px 18px;background:#2c3034;color:var(--key-ink);font:600 16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.segmented{display:grid;grid-template-columns:1fr 1fr;border:1px solid #4a4f55;border-radius:22px;overflow:hidden}
+.segmented button{border:0;background:transparent;color:#c9cdd1;padding:9px;font-weight:700}
+.segmented button[aria-selected="true"]{background:var(--ptt);color:#2a1405}
+.email-panel label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:#c9cdd1}
+.email-panel input{border:1px solid #44494e;border-radius:12px;background:#16181a;color:var(--key-ink);padding:11px 12px;font-size:16px}
+.email-panel .primary{border:0;border-radius:22px;padding:12px;background:var(--ptt);color:#2a1405;font-weight:800;font-size:15px}
+.email-panel .primary:disabled{opacity:.6}
+.link-button{border:0;background:none;color:#ffb27a;font-weight:700;padding:4px;align-self:flex-start}
+.email-panel small{color:#9aa0a6;line-height:1.4}
+.login-note.ok{color:#7ee2a0}

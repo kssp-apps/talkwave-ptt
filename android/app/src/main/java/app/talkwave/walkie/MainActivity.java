@@ -41,6 +41,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OfflineRadioPlugin.class);
         registerPlugin(NfcPairingPlugin.class);
         registerPlugin(BackupFilePlugin.class);
+        registerPlugin(GoogleSignInPlugin.class);
         super.onCreate(savedInstanceState);
         setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);

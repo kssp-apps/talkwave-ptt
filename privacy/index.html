@@ -45,7 +45,7 @@
       <section>
         <h2>In short</h2>
         <ul>
-          <li>You sign in with your Google account. We receive only your Google account ID, email address, name and profile picture link — never your password.</li>
+          <li>You sign in with Google or with an email and password. With Google we receive only your Google account ID, email address, name and profile picture link — never your Google password. Email passwords are stored only as a secure hash by Supabase Auth.</li>
           <li><b>Your voice is never recorded or stored.</b> It is sent live to the people in your channel and nowhere else.</li>
           <li>No advertising and no tracking, and we don't sell or share your data. The website (not the apps) uses Cloudflare Web Analytics, which counts page views without cookies or personal identifiers.</li>
           <li>Your name, channels and settings stay on your own device (and in a backup file you control). The server keeps only what a channel lock needs: random IDs and fingerprints, never names or voice.</li>
@@ -62,6 +62,7 @@
           <tr><td>"Who's online" and "who's talking"</td><td>Shared live with people in the same channel</td><td>Only while you're connected</td></tr>
           <tr><td>Network addresses (IP addresses)</td><td>Needed to connect devices; visible to the services below and to people you talk with directly</td><td>Handled under each provider's retention and logging policies</td></tr>
           <tr><td>Settings (power, beeps, speaker, side-key position)</td><td>Stored on your device only</td><td>Until you remove the app</td></tr>
+          <tr><td>Email account (if you choose email sign-in)</td><td>Your email address and a hashed password, stored by Supabase Auth. We send confirmation and password-reset emails to that address</td><td>Until you delete your account</td></tr>
           <tr><td>Google account (sign-in)</td><td>Stored by Supabase Auth: your Google account ID, email address, name and profile picture link, plus sign-in timestamps. Used to sign you in and to recognise you as a channel host or member on every device. Your name may prefill your display name; your email is never shown to other users</td><td>Until you delete your account in the app (Settings → Account → Delete account)</td></tr>
           <tr><td>Channel access records</td><td>Stored on Supabase for each channel you join: the channel's room name (which contains its invite code), the account ID of its host and members, whether it is locked, who the host removed, and a one-way fingerprint (SHA-256) of a random per-channel key kept on your device. Used to enforce locks and removals and to restore your membership after a reinstall</td><td>Until the channel's records are deleted by the operator</td></tr>
           <tr><td>Backup file (Android app)</td><td>Saved by the app to <i>Documents/Talkwave</i> on your phone: your display name, channel names and codes, the per-channel keys, last channel and sound setting. The web app can download the same file when you ask. It is never uploaded by Talkwave</td><td>Until you delete the file</td></tr>
