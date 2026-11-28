@@ -37,13 +37,13 @@ struct ContentView: View {
                                center: .top, startRadius: 0, endRadius: geo.size.height)
                     .ignoresSafeArea()
                 if wide {
-                    let gap: CGFloat = geo.size.width > 1100 ? 32 : 20
-                    let radioWidth = min(520, max(340, (geo.size.width - gap * 3) * 0.42))
-                    HStack(alignment: .top, spacing: gap) {
-                        RadioView(compact: false).frame(width: radioWidth)
-                        ConsoleView().frame(maxWidth: 760, maxHeight: .infinity)
+                    let tall = geo.size.height >= 1000
+                    VStack(spacing: 22) {
+                        RadioView(compact: false, station: true).frame(maxWidth: 1180)
+                        ConsoleView(tray: true, threeColumns: geo.size.width >= 1024)
+                            .frame(maxWidth: 1180).frame(height: tall ? 380 : min(280, geo.size.height * 0.34))
                     }
-                    .padding(gap)
+                    .padding(.horizontal, 44).padding(.top, 40).padding(.bottom, 24)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     RadioView(compact: true)
@@ -101,6 +101,7 @@ struct ContentView: View {
 struct RadioView: View {
     @EnvironmentObject var radio: RadioModel
     let compact: Bool
+    var station = false
     @State private var showNew = false
     @State private var showUsers = false
     @State private var showName = false
@@ -111,6 +112,78 @@ struct RadioView: View {
     @State private var draftName = ""
 
     var body: some View {
+        Group { if station { stationLayout } else { handheldLayout } }
+        .saturation(radio.power ? 1 : 0.2)
+        .sheet(isPresented: $showNew) { NewChannelSheet() }
+        .sheet(isPresented: $showUsers) { MembersSheet() }
+        .sheet(isPresented: $showSounds) { SoundsSheet() }
+        .alert("Your name on the channel", isPresented: $showName) {
+            TextField("Name", text: $draftName)
+            Button("Save") { radio.setName(draftName) }
+            Button("Account…") { showAccount = true }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(radio.account.map { "Signed in as \($0)" } ?? "")
+        }
+        .confirmationDialog("Account", isPresented: $showAccount, titleVisibility: .visible) {
+            Button("Sign out") { Task { await radio.signOut() } }
+            Button("Delete account", role: .destructive) { showDeleteConfirm = true }
+            Button("Privacy policy") { openURL(URL(string: "https://kssp-apps.github.io/talkwave-ptt/privacy/")!) }
+            Button("Terms of use") { openURL(URL(string: "https://kssp-apps.github.io/talkwave-ptt/terms/")!) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(radio.account.map { "Signed in as \($0)" } ?? "")
+        }
+        .alert("Delete your Talkwave account?", isPresented: $showDeleteConfirm) {
+            Button("Delete", role: .destructive) { Task { await radio.deleteAccount() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes your Google sign-in and channel memberships from the server and can't be undone.")
+        }
+    }
+
+    /// Desktop base station, same grid as the web desktop layout:
+    /// grille | display | talk key, with channel keys and function keys underneath.
+    private var stationLayout: some View {
+        VStack(spacing: 16) {
+            header.padding(.bottom, 4)
+            Divider().overlay(Color.white.opacity(0.05))
+            GeometryReader { geo in
+                let gap: CGFloat = geo.size.width < 900 ? 14 : 20
+                let unit = (geo.size.width - gap * 2) / 3.85
+                HStack(alignment: .top, spacing: gap) {
+                    VStack(spacing: 16) {
+                        HStack(alignment: .top, spacing: gap) {
+                            Grille().frame(width: unit * 0.85).frame(minHeight: 150, maxHeight: .infinity)
+                            LCDView().frame(width: unit * 2).frame(minHeight: 190, maxHeight: .infinity)
+                        }
+                        HStack(spacing: gap) {
+                            HStack(spacing: 12) {
+                                KeyButton(title: "◀ CH", height: 56, size: 16) { radio.step(-1) }
+                                KeyButton(title: "CH ▶", height: 56, size: 16) { radio.step(1) }
+                            }
+                            .frame(width: unit * 0.85)
+                            HStack(spacing: 10) {
+                                KeyButton(title: "NEW", tint: .accent, height: 56) { showNew = true }
+                                KeyButton(title: "USERS", tint: .accent, height: 56) { showUsers = true }
+                                ShareLink(item: radio.inviteText()) { KeyLabel(title: "INVITE", height: 56) }.buttonStyle(.plain)
+                                KeyButton(title: "BEEP", tint: radio.beeps ? .keyInk : .gray, height: 56) { showSounds = true }
+                                KeyButton(title: radio.speakerOn ? "SPKR" : speakerOffLabel, tint: radio.speakerOn ? .keyInk : Color(red: 0.5, green: 0.83, blue: 1), height: 56) { radio.toggleSpeaker() }
+                            }
+                            .frame(width: unit * 2)
+                        }
+                    }
+                    PTTBar().frame(width: unit).frame(maxHeight: .infinity)
+                }
+            }
+            .frame(minHeight: 270, idealHeight: 290, maxHeight: 340)
+        }
+        .padding(.horizontal, 26).padding(.top, 18).padding(.bottom, 22)
+        .background(RadioCasing())
+        .overlay(alignment: .topTrailing) { Antenna().offset(x: -56, y: -34) }
+    }
+
+    private var handheldLayout: some View {
         VStack(spacing: 12) {
             header
             Grille().frame(height: compact ? 34 : 26).padding(.horizontal, 22)
@@ -139,33 +212,6 @@ struct RadioView: View {
                         .position(x: radio.sideKeyLeft ? -13 : geo.size.width + 13, y: geo.size.height * radio.sideKeyPosition)
                 }
             }
-        }
-        .saturation(radio.power ? 1 : 0.2)
-        .sheet(isPresented: $showNew) { NewChannelSheet() }
-        .sheet(isPresented: $showUsers) { MembersSheet() }
-        .sheet(isPresented: $showSounds) { SoundsSheet() }
-        .alert("Your name on the channel", isPresented: $showName) {
-            TextField("Name", text: $draftName)
-            Button("Save") { radio.setName(draftName) }
-            Button("Account…") { showAccount = true }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(radio.account.map { "Signed in as \($0)" } ?? "")
-        }
-        .confirmationDialog("Account", isPresented: $showAccount, titleVisibility: .visible) {
-            Button("Sign out") { Task { await radio.signOut() } }
-            Button("Delete account", role: .destructive) { showDeleteConfirm = true }
-            Button("Privacy policy") { openURL(URL(string: "https://kssp-apps.github.io/talkwave-ptt/privacy/")!) }
-            Button("Terms of use") { openURL(URL(string: "https://kssp-apps.github.io/talkwave-ptt/terms/")!) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(radio.account.map { "Signed in as \($0)" } ?? "")
-        }
-        .alert("Delete your Talkwave account?", isPresented: $showDeleteConfirm) {
-            Button("Delete", role: .destructive) { Task { await radio.deleteAccount() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This removes your Google sign-in and channel memberships from the server and can't be undone.")
         }
     }
 
@@ -201,7 +247,7 @@ struct RadioView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Change your name")
         }
-        .padding(.leading, 50)
+        .padding(.leading, station ? 0 : 50)
     }
 }
 
@@ -529,10 +575,25 @@ struct MembersSheet: View {
 /// Side panel on iPad landscape and Mac: channels, members, keyboard shortcuts.
 struct ConsoleView: View {
     @EnvironmentObject var radio: RadioModel
+    var tray = false
+    var threeColumns = true
     @State private var showNew = false
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+        Group {
+            if tray {
+                HStack(alignment: .top, spacing: 16) {
+                    channelsPanel
+                    membersPanel
+                    if threeColumns { keyboardPanel }
+                }
+            } else {
+                ScrollView { VStack(alignment: .leading, spacing: 16) { channelsPanel; membersPanel; keyboardPanel } }
+            }
+        }
+        .sheet(isPresented: $showNew) { NewChannelSheet() }
+    }
+
+    private var channelsPanel: some View {
                 panel("CHANNELS") {
                     ForEach(Array(radio.channels.enumerated()), id: \.element.code) { index, channel in
                         Button { radio.select(channel.code) } label: {
@@ -556,24 +617,27 @@ struct ConsoleView: View {
                         .frame(maxWidth: .infinity).padding(10)
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(style: StrokeStyle(lineWidth: 1, dash: [4])).foregroundStyle(Color.keyHi))
                 }
-                panel("IN CHANNEL · \(radio.members.count)") { MemberRows() }
-                panel("KEYBOARD") {
-                    Text("Space — hold to talk").font(.callout)
-                    Text("← → — change channel").font(.callout)
-                    Text("N — new channel · B — beeps · P — power").font(.callout)
-                }
-            }
+    }
+    private var membersPanel: some View { panel("IN CHANNEL · \(radio.members.count)") { MemberRows() } }
+    private var keyboardPanel: some View {
+        panel("KEYBOARD") {
+            Text("Space — hold to talk").font(.callout)
+            Text("← → — change channel").font(.callout)
+            Text("N — new channel · B — beeps · P — power").font(.callout)
         }
-        .sheet(isPresented: $showNew) { NewChannelSheet() }
     }
 
     private func panel<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.system(size: 11, weight: .heavy)).kerning(1.6).foregroundStyle(.secondary)
-            content()
+            if tray {
+                ScrollView { VStack(alignment: .leading, spacing: 8) { content() }.frame(maxWidth: .infinity, alignment: .leading) }
+            } else {
+                content()
+            }
         }
         .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: tray ? .infinity : nil, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 18).fill(Color(red: 0.11, green: 0.12, blue: 0.13).opacity(0.9)))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.keyHi))
     }
