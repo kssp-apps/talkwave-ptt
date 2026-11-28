@@ -5,7 +5,7 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web and native apps. H
 ## What it does
 
 - Create a channel with a random invite code, or join a channel with its code or invite link.
-- Sign in with Google or email and a password to use internet-connected channels. The display-name setup appears once; the name is remembered on that device.
+- Sign in with Google or email and a password to use internet-connected channels. On the web, Google sign-in fills your Talkwave display name from your Google profile; you can still rename yourself from the Account panel. The name is remembered on that device.
 - Pair nearby Android phones by NFC to share a channel code, and remove saved channels from the channel manager.
 - See who is online and who currently has the talk button held.
 - The first account to register a channel becomes its host. The host can lock new joins and remove members. Supabase enforces locks and removals; a removed account cannot rejoin that channel.
