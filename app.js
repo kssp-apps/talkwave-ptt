@@ -90,7 +90,7 @@ function loadChannels() {
   } catch { /* ignore broken storage */ }
   return [{ name: "My channel", code: newCode() }];
 }
-function saveChannels() { localStorage.setItem("talkwave-channels", JSON.stringify(state.channels)); }
+function saveChannels() { localStorage.setItem("talkwave-channels", JSON.stringify(state.channels)); scheduleBackup(); }
 
 function renderChannels() {
   const index = state.channels.findIndex((c) => c.code === state.current?.code);
@@ -767,6 +767,7 @@ $("#me-button").addEventListener("click", () => {
   state.name = next;
   window.TALKWAVE_DISPLAY_NAME = next;
   localStorage.setItem("talkwave-display-name", next);
+  scheduleBackup();
   const current = state.current;
   state.current = null;
   selectChannel(current.code);
@@ -932,7 +933,84 @@ function startApp() {
   }
 }
 
-// Ask on each app/page launch, prefilled with the last name for quick confirmation.
+/* ---------- channel backup file ---------- */
+// The Android app keeps Documents/Talkwave/talkwave-backup.json up to date with the name and channels,
+// so a fresh install can restore them with "Restore from backup file".
+const backupFile = window.Capacitor?.isNativePlatform?.() ? window.Capacitor?.Plugins?.BackupFile : null;
+let backupTimer = null;
+function backupData() {
+  return {
+    app: "talkwave-ptt", version: 1, savedAt: new Date().toISOString(),
+    name: state.name, channels: state.channels,
+    lastChannel: localStorage.getItem("talkwave-last-channel") || state.current?.code || null,
+    beeps: state.beeps,
+  };
+}
+function scheduleBackup() {
+  if (!backupFile || !state.setupComplete) return;
+  clearTimeout(backupTimer);
+  backupTimer = setTimeout(() => writeBackup().catch(() => {}), 500);
+}
+async function writeBackup() {
+  const { path } = await backupFile.save({ data: JSON.stringify(backupData(), null, 2) });
+  return path;
+}
+async function exportBackup() {
+  try {
+    if (backupFile) { const path = await writeBackup(); notify(`Saved to ${path}`); return; }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backupData(), null, 2)], { type: "application/json" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: "talkwave-backup.json" });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) { notify(error.message || "Couldn't save the backup file."); }
+}
+function restoreBackup(file) {
+  return file.text().then((text) => {
+    const data = JSON.parse(text);
+    if (data?.app !== "talkwave-ptt" || !Array.isArray(data.channels)) throw new Error("That isn't a Talkwave backup file.");
+    const incoming = data.channels
+      .map((c) => ({ name: String(c?.name || "Channel").slice(0, 40), code: cleanCode(c?.code) }))
+      .filter((c) => c.code.replace(/-/g, "").length >= 6);
+    const known = new Set(state.channels.map((c) => c.code));
+    const added = incoming.filter((c) => !known.has(c.code));
+    state.channels = [...state.channels.filter((c) => !(c.name === "My channel" && state.channels.length === 1 && added.length)), ...added];
+    if (!state.channels.length) state.channels = incoming;
+    localStorage.setItem("talkwave-channels", JSON.stringify(state.channels));
+    if (data.name) {
+      state.name = String(data.name).trim().slice(0, 32) || state.name;
+      window.TALKWAVE_DISPLAY_NAME = state.name;
+      localStorage.setItem("talkwave-display-name", state.name);
+      nameSetupInput.value = state.name;
+    }
+    if (data.lastChannel && state.channels.some((c) => c.code === data.lastChannel)) localStorage.setItem("talkwave-last-channel", data.lastChannel);
+    if (typeof data.beeps === "boolean") { if (state.setupComplete) setBeeps(data.beeps); else { state.beeps = data.beeps; localStorage.setItem("talkwave-beeps", data.beeps ? "on" : "off"); } }
+    return added.length;
+  });
+}
+const backupInput = Object.assign(document.createElement("input"), { type: "file", accept: "application/json,.json,text/plain" });
+backupInput.hidden = true;
+document.body.append(backupInput);
+backupInput.addEventListener("change", async () => {
+  const file = backupInput.files?.[0];
+  backupInput.value = "";
+  if (!file) return;
+  try {
+    const added = await restoreBackup(file);
+    if (state.setupComplete) {
+      const last = localStorage.getItem("talkwave-last-channel");
+      state.current = null;
+      selectChannel((state.channels.find((c) => c.code === last) || state.channels[0]).code);
+      saveChannels();
+      render();
+    } else if (localStorage.getItem("talkwave-display-name")) $("#name-setup-form").requestSubmit();
+    notify(`Restored ${added} channel${added === 1 ? "" : "s"} from backup.`);
+  } catch (error) { notify(error.message || "Couldn't read that backup file."); }
+});
+$("#backup-export").addEventListener("click", exportBackup);
+$("#backup-import").addEventListener("click", () => backupInput.click());
+$("#setup-restore").addEventListener("click", () => backupInput.click());
+
+// Asked once: the name is remembered (and kept in the backup file) after that.
 const nameSetupDialog = $("#name-setup-dialog");
 const nameSetupInput = $("#setup-name");
 nameSetupInput.value = String(localStorage.getItem("talkwave-display-name") || config.displayName || "").slice(0, 32);
@@ -953,8 +1031,13 @@ $("#name-setup-form").addEventListener("submit", (event) => {
   nameSetupDialog.close();
   startApp();
 });
-nameSetupDialog.showModal();
-window.setTimeout(() => { nameSetupInput.focus(); nameSetupInput.select(); }, 100);
+if (localStorage.getItem("talkwave-display-name")) {
+  window.TALKWAVE_DISPLAY_NAME = state.name;
+  startApp();
+} else {
+  nameSetupDialog.showModal();
+  window.setTimeout(() => { nameSetupInput.focus(); nameSetupInput.select(); }, 100);
+}
 
 /* ---------- loudspeaker / earpiece (Android app) ---------- */
 let speakerChoice = true;

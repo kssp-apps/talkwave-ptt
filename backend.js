@@ -69,12 +69,11 @@
       const time = Date.parse(meta.online_at || "");
       return { id, meta, time: Number.isFinite(time) ? time : Number.MAX_SAFE_INTEGER };
     }).sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
-    const owner = entries[0] || null;
-    return { entries, ownerId: owner?.id || null, locked: Boolean(owner?.meta?.room_locked) };
+    return { entries, ownerId: roomOwnerId, locked: roomLocked };
   }
 
   function presencePayload() {
-    return { name: String(window.TALKWAVE_DISPLAY_NAME || "Guest").slice(0, 32), online_at: ownOnlineAt, room_locked: roomLocked };
+    return { name: String(window.TALKWAVE_DISPLAY_NAME || "Guest").slice(0, 32), online_at: ownOnlineAt };
   }
 
   async function denyJoin(channel, message) {
@@ -87,8 +86,31 @@
     if (client) await client.removeChannel(channel);
   }
 
-  function publishPresence(channel = activeChannel) {
-    if (channel && channel === activeChannel && roomConnected) channel.track(presencePayload()).catch(() => {});
+  // Anonymous Supabase sign-in: a stable per-install identity the server uses for host and lock checks.
+  async function ensureUser() {
+    let { data } = await client.auth.getSession();
+    if (!data.session) {
+      const result = await client.auth.signInAnonymously();
+      if (result.error) throw new Error("Couldn't sign in to the channel service. " + result.error.message);
+      data = result.data;
+    }
+    await client.realtime.setAuth(data.session.access_token);
+    return data.session.user.id;
+  }
+
+  function rpcError(error) {
+    const text = String(error?.message || "");
+    if (text.includes("locked")) return "locked";
+    if (text.includes("removed")) return "removed";
+    if (text.includes("not_host")) return "not_host";
+    return text || "error";
+  }
+
+  function emitPresence(channel = activeChannel) {
+    if (!channel || channel !== activeChannel) return;
+    const snapshot = roomSnapshot(channel);
+    const members = snapshot.entries.map(({ id, meta }) => ({ id, name: String(meta.name || "Guest").slice(0, 32), self: id === clientId, admin: id === roomOwnerId }));
+    callbacks.onPresence?.(members, { ownerId: roomOwnerId, locked: roomLocked, canManage: roomOwnerId === clientId });
   }
 
   function loadSdk() {
@@ -317,11 +339,21 @@
       await loadIceServers();
       const sdk = await loadSdk();
       client ||= sdk.createClient(config.supabaseUrl, config.supabasePublishableKey, {
-        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "talkwave-auth" },
       });
-      clientId = crypto.randomUUID ? crypto.randomUUID() : `guest-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const channel = client.channel(`talkwave:${roomId}`, {
-        config: { broadcast: { self: false, ack: false }, presence: { key: clientId }, private: false },
+      clientId = await ensureUser();
+      const topic = `talkwave:${roomId}`;
+      const access = await client.rpc("join_room", { p_topic: topic });
+      if (access.error) {
+        const reason = rpcError(access.error);
+        if (reason === "removed") { callbacks.onStatus?.("locked"); callbacks.onRemovedFromChannel?.(); return false; }
+        if (reason === "locked") { callbacks.onStatus?.("locked"); callbacks.onAccessDenied?.("This channel is locked by its host."); return false; }
+        throw new Error(access.error.message);
+      }
+      roomOwnerId = access.data?.host || null;
+      roomLocked = Boolean(access.data?.locked);
+      const channel = client.channel(topic, {
+        config: { broadcast: { self: false, ack: false }, presence: { key: clientId }, private: true },
       });
       activeChannel = channel;
       channel
@@ -339,36 +371,23 @@
         })
         .on("broadcast", { event: "rtc-signal" }, ({ payload }) => receiveSignal(payload))
         .on("broadcast", { event: "room-control" }, ({ payload }) => {
-          if (!payload || payload.senderId !== roomSnapshot(channel).ownerId || channel !== activeChannel) return;
-          roomOwnerId = payload.senderId;
+          if (!payload || payload.senderId !== roomOwnerId || channel !== activeChannel) return;
           roomLocked = Boolean(payload.locked);
-          publishPresence(channel);
+          emitPresence(channel);
         })
         .on("broadcast", { event: "remove-member" }, async ({ payload }) => {
-          if (!payload || channel !== activeChannel || payload.senderId !== roomSnapshot(channel).ownerId || payload.targetId !== clientId) return;
+          if (!payload || channel !== activeChannel || payload.senderId !== roomOwnerId || payload.targetId !== clientId) return;
           callbacks.onRemovedFromChannel?.();
           await disconnect();
         })
         .on("presence", { event: "sync" }, () => {
           if (channel !== activeChannel) return;
-          const snapshot = roomSnapshot(channel);
-          const previousOwnerId = roomOwnerId;
-          roomOwnerId = snapshot.ownerId;
-          if (!previousOwnerId || previousOwnerId === snapshot.ownerId) roomLocked = snapshot.locked;
-          const members = snapshot.entries.map(({ id, meta }) => ({ id, name: String(meta.name || "Guest").slice(0, 32), self: id === clientId, admin: id === snapshot.ownerId }));
-          callbacks.onPresence?.(members, { ownerId: snapshot.ownerId, locked: roomLocked, canManage: snapshot.ownerId === clientId });
+          emitPresence(channel);
           if (roomConnected) syncPeers();
         })
         .subscribe(async (status, error) => {
           if (channel !== activeChannel) return; // late callback from a room we left
           if (status === "SUBSCRIBED") {
-            const snapshot = roomSnapshot(channel);
-            roomOwnerId = snapshot.ownerId;
-            roomLocked = snapshot.locked;
-            if (snapshot.locked && snapshot.ownerId) {
-              await denyJoin(channel, "This channel is locked by its host.");
-              return;
-            }
             ownOnlineAt = new Date().toISOString();
             try {
               await channel.track(presencePayload());
@@ -377,12 +396,13 @@
               callbacks.onStatus?.("connected");
               clearInterval(watchdog);
               watchdog = setInterval(checkLinks, 2000);
-              const afterTrack = roomSnapshot(channel);
-              callbacks.onPresence?.(afterTrack.entries.map(({ id, meta }) => ({ id, name: String(meta.name || "Guest").slice(0, 32), self: id === clientId, admin: id === afterTrack.ownerId })), { ownerId: afterTrack.ownerId, locked: roomLocked, canManage: afterTrack.ownerId === clientId });
+              emitPresence(channel);
               syncPeers();
             } catch (trackError) {
               callbacks.onError?.(trackError.message || "Couldn’t join the room presence.");
             }
+          } else if (status === "CHANNEL_ERROR" && /unauthori[sz]ed|denied/i.test(error?.message || "")) {
+            await denyJoin(channel, "You no longer have access to this channel.");
           } else if (["CHANNEL_ERROR", "TIMED_OUT", "CLOSED"].includes(status)) {
             roomConnected = false;
             callbacks.onStatus?.("error");
@@ -400,9 +420,11 @@
   async function setRoomLocked(locked) {
     if (!activeChannel || !roomConnected) throw new Error("Join the channel before changing its lock.");
     const channel = activeChannel;
-    if (roomSnapshot(channel).ownerId !== clientId) throw new Error("Only the channel host can change its lock.");
+    if (roomOwnerId !== clientId) throw new Error("Only the channel host can change its lock.");
+    const result = await client.rpc("set_room_lock", { p_topic: channel.subTopic || channel.topic.replace(/^realtime:/, ""), p_locked: Boolean(locked) });
+    if (result.error) throw new Error(rpcError(result.error) === "not_host" ? "Only the channel host can change its lock." : result.error.message);
     roomLocked = Boolean(locked);
-    await channel.track(presencePayload());
+    emitPresence(channel);
     await channel.send({ type: "broadcast", event: "room-control", payload: { senderId: clientId, locked: roomLocked } });
     return roomLocked;
   }
@@ -411,8 +433,10 @@
     if (!activeChannel || !roomConnected) throw new Error("Join the channel before removing a member.");
     const channel = activeChannel;
     const snapshot = roomSnapshot(channel);
-    if (snapshot.ownerId !== clientId) throw new Error("Only the channel host can remove members.");
+    if (roomOwnerId !== clientId) throw new Error("Only the channel host can remove members.");
     if (!targetId || targetId === clientId || !snapshot.entries.some(({ id }) => id === targetId)) throw new Error("That member is no longer in the channel.");
+    const result = await client.rpc("remove_member", { p_topic: channel.subTopic || channel.topic.replace(/^realtime:/, ""), p_user: targetId });
+    if (result.error) throw new Error(result.error.message);
     await channel.send({ type: "broadcast", event: "remove-member", payload: { senderId: clientId, targetId } });
   }
 

@@ -262,3 +262,4 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .ptt-key-choice button{border:1px solid #44494e;background:#2c3034;border-radius:16px;padding:7px 11px;font-size:13px;font-weight:700}
 .ptt-key-choice button[aria-pressed="true"]{border-color:var(--ptt);background:#3a2a1d;color:#ffb27a}
 #offline-radio-toggle{align-self:flex-start;border:1px solid #44494e;background:#2c3034;color:var(--key-ink);border-radius:16px;padding:8px 12px;font:700 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.dialog-actions button.secondary{background:transparent;color:var(--ptt);box-shadow:inset 0 0 0 1px currentColor;margin-right:auto}
