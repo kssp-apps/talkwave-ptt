@@ -571,8 +571,20 @@ function render() {
     : !backend?.isConnected() ? "Channel controls are available when connected."
     : state.roomLocked ? "Locked · new members can't join."
     : "Open · members can join with the channel code.";
-  $("#room-lock-toggle").hidden = !state.roomAdmin || state.offlineMode || !backend?.isConnected();
+  // Lock control: in USERS and on the Channels screen. Shown to everyone, usable only by the channel's host.
+  const canLock = state.roomAdmin && !state.offlineMode && backend?.isConnected();
+  $("#room-lock-toggle").hidden = false;
+  $("#room-lock-toggle").disabled = !canLock;
   $("#room-lock-toggle").textContent = state.roomLocked ? "Unlock channel" : "Lock channel";
+  $("#channel-lock-title").textContent = `${state.roomLocked ? "Locked" : "Open"} · ${state.current?.name || "channel"}`;
+  $("#channel-lock-status").textContent = state.offlineMode ? "Not available in nearby mode."
+    : !backend?.isConnected() ? "Available when connected."
+    : !state.roomAdmin ? "Only the host can lock or unlock."
+    : state.roomLocked ? "New members can't join." : "Anyone with the code can join.";
+  const lockButton = $("#channel-lock-toggle");
+  lockButton.disabled = !canLock;
+  lockButton.setAttribute("aria-pressed", String(state.roomLocked));
+  lockButton.textContent = state.roomLocked ? "UNLOCK" : "LOCK";
 
   $("#me-avatar").textContent = (state.name[0] || "G").toUpperCase();
   renderChannels();
@@ -890,6 +902,7 @@ document.addEventListener("keydown", (event) => {
 });
 $("#ch-down").addEventListener("click", () => stepChannel(-1));
 $("#members-key").addEventListener("click", () => { render(); $("#members-dialog").showModal(); });
+$("#channel-lock-toggle").addEventListener("click", () => $("#room-lock-toggle").click());
 $("#room-lock-toggle").addEventListener("click", async () => {
   try {
     state.roomLocked = await backend.setRoomLocked(!state.roomLocked);

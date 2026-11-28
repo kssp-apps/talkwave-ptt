@@ -408,3 +408,11 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .dialog-actions.even button{height:44px;padding:0;border-radius:22px}
 .dialog-actions.even .ghost{background:#3a3e42;color:var(--key-ink)}
 #new-channel-code-label[hidden]{display:none}
+.channel-lock{display:grid;grid-template-columns:1fr 92px;gap:6px;align-items:center;padding:10px 10px 10px 12px;border:1px solid #33373b;border-radius:12px;background:#1c1f21}
+.channel-lock-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.channel-lock-text b{font-size:14px}
+.channel-lock-text small{font-size:12px;color:#9aa0a6}
+.channel-lock button{height:40px;border:1px solid #44494e;border-radius:10px;background:#2c3034;color:var(--key-ink);font-weight:800;font-size:12px;letter-spacing:.6px}
+.channel-lock button[aria-pressed="true"]{background:var(--ptt);border-color:var(--ptt);color:#2a1405}
+.channel-lock button:disabled{opacity:.45}
+.room-controls button:disabled{opacity:.45}
