@@ -47,6 +47,13 @@ const state = {
   meter: null,
 };
 let audioContext;
+// Diagnostics: a short in-memory log of mic, audio and press events (no audio, no names). Settings → Copy diagnostics.
+const diag = [];
+const diagStart = performance.now();
+function dlog(msg) {
+  diag.push(`${((performance.now() - diagStart) / 1000).toFixed(2)} ${msg}`);
+  if (diag.length > 300) diag.shift();
+}
 let toastTimer;
 
 window.TALKWAVE_DISPLAY_NAME = state.name;
@@ -297,7 +304,7 @@ async function toggleOfflineMode() {
   state.roomLocked = false;
   state.roomAdmin = false;
   stopTalking();
-  releaseMic();
+  releaseMic("nearby mode");
   await backend?.disconnect?.();
   try {
     await startOfflineChannel();
@@ -485,6 +492,12 @@ function soundSteps(kind) {
 let noiseBuffer = null;
 function beep(kind, force = false) {
   if (!state.beeps && !force) return;
+  const ctxState = audioContext?.state;
+  if (ctxState && ctxState !== "running") {
+    dlog(`beep ${kind}: audio ${ctxState}, resuming`);
+    audioContext.resume().then(() => playSteps(soundSteps(kind))).catch(() => dlog("audio resume failed"));
+    return;
+  }
   playSteps(soundSteps(kind));
 }
 function playSteps(steps) {
@@ -531,11 +544,19 @@ function playSteps(steps) {
 const micLive = () => Boolean(state.stream?.getAudioTracks().some((t) => t.readyState === "live"));
 // Open the microphone only while transmitting. RX/listening mode never captures audio.
 let micPromise = null;
+let micAsked = 0;
 async function getMic() {
   if (micLive()) return state.stream;
+  if (!micPromise) { micAsked = performance.now(); dlog(`mic opening (stream ${state.stream ? "not live" : "none"})`); }
   micPromise ||= navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, latency: 0 } })
     .then(async (stream) => {
+      dlog(`mic opened in ${Math.round(performance.now() - micAsked)}ms`);
       state.stream = stream;
+      stream.getAudioTracks().forEach((t) => {
+        t.addEventListener("ended", () => dlog("mic track ended (system)"));
+        t.addEventListener("mute", () => dlog("mic track muted (system)"));
+        t.addEventListener("unmute", () => dlog("mic track unmuted (system)"));
+      });
       await backend?.setMic?.(stream);
       return stream;
     })
@@ -548,9 +569,10 @@ const MIC_IDLE_MS = 120000;
 let micIdleTimer = null;
 function releaseMicLater() {
   clearTimeout(micIdleTimer);
-  micIdleTimer = setTimeout(() => { if (state.mode === "idle") releaseMic(); }, MIC_IDLE_MS);
+  micIdleTimer = setTimeout(() => { if (state.mode === "idle") releaseMic("idle 2 min"); }, MIC_IDLE_MS);
 }
-function releaseMic() {
+function releaseMic(reason = "") {
+  if (state.stream) dlog(`mic closed: ${reason}`);
   clearTimeout(micIdleTimer);
   micIdleTimer = null;
   backend?.setMic?.(null);
@@ -623,15 +645,18 @@ async function beginTalking() {
   }
   state.holding = true;
   clearTimeout(micIdleTimer);
+  const pressAt = performance.now();
+  dlog(`press (mic ${micLive() ? "warm" : "cold"}, audio ${audioContext?.state || "none"})`);
   if (!micLive()) {
     state.mode = "connecting";
     render();
   }
   try {
     const stream = await getMic();
-    if (!state.holding) { state.mode = "idle"; releaseMic(); render(); return; }
+    if (!state.holding) { dlog("released before mic was ready"); state.mode = "idle"; releaseMicLater(); render(); return; }
     // Go live first, before any UI work, so the first word is not lost.
     backend?.transmit?.(true);
+    dlog(`on air after ${Math.round(performance.now() - pressAt)}ms`);
     state.mode = "talking";
     state.talkStarted = Date.now();
     beep("start");
@@ -658,9 +683,10 @@ function startTalkTimer() {
   }, 250);
 }
 
-function stopTalking() {
+function stopTalking(event) {
   state.holding = false;
   if (state.mode === "idle") return;
+  dlog(`release (${event?.type || "code"})`);
   const wasTalking = state.mode === "talking";
   state.mode = "idle";
   clearInterval(state.ticker);
@@ -758,13 +784,14 @@ document.addEventListener("keyup", (event) => {
   state.spaceDown = false;
   stopTalking();
 });
-window.addEventListener("blur", () => { state.spaceDown = false; stopTalking(); });
+window.addEventListener("blur", () => { dlog("window blur"); state.spaceDown = false; stopTalking(); });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) return;
   stopTalking();
   // Native app: close the mic in the background. Web: a quick tab switch keeps the muted mic for
   // the normal idle window so the next press is instant; nothing is sent while muted.
-  if (audioRoute) releaseMic(); else releaseMicLater();
+  dlog("app hidden");
+  if (audioRoute) releaseMic("app went to background"); else releaseMicLater();
 });
 // Browsers only allow audio playback after a user gesture; resume on the first tap.
 document.addEventListener("pointerdown", () => {
@@ -773,6 +800,7 @@ document.addEventListener("pointerdown", () => {
   if (state.audioBlocked) { state.audioBlocked = false; renderSoon(); }
   audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
   audioContext.state === "suspended" && audioContext.resume();
+  keepAwakeContext?.state === "suspended" && keepAwakeContext.resume();
   if (state.power) keepAwake(true);
   document.querySelectorAll("audio").forEach((a) => a.paused && a.play().catch(() => {}));
 }, { capture: true });
@@ -1268,6 +1296,7 @@ let lastRoute = null;
 window.addEventListener("audioroutechange", (event) => {
   const route = event.route || event.detail?.route;
   if (!route) return;
+  dlog(`audio route ${route}`);
   showRoute(route);
   if (lastRoute && route !== lastRoute) notify(route === "bluetooth" ? "Bluetooth headset connected." : lastRoute === "bluetooth" ? "Bluetooth headset disconnected." : route === "headset" ? "Headset connected." : "Playing on " + (route === "earpiece" ? "the earpiece." : "the loudspeaker."));
   lastRoute = route;
@@ -1292,21 +1321,22 @@ window.addEventListener("btpttup", () => {
 // Pages that are playing audio are exempt, so while the radio is on the app plays an inaudible
 // 30 Hz tone at -60 dB (phone speakers can't reproduce it) to keep listening in the background.
 let keepAwakeTone = null;
+let keepAwakeContext = null;
 function keepAwake(on) {
   // Browsers only start audio after a user gesture; the first tap calls this again.
   if (on && !audioRoute && !navigator.userActivation?.hasBeenActive) return;
   try {
     if (on && !keepAwakeTone) {
-      audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
-      const osc = audioContext.createOscillator();
-      const gain = audioContext.createGain();
+      keepAwakeContext ||= new (window.AudioContext || window.webkitAudioContext)();
+      const osc = keepAwakeContext.createOscillator();
+      const gain = keepAwakeContext.createGain();
       osc.frequency.value = 30;
       gain.gain.value = 0.001;
       osc.connect(gain);
-      gain.connect(audioContext.destination);
+      gain.connect(keepAwakeContext.destination);
       osc.start();
       keepAwakeTone = { osc, gain };
-      audioContext.resume?.().catch?.(() => {});
+      keepAwakeContext.resume?.().catch?.(() => {});
     } else if (!on && keepAwakeTone) {
       keepAwakeTone.osc.stop();
       keepAwakeTone.osc.disconnect();
@@ -1334,7 +1364,7 @@ function setPower(on, { fromNotification = false } = {}) {
     keepAlive(true);
   } else {
     stopTalking();
-    releaseMic();
+    releaseMic("radio off");
     backend?.disconnect?.();
     if (state.offlineMode) offlineRadio?.stop?.();
     state.talkers.forEach((t) => clearTimeout(t.timer));
@@ -1396,3 +1426,10 @@ if (!audioRoute) {
 
 // In the Android app, open legal pages in the phone's browser (Capacitor hands off external links).
 if (window.Capacitor?.isNativePlatform?.()) document.querySelectorAll(".settings-link[target]").forEach((link) => link.removeAttribute("target"));
+
+document.getElementById("copy-diagnostics")?.addEventListener("click", async () => {
+  const head = [`Talkwave-PTT diagnostics`, navigator.userAgent, `app ${audioRoute ? "android" : "web"}, beeps ${state.beeps}, power ${state.power}`];
+  const text = [...head, ...diag].join("\n");
+  try { await navigator.clipboard.writeText(text); notify("Diagnostics copied. Paste them to support."); }
+  catch { window.prompt("Copy these diagnostics:", text); }
+});
