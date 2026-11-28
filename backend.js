@@ -11,6 +11,8 @@
   // Short-lived TURN relay credentials (Cloudflare, via our Supabase function). The relay carries voice
   // when phones can't reach each other directly (mobile data, strict Wi-Fi). Falls back to STUN only.
   async function loadIceServers() {
+    // Local test builds only (scripts/local-config.js): a relay on this machine so emulators can reach each other.
+    if (Array.isArray(config.localIceServers) && config.localIceServers.length) { iceServers = config.localIceServers; return iceServers; }
     if (Date.now() < iceExpires) return iceServers;
     try {
       const session = await currentSession();

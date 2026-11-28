@@ -25,8 +25,21 @@ adb reverse tcp:54321 tcp:54321      # emulator localhost → Mac
 
 Sign in with email as the test user. Debug builds allow plain HTTP to localhost only (`android/app/src/debug/`), and can be inspected in Chrome at `chrome://inspect`. The release and debug builds use different signing keys, so uninstall one before installing the other.
 
+## Voice between emulators (local relay)
+
+Emulators sit behind their own virtual network, so voice needs a relay. Run coturn in Docker with test credentials and point the local build at this Mac's LAN address:
+
+```sh
+docker run -d --name tw-turn -p 3478:3478 -p 3478:3478/udp -p 49160-49200:49160-49200/udp coturn/coturn \
+  -n --listening-port=3478 --external-ip=<Mac LAN IP> --min-port=49160 --max-port=49200 \
+  --lt-cred-mech --user=talkwave:localtest --realm=talkwave.local --no-tls --fingerprint
+LOCAL_SUPABASE_KEY=<publishable key> LOCAL_TURN_HOST=<Mac LAN IP> npm run build:local
+```
+
+`localIceServers` is only written by `scripts/local-config.js`; release builds never contain it. Tested this way: 2 emulators + 4 web clients in one channel, every speaker heard by all five others, including an emulator with the screen off receiving over a link created while it was locked.
+
 ## Limits
 
 - Google sign-in and Play features need a real phone and the live project.
-- The emulator cannot make a WebRTC voice link to the Mac without a TURN relay, and the local stack has no Cloudflare credentials. Test voice between two browser users, or on real phones.
+- Without the local relay above, emulators cannot make voice links (the local stack has no Cloudflare credentials).
 - Stop the stack with `npx supabase stop` when done; it uses several GB of memory.

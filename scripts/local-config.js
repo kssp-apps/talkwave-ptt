@@ -7,7 +7,12 @@ const url = "http://localhost:54321";
 const cfg = fs.readFileSync("www/config.js", "utf8")
   .replace(/supabaseUrl: "[^"]*"/, `supabaseUrl: "${url}"`)
   .replace(/supabasePublishableKey: "[^"]*"/, `supabasePublishableKey: "${key}"`);
-fs.writeFileSync("www/config.js", cfg);
+// Optional local relay for emulator-to-emulator voice: LOCAL_TURN_HOST=<this Mac's LAN IP> (coturn, test credentials).
+const turnHost = process.env.LOCAL_TURN_HOST;
+const withTurn = turnHost
+  ? cfg.replace(/(\n\s*publicUrl:)/, `\n  localIceServers: [{ urls: ["stun:${turnHost}:3478", "turn:${turnHost}:3478?transport=udp", "turn:${turnHost}:3478?transport=tcp"], username: "talkwave", credential: "localtest" }],$1`)
+  : cfg;
+fs.writeFileSync("www/config.js", withTurn);
 const html = fs.readFileSync("www/index.html", "utf8")
   .replace("connect-src 'self'", "connect-src 'self' http://localhost:54321 ws://localhost:54321");
 fs.writeFileSync("www/index.html", html);
