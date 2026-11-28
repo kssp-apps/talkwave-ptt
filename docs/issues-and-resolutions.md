@@ -107,3 +107,10 @@ A log of problems found while building and releasing Talkwave-PTT, what caused e
 - **Fixes:** quick taps keep the mic warm; the mic reopens muted when the app returns if it was in use; beeps resume audio first and are louder; keep-awake tone has its own audio context; Google quick sheet times out after 10 s into the full sheet (60 s overall fallback); `connect()` ignores calls with no channel.
 - **Diagnostics:** Settings → Help & legal → Copy diagnostics (press, mic and beep timings; no audio or names).
 - **Verified on emulator:** first press 321 ms, warm presses 0 ms, warm after background return. Not yet verified on the phone.
+
+## Channels with 3+ members: beeps but no voice, line stuck busy (28 Nov 2026, 1.3.9)
+
+- **Symptoms:** in a channel with more than two people, a member could transmit and hear the beeps but not the other person's voice; sometimes a member couldn't transmit although nobody was talking.
+- **Causes:** incoming voice played through one `<audio>` element per member, and Android/browsers can refuse to start a new element when a link is created or repaired without a recent tap (screen off, background, someone joining later); the beeps kept working because they use an already-running Web Audio context. Separately, if a "stopped talking" broadcast was lost, everyone else kept that person as the speaker for 65 s.
+- **Fixes:** incoming voice now plays through one shared Web Audio context (element kept attached but muted), with a watchdog that resumes playback; the speaker repeats the "talking" signal every 1.5 s, listeners drop a silent speaker after 4 s, the stop signal is sent twice, and a stop is accepted even during a presence resync.
+- **Verified:** 4 web clients on the local backend: all 12 links connected, every speaker heard by all three listeners at full level, a lost stop clears in 4 s (was 65 s), a 9 s transmission stays shown past 4 s, simultaneous presses resolve to one speaker. Emulator smoke test of 1.3.9 passed (the emulator cannot open a voice link to the Mac without TURN).

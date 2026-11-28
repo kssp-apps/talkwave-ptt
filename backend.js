@@ -302,18 +302,54 @@
   /* ---------- audio output ---------- */
   // While someone holds the channel only they are audible (stops anyone streaming over the lock).
   // When the channel is clear everyone is audible, so the first syllable is never cut off waiting for a signal.
+  let voiceContext = null;
+  function getVoiceContext() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    voiceContext ||= new Ctx({ latencyHint: "interactive" });
+    if (voiceContext.state === "suspended") voiceContext.resume().catch(() => {});
+    return voiceContext;
+  }
+  function routeVoice(peer, stream) {
+    const ctx = getVoiceContext();
+    try { peer.voiceSource?.disconnect(); peer.voiceGain?.disconnect(); } catch { /* already gone */ }
+    peer.voiceSource = null;
+    peer.voiceGain = null;
+    if (!ctx) { peer.audio.muted = false; return; } // no Web Audio: fall back to the element
+    peer.voiceSource = ctx.createMediaStreamSource(stream);
+    peer.voiceGain = ctx.createGain();
+    peer.voiceSource.connect(peer.voiceGain).connect(ctx.destination);
+    peer.voiceMeter = ctx.createAnalyser();
+    peer.voiceMeter.fftSize = 256;
+    peer.voiceGain.connect(peer.voiceMeter);
+  }
+  // Diagnostics: how loud each member's voice is right now at the speaker (0 = silent), and the engine state.
+  function voiceLevels() {
+    const out = { engine: voiceContext?.state || "none" };
+    const data = new Uint8Array(256);
+    peers.forEach((peer, id) => {
+      if (!peer.voiceMeter) { out[id] = -1; return; }
+      peer.voiceMeter.getByteTimeDomainData(data);
+      out[id] = Math.max(...data.map((v) => Math.abs(v - 128)));
+    });
+    return out;
+  }
   function applyAudible() {
     peers.forEach((peer, id) => {
-      if (peer.audio) peer.audio.muted = outputMuted || (audibleIds.size > 0 && !audibleIds.has(id));
+      const audible = !outputMuted && !(audibleIds.size > 0 && !audibleIds.has(id));
+      if (peer.voiceGain) peer.voiceGain.gain.value = audible ? 1 : 0;
+      else if (peer.audio) peer.audio.muted = !audible;
     });
   }
   let outputMuted = false;
   let playbackBlocked = false;
   // Try to (re)start every incoming voice stream. Browsers only allow this after the user has tapped the page.
   function resumeAudio() {
+    if (voiceContext?.state === "suspended") voiceContext.resume().then(() => { playbackBlocked = false; }).catch(() => {});
     peers.forEach((peer) => {
       if (!peer.audio || !peer.audio.paused) return;
       peer.audio.play().then(() => { playbackBlocked = false; }).catch(() => {
+        if (peer.voiceGain && voiceContext?.state === "running") return; // voice already plays through Web Audio
         playbackBlocked = true;
         callbacks.onVoicePlaybackBlocked?.();
       });
@@ -368,6 +404,7 @@
     if (!peer) return;
     peer.pc.onconnectionstatechange = null;
     peer.pc.close();
+    try { peer.voiceSource?.disconnect(); peer.voiceGain?.disconnect(); } catch { /* already gone */ }
     peer.audio?.remove();
     peers.delete(peerId);
     callbacks.onLinks?.();
@@ -397,9 +434,19 @@
         peer.audio.setAttribute("aria-label", "Live channel voice");
         document.body.append(peer.audio);
       }
-      peer.audio.srcObject = event.streams[0] || new MediaStream([event.track]);
+      const stream = event.streams[0] || new MediaStream([event.track]);
+      peer.audio.srcObject = stream;
+      // Voice plays through a shared, already-running audio engine (the same one that keeps beeps working),
+      // so a link created while the phone was locked or not recently tapped is never left silent.
+      // The element stays attached but muted: Chrome only feeds remote WebRTC audio to Web Audio when it is.
+      peer.audio.muted = true;
+      routeVoice(peer, stream);
       applyAudible();
-      peer.audio.play().then(() => { playbackBlocked = false; }).catch(() => { playbackBlocked = true; callbacks.onVoicePlaybackBlocked?.(); });
+      if (voiceContext && voiceContext.state !== "running") {
+        voiceContext.resume().catch(() => {});
+        setTimeout(() => { if (voiceContext.state !== "running") { playbackBlocked = true; callbacks.onVoicePlaybackBlocked?.(); } }, 500);
+      }
+      peer.audio.play().catch(() => {});
     };
     pc.onconnectionstatechange = () => callbacks.onLinks?.();
     callbacks.onLinks?.();
@@ -500,6 +547,8 @@
   function checkLinks() {
     if (!activeChannel || !roomConnected) return;
     releaseHeldSignals();
+    if (voiceContext && voiceContext.state !== "running") voiceContext.resume().catch(() => {});
+    peers.forEach((peer) => { if (peer.audio?.paused && peer.audio.srcObject) peer.audio.play().catch(() => {}); });
     const now = Date.now();
     peers.forEach((peer, id) => {
       const state = peer.pc.connectionState;
@@ -554,7 +603,7 @@
       channel
         .on("broadcast", { event: "talking" }, ({ payload }) => {
           if (!payload || typeof payload.senderId !== "string" || payload.senderId === clientId) return;
-          if (!isPresent(payload.senderId)) return; // ignore spoofed sender IDs
+          if (payload.on && !isPresent(payload.senderId)) return; // ignore spoofed sender IDs (a stop is always safe)
           const now = Date.now();
           const at = Number(payload.at);
           callbacks.onTalking?.({
@@ -654,17 +703,23 @@
     await Promise.all([...peers.values()].map((peer) => attachMic(peer.pc)));
   }
 
-  function sendTalking(on) {
+  function sendTalking(on, heartbeat = false) {
     if (!activeChannel || !roomConnected) return Promise.resolve();
-    if (on) talkStartedAt = Date.now();
+    if (on && !heartbeat) talkStartedAt = Date.now();
     return activeChannel.send({ type: "broadcast", event: "talking", payload: { senderId: clientId, name: window.TALKWAVE_DISPLAY_NAME || "Guest", on, at: talkStartedAt } });
   }
 
   // Instant: no renegotiation, just unmute the already-attached track.
+  // While talking, repeat the "talking" signal so a lost start or stop message heals within seconds
+  // (listeners drop a speaker they haven't heard from for 4 s).
+  let talkHeartbeat = null;
   function transmit(on) {
     transmitting = on;
     if (micTrack) micTrack.enabled = on;
+    clearInterval(talkHeartbeat);
+    talkHeartbeat = on ? setInterval(() => { if (transmitting) sendTalking(true, true).catch(() => {}); }, 1500) : null;
     sendTalking(on).catch(() => {});
+    if (!on) setTimeout(() => { if (!transmitting) sendTalking(false).catch(() => {}); }, 400); // repeat the stop once
   }
 
   // Diagnostics: which network routes (ICE candidates) each link found and whether any pair works.
@@ -705,6 +760,7 @@
     resumeAudio,
     setOutputMuted,
     playbackBlocked: () => playbackBlocked,
+    voiceLevels,
     isConnected: () => roomConnected,
     clientId: () => clientId,
     talkStartedAt: () => talkStartedAt,

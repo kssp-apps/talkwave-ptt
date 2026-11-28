@@ -330,18 +330,19 @@ if (offlineRadio) {
   });
   offlineRadio.addListener("offlineError", ({ message }) => notify(message || "Nearby voice encountered an error."));
   offlineRadio.addListener("talker", ({ id, name, on }) => {
-    if (on) addTalker(id, name || "Nearby user", Date.now());
+    if (on) addTalker(id, name || "Nearby user", Date.now(), (MAX_TALK_SECONDS + 5) * 1000);
     else releaseTalker(id);
   });
   $("#offline-radio-toggle").addEventListener("click", toggleOfflineMode);
 }
 
 /* ---------- who is talking ---------- */
-function addTalker(id, name, at) {
+function addTalker(id, name, at, ttlMs = 4000) {
   const wasClear = state.talkers.size === 0;
+  const known = state.talkers.has(id);
   clearTimeout(state.talkers.get(id)?.timer);
-  // Safety net in case the "released" signal is lost.
-  const timer = setTimeout(() => releaseTalker(id), (MAX_TALK_SECONDS + 5) * 1000);
+  // Speakers repeat their "talking" signal every 1.5 s, so one lost "released" message only holds the line for 4 s.
+  const timer = setTimeout(() => releaseTalker(id), ttlMs);
   state.talkers.set(id, { name, at, timer });
   // Two people pressed at once: whoever started first keeps the channel.
   if (state.mode !== "idle") {
@@ -352,6 +353,7 @@ function addTalker(id, name, at) {
       notify(`${name} got the channel first.`);
     }
   }
+  if (known) return; // heartbeat from a speaker we already show
   if (wasClear && state.mode === "idle") beep("in");
   backend?.resumeAudio?.(); // make sure the speaker's voice is actually playing
   render();
@@ -1441,7 +1443,9 @@ if (window.Capacitor?.isNativePlatform?.()) document.querySelectorAll(".settings
 
 document.getElementById("copy-diagnostics")?.addEventListener("click", async () => {
   const head = [`Talkwave-PTT diagnostics`, navigator.userAgent, `app ${audioRoute ? "android" : "web"}, beeps ${state.beeps}, power ${state.power}`];
-  const text = [...head, ...diag].join("\n");
+  let voice = "";
+  try { voice = `voice ${JSON.stringify(backend?.voiceLevels?.() || {})} links ${JSON.stringify(backend?.links?.().map((l) => l.state) || [])}`; } catch { /* optional */ }
+  const text = [...head, voice, ...diag].join("\n");
   try { await navigator.clipboard.writeText(text); notify("Diagnostics copied. Paste them to support."); }
   catch { window.prompt("Copy these diagnostics:", text); }
 });
