@@ -53,8 +53,8 @@ Review the Android manifest and native services, client-side HTML construction a
 
 - Supabase migration `20261128010000_authenticated_voice_access.sql`: applied to the configured production project; SQL Editor returned success.
 - TURN Edge Function: deployed to the configured project. An unauthenticated function test returned HTTP 401 with `sign in required`, as intended.
-- GitHub Pages: configured to publish from `main` at `/`; deployment pending merge of this release branch.
-- Play Closed testing – Alpha: version 1.3.2 (code 7) is saved as an unsubmitted draft; version 1.3.3 (code 8) is the corrected candidate and has not yet been uploaded.
+- GitHub Pages: version 1.3.3 web UI published from `main` at https://kssp-apps.github.io/talkwave-ptt/ after merge `ea6c80e`; live page verified to contain the focused Account panel and display-name control.
+- Play Closed testing – Alpha: version 1.3.2 (code 7) remains an unsubmitted draft; the corrected version 1.3.3 (code 8) bundle is built and emulator-verified, but is not uploaded yet. Play Console access needs to be restored before upload and submission.
 
 The npm audit requires access to the npm advisory service. A network failure means dependency vulnerability status is unknown; do not interpret an unavailable advisory check as a clean result. Apply and verify database migrations against the configured Supabase project before publishing the candidate. Play's pre-launch checks and physical-device testing complement, but do not replace, the source review.
 
