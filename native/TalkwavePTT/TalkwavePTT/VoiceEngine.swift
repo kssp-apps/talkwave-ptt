@@ -41,9 +41,9 @@ final class VoiceEngine: NSObject {
 
     // MARK: Session
 
-    func start(clientId: String) async {
+    func start(clientId: String, accessToken: String) async {
         self.clientId = clientId
-        await loadIceServers()
+        await loadIceServers(accessToken: accessToken)
         if localTrack == nil {
             let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: ["googEchoCancellation": "true", "googNoiseSuppression": "true", "googAutoGainControl": "true"])
             let source = factory.audioSource(with: constraints)
@@ -98,11 +98,12 @@ final class VoiceEngine: NSObject {
 
     // MARK: TURN relay
 
-    private func loadIceServers() async {
+    private func loadIceServers(accessToken: String) async {
         guard Date() >= iceExpires else { return }
         var request = URLRequest(url: Config.turnCredentialsURL, timeoutInterval: 5)
         request.httpMethod = "POST"
         request.setValue(Config.supabasePublishableKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data("{}".utf8)
         do {
