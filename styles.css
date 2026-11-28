@@ -388,6 +388,8 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .settings-link{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #2c3034;color:var(--key-ink);text-decoration:none;font-size:15px}
 .settings-link:last-child{border-bottom:0}
 .settings-link span{color:#ffb27a;font-size:20px}
+button.settings-link{width:100%;background:none;border:0;border-bottom:1px solid #2c3034;border-radius:0;font:inherit;font-size:15px;text-align:left;cursor:pointer}
+button.settings-link:last-child{border-bottom:0}
 
 /* Settings symmetry: equal-width buttons in every row, same order (description, then actions). */
 #settings-dialog .settings-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
@@ -438,3 +440,31 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 #add-mode-tabs[hidden]{display:none}
 .edit-note{margin:0;font-size:12px;color:#9aa0a6;line-height:1.35}
 .edit-note[hidden]{display:none}
+
+/* ---------- walkthrough, invite, volume, accessibility ---------- */
+.tour-dialog h2,.invite-dialog h2{margin:0;font-size:20px}
+.tour-step{color:#9aa0a6;font-size:12px;font-weight:700;letter-spacing:.6px}
+.tour-art{display:grid;place-items:center;height:92px;border-radius:14px;background:var(--lcd);color:var(--lcd-ink);font:800 20px ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:1px}
+.tour-dialog p{margin:0!important}
+.tour-dots{display:flex;gap:6px;justify-content:center}.tour-dots i{width:7px;height:7px;border-radius:50%;background:#4a4f55}.tour-dots i.on{background:var(--ptt)}
+.invite-sub{margin:-6px 0 0!important}
+.invite-qr{align-self:center;width:min(230px,70vw);aspect-ratio:1;border-radius:12px;overflow:hidden;background:#fff}
+.invite-qr svg{display:block;width:100%;height:100%}
+.invite-code{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid #3a3f44;border-radius:12px}
+.invite-code small{color:#9aa0a6;font-size:12px}.invite-code b{font:800 16px ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:1px;color:var(--lcd)}
+.invite-close{align-self:center;border:0;background:none;color:#9aa0a6;font-weight:700;padding:6px 14px}
+.channel-volumes{display:flex;flex-direction:column;gap:8px;padding-top:8px}
+.volume-row{display:grid;grid-template-columns:minmax(0,1fr) 120px 42px;gap:8px;align-items:center;font-size:13px}
+.volume-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.volume-row output{text-align:right;color:#9aa0a6;font-size:12px}
+.volume-row input{width:100%;accent-color:var(--ptt)}
+html.large-text dialog{font-size:118%}
+html.large-text dialog small,html.large-text .member-name small{font-size:14px}
+html.large-text .member-list li{font-size:17px}
+html.large-text .lcd-status{font-size:34px}html.large-text .lcd-sub{font-size:15px}
+html.large-text .fn-keys .key{font-size:15px}
+html.high-contrast{--key:#000;--key-hi:#1a1a1a;--key-ink:#fff;--lcd:#d8f0a8;--lcd-ink:#000;--lcd-dim:#0003}
+html.high-contrast .key,html.high-contrast dialog,html.high-contrast .panel{border:2px solid #fff!important}
+html.high-contrast dialog,html.high-contrast .panel{background:#000}
+html.high-contrast small,html.high-contrast .member-name small,html.high-contrast .console-list .ch-status{color:#e6e6e6}
+.tour-never{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:8px;font-size:14px;color:#b6bbc0;cursor:pointer}.tour-never input{flex:none;width:18px!important;height:18px;margin:0;accent-color:var(--ptt)}
+#tour-never-row[hidden],#speak-row[hidden],#tour-skip[hidden],.invite-qr[hidden]{display:none}

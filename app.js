@@ -485,7 +485,7 @@ function monitorTalker(code, id, name, on) {
     clearTimeout(had?.timer);
     entry.talkers.set(id, { name, timer: setTimeout(() => monitorTalker(code, id, null, false), 4000) });
     if (had) return;
-    if (state.mode === "idle" && state.talkers.size === 0) beep("in");
+    if (state.mode === "idle" && state.talkers.size === 0) { beep("in"); buzz(40); announceTalker(nickFor(id, name), state.channels.find((c) => c.code === code)?.name); }
   } else {
     if (!had) return;
     clearTimeout(had.timer);
@@ -505,6 +505,7 @@ function scanTalker() {
 }
 // Selected channel first: other channels are muted while it is busy or while you talk.
 function applyMonitorAudio() {
+  applyVolumes();
   const quiet = state.mode !== "idle" || state.talkers.size > 0;
   monitors.forEach((entry) => {
     entry.conn.setAudible([...entry.talkers.keys()]);
@@ -548,7 +549,7 @@ function addTalker(id, name, at, ttlMs = 4000) {
     }
   }
   if (known) return; // heartbeat from a speaker we already show
-  if (wasClear && state.mode === "idle") beep("in");
+  if (wasClear && state.mode === "idle") { beep("in"); buzz(40); announceTalker(nickFor(id, name), state.current?.name); }
   backend?.resumeAudio?.(); // make sure the speaker's voice is actually playing
   render();
 }
@@ -557,7 +558,7 @@ function releaseTalker(id) {
   if (!talker) return;
   clearTimeout(talker.timer);
   state.talkers.delete(id);
-  if (state.talkers.size === 0 && state.mode === "idle") beep("out");
+  if (state.talkers.size === 0 && state.mode === "idle") { beep("out"); buzz([20, 60, 20]); }
   render();
 }
 
@@ -596,6 +597,9 @@ function render() {
   } else if (busy) {
     $("#speaker-name").textContent = `RX ◂ ${name(nickFor([...state.talkers.keys()][0], others[0].name))}`;
     $("#speaker-sub").textContent = state.audioBlocked ? "TAP SCREEN FOR SOUND" : "CHANNEL BUSY";
+  } else if (state.block && Date.now() < state.block.until) {
+    $("#speaker-name").textContent = state.block.main;
+    $("#speaker-sub").textContent = state.block.sub;
   } else if (scan) {
     const index = state.channels.findIndex((c) => c.code === scan.code);
     $("#speaker-name").textContent = `RX ◂ ${name(scan.name)}`;
@@ -828,7 +832,7 @@ async function beginTalking() {
   if (!state.power) { notify("The radio is off. Tap the power button to turn it on."); return; }
   if (state.talkers.size) {
     notify(`${nickFor([...state.talkers.keys()][0], [...state.talkers.values()][0].name)} is talking — wait for them to release.`);
-    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(60);
+    buzz(60);
     return;
   }
   if (state.offlineMode) {
@@ -842,7 +846,7 @@ async function beginTalking() {
       state.mode = "talking";
       state.talkStarted = Date.now();
       beep("start");
-      if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(30);
+      buzz(30);
       startTalkTimer();
       render();
       return;
@@ -855,9 +859,12 @@ async function beginTalking() {
     }
   }
   if (!navigator.mediaDevices?.getUserMedia) {
+    showBlock("NO MICROPHONE", "USE HTTPS OR THE APP");
     notify("This browser can't use the microphone. Use HTTPS or the Talkwave-PTT app.");
     return;
   }
+  if (state.connectionBlockedCode === state.current?.code) { showBlock("CHANNEL LOCKED", "ASK THE HOST TO UNLOCK"); return; }
+  if (backend?.configured() && !backend.isConnected()) { showBlock("NOT CONNECTED", "RECONNECTING · TRY AGAIN"); return; }
   state.holding = true;
   clearTimeout(micIdleTimer);
   const pressAt = performance.now();
@@ -875,7 +882,7 @@ async function beginTalking() {
     state.mode = "talking";
     state.talkStarted = Date.now();
     beep("start");
-    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(30);
+    buzz(30);
     startMeter(stream);
     $("#speaker-sub").textContent = "0:00";
     startTalkTimer();
@@ -885,7 +892,13 @@ async function beginTalking() {
     state.mode = "idle";
     state.holding = false;
     render();
-    notify(error.name === "NotAllowedError" ? "Allow microphone access to talk." : "Couldn't open the microphone.");
+    if (error.name === "NotAllowedError") {
+      showBlock("NO MIC ACCESS", "TAP HERE TO ALLOW", () => getMic().then(() => { releaseMicLater(); notify("Microphone allowed. Hold to talk."); }).catch(() => notify("Allow the microphone for Talkwave-PTT in your phone or browser settings.")));
+      notify("Allow microphone access to talk.");
+    } else {
+      showBlock("MIC NOT AVAILABLE", "CLOSE OTHER APPS USING IT");
+      notify("Couldn't open the microphone.");
+    }
   }
 }
 
@@ -1123,18 +1136,49 @@ $("#restore-radio").addEventListener("change", (event) => {
 });
 $("#settings-done").addEventListener("click", () => $("#settings-dialog").close());
 
-$("#invite-button").addEventListener("click", async () => {
+function inviteLink() {
   const { name, code } = state.current;
   const base = config.publicUrl || (location.protocol.startsWith("http") ? `${location.origin}${location.pathname}` : "");
-  const link = base ? `${base}?join=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}` : "";
-  const text = `Join "${name}" on Talkwave-PTT — invite code: ${code}${link ? `\n${link}` : ""}`;
+  return base ? `${base}?join=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}` : "";
+}
+function inviteText() {
+  const link = inviteLink();
+  return `Join "${state.current.name}" on Talkwave-PTT — invite code: ${state.current.code}${link ? `\n${link}` : ""}`;
+}
+// QR code drawn as SVG (vendor/qrcode.js, MIT), so it stays sharp at any size and needs no images.
+function drawQr(text) {
+  const box = $("#invite-qr");
+  box.textContent = "";
+  if (!text || typeof window.qrcode !== "function") { box.hidden = true; return; }
+  box.hidden = false;
+  const qr = window.qrcode(0, "M");
+  qr.addData(unescape(encodeURIComponent(text)));
+  qr.make();
+  const n = qr.getModuleCount();
+  let path = "";
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) path += `M${x + 2} ${y + 2}h1v1h-1z`;
+  box.innerHTML = `<svg viewBox="0 0 ${n + 4} ${n + 4}" shape-rendering="crispEdges" aria-hidden="true"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+}
+$("#invite-button").addEventListener("click", () => {
+  if (!state.current) return;
+  $("#invite-title").textContent = `Invite to ${state.current.name}`;
+  $("#invite-code").textContent = state.current.code;
+  drawQr(inviteLink());
+  $("#invite-dialog").showModal();
+});
+$("#invite-share").addEventListener("click", async () => {
   try {
-    if (navigator.share) await navigator.share({ title: "Talkwave-PTT invite", text });
-    else { await navigator.clipboard.writeText(text); notify("Invite copied."); }
+    if (navigator.share) await navigator.share({ title: "Talkwave-PTT invite", text: inviteText() });
+    else { await navigator.clipboard.writeText(inviteText()); notify("Invite copied."); }
   } catch (error) {
-    if (error.name !== "AbortError") notify(`Invite code: ${code}`);
+    if (error.name !== "AbortError") notify(`Invite code: ${state.current.code}`);
   }
 });
+$("#invite-copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(inviteLink() || state.current.code); notify("Link copied."); }
+  catch { notify(`Invite code: ${state.current.code}`); }
+});
+$("#invite-close").addEventListener("click", () => $("#invite-dialog").close());
 
 $("#settings-name").addEventListener("click", () => {
   $("#settings-dialog").close();
@@ -1264,6 +1308,118 @@ dialog.addEventListener("close", () => {
   notify(joining ? `Joined ${channel.name}.` : `Created ${channel.name}. Tap Invite to add people.`);
 });
 
+/* ---------- blocked reasons, vibration, speech ---------- */
+// Why the talk key did nothing, shown on the radio display for a few seconds. Tapping the display runs the fix.
+function showBlock(main, sub, fix = null) {
+  state.block = { main, sub, fix, until: Date.now() + 4000 };
+  dlog(`blocked: ${main}`);
+  render();
+  clearTimeout(showBlock.timer);
+  showBlock.timer = setTimeout(() => { state.block = null; render(); }, 4100);
+}
+document.querySelector(".lcd")?.addEventListener("click", () => {
+  const fix = state.block && Date.now() < state.block.until ? state.block.fix : null;
+  if (!fix) return;
+  state.block = null;
+  render();
+  fix();
+});
+function vibrateOn() { return localStorage.getItem("talkwave-vibrate") !== "off"; }
+function buzz(pattern) {
+  if (!vibrateOn() || !navigator.userActivation?.hasBeenActive) return;
+  try { navigator.vibrate?.(pattern); } catch { /* not supported */ }
+}
+const canSpeak = "speechSynthesis" in window && typeof SpeechSynthesisUtterance === "function";
+function announceTalker(name, channelName) {
+  if (!canSpeak || localStorage.getItem("talkwave-speak") !== "on") return;
+  try {
+    speechSynthesis.cancel();
+    const say = new SpeechSynthesisUtterance(`${name}${channelName ? ` on ${channelName}` : ""}`);
+    say.rate = 1.15;
+    speechSynthesis.speak(say);
+  } catch { /* speech not available */ }
+}
+
+/* ---------- display and accessibility ---------- */
+function applyDisplayPrefs() {
+  const root = document.documentElement;
+  root.classList.toggle("large-text", localStorage.getItem("talkwave-large-text") === "on");
+  root.classList.toggle("high-contrast", localStorage.getItem("talkwave-contrast") === "on");
+  $("#large-text").checked = root.classList.contains("large-text");
+  $("#high-contrast").checked = root.classList.contains("high-contrast");
+  $("#speak-talkers").checked = localStorage.getItem("talkwave-speak") === "on";
+  $("#speak-row").hidden = !canSpeak;
+  $("#vibrate-on").checked = vibrateOn();
+}
+for (const [id, key] of [["#large-text", "talkwave-large-text"], ["#high-contrast", "talkwave-contrast"], ["#speak-talkers", "talkwave-speak"], ["#vibrate-on", "talkwave-vibrate"]]) {
+  $(id).addEventListener("change", (event) => {
+    localStorage.setItem(key, event.target.checked ? "on" : "off");
+    applyDisplayPrefs();
+    if (id === "#vibrate-on" && event.target.checked) buzz(40);
+    if (id === "#speak-talkers" && event.target.checked) announceTalker("Speaker names on");
+  });
+}
+applyDisplayPrefs();
+
+/* ---------- volume per channel ---------- */
+function channelVolume(code) {
+  const v = Number(state.channels.find((c) => c.code === code)?.volume);
+  return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 100;
+}
+function applyVolumes() {
+  backend?.setVolume?.(channelVolume(state.current?.code) / 100);
+  monitors.forEach((entry, code) => entry.conn.setVolume?.(channelVolume(code) / 100));
+}
+function renderVolumes() {
+  const box = $("#channel-volumes");
+  box.innerHTML = state.channels.map((c) => `<label class="volume-row"><span>${escapeHTML(c.name)}</span><input type="range" min="0" max="100" step="5" value="${channelVolume(c.code)}" data-volume="${escapeHTML(c.code)}" aria-label="Volume for ${escapeHTML(c.name)}"><output>${channelVolume(c.code)}%</output></label>`).join("");
+}
+$("#channel-volumes").addEventListener("input", (event) => {
+  const input = event.target.closest("[data-volume]");
+  const channel = input && state.channels.find((c) => c.code === input.dataset.volume);
+  if (!channel) return;
+  channel.volume = Number(input.value);
+  input.nextElementSibling.textContent = `${input.value}%`;
+  applyVolumes();
+});
+$("#channel-volumes").addEventListener("change", () => saveChannels());
+$("#settings-key")?.addEventListener("click", renderVolumes);
+document.querySelector("#channel-volumes")?.closest("details")?.addEventListener("toggle", renderVolumes);
+
+/* ---------- first-run walkthrough ---------- */
+const TOUR = [
+  { title: "Hold to talk", text: "Press and hold the orange key (or Space on a keyboard) to talk. Let go to listen. When someone else talks, the key turns grey: wait for them to finish.", art: "HOLD TO TALK" },
+  { title: "Your channels", text: "CHNL opens your channels. Create one, or join with a code a friend shares. ◀ CH and CH ▶ switch between them. INVITE shows a QR code others can scan.", art: "CHNL · INVITE" },
+  { title: "Listen to more than one", text: "In CHNL, tap LISTEN on other channels to hear them too. You talk only on the selected channel. USERS shows who is talking, who is only listening, and lets you set nicknames.", art: "TALK · LISTEN" },
+];
+let tourIndex = 0;
+function showTourStep() {
+  const step = TOUR[tourIndex];
+  $("#tour-step").textContent = `Step ${tourIndex + 1} of ${TOUR.length}`;
+  $("#tour-title").textContent = step.title;
+  $("#tour-text").textContent = step.text;
+  $("#tour-art").textContent = step.art;
+  $("#tour-next").textContent = tourIndex === TOUR.length - 1 ? "Start" : "Next";
+  $("#tour-skip").hidden = tourIndex === TOUR.length - 1;
+  $("#tour-never-row").hidden = tourIndex !== 0;
+  [...$("#tour-dots").children].forEach((dot, i) => dot.classList.toggle("on", i === tourIndex));
+}
+function openTour() {
+  tourIndex = 0;
+  $("#tour-never").checked = false;
+  showTourStep();
+  if (!$("#tour-dialog").open) $("#tour-dialog").showModal();
+}
+// Finishing the tour, or skipping with "Don't show this next time" ticked, hides it for good.
+function closeTour(finished) {
+  if (finished || $("#tour-never").checked) localStorage.setItem("talkwave-tour-done", "1");
+  $("#tour-dialog").close();
+}
+$("#tour-next").addEventListener("click", () => { if (tourIndex >= TOUR.length - 1) closeTour(true); else { tourIndex++; showTourStep(); } });
+$("#tour-skip").addEventListener("click", () => closeTour(false));
+$("#tour-dialog").addEventListener("cancel", () => { if ($("#tour-never").checked) localStorage.setItem("talkwave-tour-done", "1"); });
+$("#show-tour").addEventListener("click", () => { $("#settings-dialog").close(); openTour(); });
+
 /* ---------- start ---------- */
 function startApp() {
   state.setupComplete = true;
@@ -1279,6 +1435,7 @@ function startApp() {
     selectChannel((state.channels.find((c) => c.code === last) || state.channels[0]).code);
   }
   saveChannels();
+  if (!localStorage.getItem("talkwave-tour-done")) setTimeout(openTour, 600);
   if (state.power) keepAlive(true);
   else {
     document.documentElement.classList.add("powered-off");

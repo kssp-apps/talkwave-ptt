@@ -143,6 +143,29 @@
         </form>
       </dialog>
 
+      <dialog id="tour-dialog" class="name-setup-dialog tour-dialog" aria-labelledby="tour-title">
+        <form method="dialog">
+          <small class="tour-step" id="tour-step">Step 1 of 3</small>
+          <div class="tour-art" id="tour-art" aria-hidden="true"></div>
+          <h2 id="tour-title">Hold to talk</h2>
+          <p id="tour-text"></p>
+          <div class="tour-dots" id="tour-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+          <label class="tour-never" id="tour-never-row"><input type="checkbox" id="tour-never" /> Don't show this next time</label>
+          <div class="dialog-actions even"><button type="button" class="ghost" id="tour-skip">Skip</button><button type="button" id="tour-next">Next</button></div>
+        </form>
+      </dialog>
+
+      <dialog id="invite-dialog" class="name-setup-dialog invite-dialog" aria-labelledby="invite-title">
+        <form method="dialog">
+          <h2 id="invite-title">Invite to channel</h2>
+          <p class="invite-sub">Scan with a phone camera, or share the link.</p>
+          <div class="invite-qr" id="invite-qr" role="img" aria-label="QR code for the invite link"></div>
+          <div class="invite-code"><small>Invite code</small><b id="invite-code">—</b></div>
+          <div class="dialog-actions even"><button type="button" class="ghost" id="invite-copy">Copy link</button><button type="button" id="invite-share">Share link</button></div>
+          <button type="button" class="ghost invite-close" id="invite-close">Close</button>
+        </form>
+      </dialog>
+
       <div class="channel-strip" id="channel-strip" hidden></div>
     </main>
 
@@ -185,6 +208,16 @@
           <label class="switch-row"><span>Radio sound effects</span><input type="checkbox" id="sounds-on" role="switch" /></label>
           <small>Play a tone when the radio starts, stops, or changes channel.</small>
           <details class="tone-options"><summary>Customize radio tones</summary><div id="sound-groups"></div></details>
+          <label class="switch-row"><span>Vibrate</span><input type="checkbox" id="vibrate-on" role="switch" /></label>
+          <small>Buzz when the channel goes busy or free and when your mic opens.</small>
+          <details class="tone-options"><summary>Volume per channel</summary><div id="channel-volumes" class="channel-volumes"></div></details>
+        </details>
+        <details class="settings-section">
+          <summary>Display and accessibility</summary>
+          <label class="switch-row"><span>Large text</span><input type="checkbox" id="large-text" role="switch" /></label>
+          <label class="switch-row"><span>High contrast</span><input type="checkbox" id="high-contrast" role="switch" /></label>
+          <label class="switch-row" id="speak-row"><span>Say who is talking</span><input type="checkbox" id="speak-talkers" role="switch" /></label>
+          <small>Screen readers announce the radio display automatically.</small>
         </details>
         <details class="settings-section ptt-key-choice" id="ptt-key-choice">
           <summary>Push to talk</summary>
@@ -211,6 +244,7 @@
           <a class="settings-link" href="https://kssp-apps.github.io/talkwave-ptt/privacy/" target="_blank" rel="noopener">Privacy policy <span aria-hidden="true">›</span></a>
           <a class="settings-link" href="https://kssp-apps.github.io/talkwave-ptt/terms/" target="_blank" rel="noopener">Terms of use <span aria-hidden="true">›</span></a>
           <a class="settings-link" href="mailto:kssp.apps@gmail.com?subject=Talkwave-PTT%20help">Contact support <span aria-hidden="true">›</span></a>
+          <button type="button" class="settings-link" id="show-tour">Show walkthrough <span aria-hidden="true">›</span></button>
           <button type="button" class="settings-link" id="copy-diagnostics">Copy diagnostics <span aria-hidden="true">›</span></button>
         </details>
       </form>
@@ -239,6 +273,7 @@
 
     <div id="toast" class="toast" role="status"></div>
     <script src="config.js"></script>
+    <script src="vendor/qrcode.js"></script>
     <script src="backend.js?v=nicknames-20261128"></script>
     <script src="app.js?v=nicknames-20261128"></script>
     <script src="analytics.js"></script>

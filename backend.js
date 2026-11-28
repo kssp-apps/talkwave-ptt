@@ -360,11 +360,17 @@ const makeTalkwaveBackend = (options = {}) => {
   function applyAudible() {
     peers.forEach((peer, id) => {
       const audible = !outputMuted && !(audibleIds.size > 0 && !audibleIds.has(id));
-      if (peer.voiceGain) peer.voiceGain.gain.value = audible ? 1 : 0;
-      else if (peer.audio) peer.audio.muted = !audible;
+      if (peer.voiceGain) peer.voiceGain.gain.value = audible ? outputVolume : 0;
+      else if (peer.audio) { peer.audio.muted = !audible; peer.audio.volume = outputVolume; }
     });
   }
   let outputMuted = false;
+  let outputVolume = 1; // this channel's volume, 0..1 (Settings → Volume per channel)
+  function setVolume(volume) {
+    outputVolume = Math.max(0, Math.min(1, Number(volume)));
+    if (!Number.isFinite(outputVolume)) outputVolume = 1;
+    applyAudible();
+  }
   let playbackBlocked = false;
   // Try to (re)start every incoming voice stream. Browsers only allow this after the user has tapped the page.
   function resumeAudio() {
@@ -799,6 +805,7 @@ const makeTalkwaveBackend = (options = {}) => {
     relayAvailable: () => relayAvailable,
     resumeAudio,
     setOutputMuted,
+    setVolume,
     playbackBlocked: () => playbackBlocked,
     voiceLevels,
     isConnected: () => roomConnected,
