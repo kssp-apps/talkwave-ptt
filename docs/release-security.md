@@ -8,7 +8,8 @@
 - Artifact: `android/app/build/outputs/bundle/release/app-release.aab`
 - Track: Google Play Console **Closed testing**
 - Release notes: `android/release-notes/en-US/default.txt`
-- Candidate bundle SHA-256: `b5a4b041dd02a4f9e1d2b9547455496c670dec2e80b2499a7fe322fdbfb62c76`
+- Candidate bundle SHA-256: `20691f73b62954783b2d52b7d9edac3cfcc9fd21eef8517d8bd94e4efdcd89c6`
+- The top-right profile control opens account settings when signed in and offers the sign-in flow when signed out.
 - The upload signing configuration is read from `~/.talkwave-keys/keystore.properties`. The keystore and its passwords must remain outside this repository.
 
 Before the app build is rolled out, apply the Supabase migrations in timestamp order and deploy the matching TURN Edge Function. In particular, `20261128010000_authenticated_voice_access.sql` adds authenticated room authorization and the atomic TURN credential request limit. The Edge Function validates the bearer token with Supabase Auth and refuses anonymous sessions. Its gateway may keep JWT verification disabled; the handler performs the user check itself. Without the migration and function deployment, relay requests fail closed and use STUN fallback.
@@ -35,21 +36,22 @@ Review the Android manifest and native services, client-side HTML construction a
 ### Candidate results
 
 - `npm run sync` — passed; the web assets copied into Android match the reviewed `app.js` and `backend.js`.
+- `node --check app.js`, `npm run build`, and `npm run sync` — passed after adding the profile/account sign-in shortcut.
 - `node --check app.js`, `backend.js`, and `analytics.js` — passed.
 - `./gradlew testReleaseUnitTest bundleRelease` — passed. Gradle reports no Android unit-test sources, so this is a successful task run without app-specific unit tests.
 - `xcodebuild ... -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` — passed after updating the SwiftUI client's TURN request to send its signed-in token.
-- Release bundle signature verification — passed for `android/app/build/outputs/bundle/release/app-release.aab`.
+- Release bundle signature verification — passed for the rebuilt `android/app/build/outputs/bundle/release/app-release.aab`; the upload bundle is signed by the configured Talkwave-PTT upload certificate.
 - Gradle release lint — passed, with warnings: the local Android SDK tooling reports an SDK XML version mismatch, and lint reports Kotlin metadata 2.4.0 in the Nearby dependency where its parser expects 2.2.0. The bundle task still completes successfully.
 - `npm audit --omit=dev --audit-level=high` — unable to reach `registry.npmjs.org` from this environment; dependency advisory status remains unverified.
 - Credential-pattern scan of tracked source — no high-confidence private credential literals found. This is a targeted check, not a full history scan or a substitute for Gitleaks/TruffleHog.
-- Emulator smoke test — the signed version 7 APK installed and launched on emulator `emulator-5560`; the Google/email sign-in screen appeared and the app process remained running without a fatal crash in the inspected log window. The second running emulator had a version 2 install signed by a different key, so Android refused the update; its data was left intact. Nearby voice, account sign-in, and radio audio were not validated in this smoke test.
+- Emulator smoke test — the rebuilt version 7 APK installed and launched on emulator `emulator-5560`; the Google/email sign-in screen appeared and the app process remained running. The second running emulator had a build signed by a different key, so Android refused the update; its data was left intact. This smoke test did not exercise authenticated account settings, nearby voice, or radio audio.
 - Play pre-launch checks — pending until the bundle is uploaded to the Closed testing track.
 - The Supabase migration/function deployment and Play closed-test upload are completed only when their dashboard results are recorded below.
 
 ### Deployment record
 
-- Supabase migration: pending
-- TURN Edge Function: pending
+- Supabase migration `20261128010000_authenticated_voice_access.sql`: applied to the configured production project; SQL Editor returned success.
+- TURN Edge Function: deployed to the configured project. An unauthenticated function test returned HTTP 401 with `sign in required`, as intended.
 - Play Closed testing – Alpha: pending
 
 The npm audit requires access to the npm advisory service. A network failure means dependency vulnerability status is unknown; do not interpret an unavailable advisory check as a clean result. Apply and verify database migrations against the configured Supabase project before publishing the candidate. Play's pre-launch checks and physical-device testing complement, but do not replace, the source review.
