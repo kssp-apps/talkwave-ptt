@@ -1,1 +1,1 @@
-Talkwave-PTT 1.3.7: on the saved sign-in sheet, tap Cancel to see all your Google accounts and add another one. Google sign-in now works in the Play Store version.
+Talkwave-PTT 1.3.7: push-to-talk goes live instantly with lower voice delay, and the radio keeps receiving with the screen off. Tidier Settings with an Account section. On the saved sign-in sheet, tap Cancel to see all your Google accounts. Fixes Google sign-in in the Play version and a crash when turning the radio on in the background.
