@@ -1,5 +1,9 @@
 # Release and security review
 
+## 1.3.9 (code 14) — 28 Nov 2026
+
+Published to internal testing and promoted to Closed testing – Alpha (100%), sent for review (replaces 1.3.8 in review). Adds listening to up to 5 other channels (receive-only), the redesigned Channels screen (CHNL key) with the lock row also in USERS, shared Web Audio playback for incoming voice, talking heartbeat, and the stale-subscription fix. Verified with 4 web clients and 2 Android emulators on the local backend; security tests 27/27.
+
 ## 1.3.8 (code 13) — 28 Nov 2026
 
 Published to internal testing and promoted to Closed testing – Alpha (100%), sent for review. Fixes: mic stays warm after quick taps and after returning to the app, beeps resume audio first and are louder, Google sign-in cannot hang, on-device diagnostics. Verified on the emulator; real-phone check pending.
