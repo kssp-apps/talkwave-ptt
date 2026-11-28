@@ -542,7 +542,17 @@ async function getMic() {
     .finally(() => { micPromise = null; });
   return micPromise;
 }
+// After a transmission the mic stays attached but muted for a short while, so the next press goes
+// live instantly (no reopen, no audio-mode switch that cuts beeps). It closes after MIC_IDLE_MS.
+const MIC_IDLE_MS = 120000;
+let micIdleTimer = null;
+function releaseMicLater() {
+  clearTimeout(micIdleTimer);
+  micIdleTimer = setTimeout(() => { if (state.mode === "idle") releaseMic(); }, MIC_IDLE_MS);
+}
 function releaseMic() {
+  clearTimeout(micIdleTimer);
+  micIdleTimer = null;
   backend?.setMic?.(null);
   state.stream?.getTracks().forEach((t) => t.stop());
   state.stream = null;
@@ -612,6 +622,7 @@ async function beginTalking() {
     return;
   }
   state.holding = true;
+  clearTimeout(micIdleTimer);
   if (!micLive()) {
     state.mode = "connecting";
     render();
@@ -657,7 +668,7 @@ function stopTalking() {
   if (state.offlineMode) offlineRadio?.transmit?.({ on: false }).catch(() => {});
   else {
     backend?.transmit?.(false);
-    releaseMic();
+    releaseMicLater();
   }
   if (wasTalking) beep("end");
   render();
