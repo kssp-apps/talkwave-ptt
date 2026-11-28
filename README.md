@@ -8,11 +8,11 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, 
 
 ## Features
 
-- **Channels:** create a channel with a random invite code, or join with a code or invite link. Share with the Invite button.
+- **Channels (CHNL key):** one even list of your channels (number, name, code, TALK/LISTEN, delete) and an **Add a channel** switch for **Create new** or **Join with code**. Share with the INVITE key.
 - **Sign-in required:** Google or email and password. On Android, Google sign-in uses the system account sheet; returning accounts sign in with one tap, and **Cancel** opens the full account list. On the web, Google sign-in fills your display name from your Google profile.
 - **Instant push-to-talk:** after a transmission the mic stays muted (nothing is sent) for 2 minutes, so the next press goes live in about 10 ms. Voice uses 10 ms Opus packets with error correction. See [voice and background](docs/voice-and-background.md).
 - **Listens with the screen off (Android):** a foreground "Radio on" notification, wake and Wi-Fi locks, and an inaudible keep-awake tone keep the channel connected while the phone is locked.
-- **Listen to several channels:** in the channel list (NEW), turn on **Listen** for up to 5 other channels. They are joined receive-only (the mic is never attached), the display shows `RX ◂ NAME · ON CH 02`, and `+N` on the display shows how many extra channels you hear. You always talk on the selected channel, which has priority: other channels go quiet while it is busy or while you talk.
+- **Listen to several channels:** press **CHNL** and tap **LISTEN** on up to 5 other channels. They are joined receive-only (the mic is never attached), the display shows `RX ◂ NAME · ON CH 02`, and `+N` on the display shows how many extra channels you hear. You always talk on the selected channel, which has priority: other channels go quiet while it is busy or while you talk.
 - **One speaker at a time:** the channel shows who is talking (`RX ◂ NAME`, BUSY); a turn ends on release or after 60 seconds.
 - **Host controls:** the channel's creator is host and can lock new joins and remove members. The server enforces both; a removed account cannot rejoin.
 - **Settings** (full-screen, in this order): Account (manage account, edit display name), Audio (sound effects and custom tones), Push to talk (volume key Down / Up / Off), Startup (restore radio power), Channels & backup, Nearby voice (Android), Help & legal (privacy, terms, support).

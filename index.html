@@ -57,7 +57,7 @@
           <button class="key key-nav" id="ch-up" aria-label="Next channel">CH ▶</button>
         </div>
         <div class="fn-keys">
-          <button class="key key-fn" id="add-channel" aria-label="New or join channel">NEW</button>
+          <button class="key key-fn" id="add-channel" aria-label="Channels">CHNL</button>
           <button class="key key-fn" id="members-key" aria-label="Show members">USERS</button>
           <button class="key key-fn" id="invite-button" aria-label="Invite">INVITE</button>
           <button class="key key-fn" id="speaker-toggle" role="switch" aria-checked="true" aria-label="Loudspeaker">SPKR</button>
@@ -146,17 +146,24 @@
       <div class="channel-strip" id="channel-strip" hidden></div>
     </main>
 
-    <dialog id="channel-dialog">
+    <dialog id="channel-dialog" class="channels-dialog">
       <form method="dialog" id="channel-form">
-        <h2>New or join channel</h2>
-        <section class="channel-manager" aria-label="Saved channels">
-          <h3>Saved channels</h3>
-          <p class="manage-hint">Turn on <b>Listen</b> to hear other channels at the same time. You always talk on the selected channel.</p>
+        <h2>Channels</h2>
+        <section class="channel-manager" aria-label="Your channels">
+          <h3>Your channels</h3>
           <ul id="manage-channels"></ul>
+          <p class="manage-hint"><b>TALK</b> is the channel you speak on. Tap <b>LISTEN</b> to also hear up to 5 others.</p>
         </section>
-        <label>Channel name<input id="new-channel-name" maxlength="28" placeholder="Family group" autocomplete="off" /></label>
-        <label>Invite code <small>(leave empty to create a new private code)</small><input id="new-channel-code" maxlength="24" placeholder="e.g. k7p2-x9qa" autocomplete="off" autocapitalize="off" /></label>
-        <div class="dialog-actions"><button type="button" value="cancel" class="ghost" id="channel-cancel">Cancel</button><button type="submit" value="ok" id="channel-ok">Save</button></div>
+        <section class="channel-add" aria-label="Add a channel">
+          <h3>Add a channel</h3>
+          <div class="segmented" role="tablist">
+            <button type="button" role="tab" id="add-mode-create" aria-selected="true">Create new</button>
+            <button type="button" role="tab" id="add-mode-join" aria-selected="false">Join with code</button>
+          </div>
+          <label>Channel name<input id="new-channel-name" maxlength="28" placeholder="Family group" autocomplete="off" /></label>
+          <label id="new-channel-code-label" hidden>Invite code<input id="new-channel-code" maxlength="24" placeholder="e.g. k7p2-x9qa" autocomplete="off" autocapitalize="off" /></label>
+        </section>
+        <div class="dialog-actions even"><button type="button" value="cancel" class="ghost" id="channel-cancel">Close</button><button type="submit" value="ok" id="channel-ok">Create channel</button></div>
       </form>
     </dialog>
 

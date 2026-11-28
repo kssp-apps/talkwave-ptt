@@ -124,10 +124,10 @@ function renderChannels() {
 function renderChannelManager() {
   const list = $("#manage-channels");
   if (!list) return;
-  list.innerHTML = state.channels.map((channel) => {
+  list.innerHTML = state.channels.map((channel, index) => {
     const current = channel.code === state.current?.code;
-    const listen = `<button type="button" class="saved-channel-listen" data-listen="${escapeHTML(channel.code)}" aria-pressed="${current || Boolean(channel.listen)}" ${current ? "disabled" : ""} aria-label="${current ? "Selected channel" : `Listen to ${escapeHTML(channel.name)} too`}">${current ? "TALK" : channel.listen ? "LISTEN ✓" : "LISTEN"}</button>`;
-    return `<li><button type="button" class="saved-channel" data-select="${escapeHTML(channel.code)}" aria-current="${current}">${escapeHTML(channel.name)}<small>${escapeHTML(channel.code)}</small></button>${listen}<button type="button" class="saved-channel-delete" data-delete="${escapeHTML(channel.code)}" aria-label="Delete ${escapeHTML(channel.name)}">×</button></li>`;
+    const listen = `<button type="button" class="saved-channel-listen${current ? " is-talk" : ""}" data-listen="${escapeHTML(channel.code)}" aria-pressed="${current || Boolean(channel.listen)}" ${current ? "disabled" : ""} aria-label="${current ? "You talk on this channel" : `Listen to ${escapeHTML(channel.name)} too`}">${current ? "TALK" : channel.listen ? "LISTEN ✓" : "LISTEN"}</button>`;
+    return `<li><button type="button" class="saved-channel" data-select="${escapeHTML(channel.code)}" aria-current="${current}" aria-label="Talk on ${escapeHTML(channel.name)}"><span class="ch-no">${String(index + 1).padStart(2, "0")}</span><span class="ch-text"><b>${escapeHTML(channel.name)}</b><small>${escapeHTML(channel.code)}</small></span></button>${listen}<button type="button" class="saved-channel-delete" data-delete="${escapeHTML(channel.code)}" aria-label="Delete ${escapeHTML(channel.name)}">×</button></li>`;
   }).join("");
   list.querySelectorAll("[data-listen]").forEach((button) => button.addEventListener("click", () => toggleListen(button.dataset.listen)));
   list.querySelectorAll("[data-select]").forEach((button) => button.addEventListener("click", () => {
@@ -249,7 +249,8 @@ function connect() {
     },
     onTalking: ({ senderId, name, on, at }) => (on ? addTalker(senderId, name, at) : releaseTalker(senderId)),
     onLinks: () => renderSoon(),
-    onError: (message) => notify(message),
+    // Low-level connection errors mean nothing to users; the app reconnects by itself.
+    onError: (message) => notify(/key|jwt|token|socket|realtime|fetch|network|timed out|closed/i.test(String(message)) ? "Connection problem. Reconnecting…" : message),
     onVoicePlaybackBlocked: () => { state.audioBlocked = true; renderSoon(); },
   }, state.current.key);
 }
@@ -1077,11 +1078,25 @@ $("#account-done").addEventListener("click", () => $("#account-dialog").close())
 
 
 const dialog = $("#channel-dialog");
+let addJoining = false;
+function setAddMode(join) {
+  addJoining = join;
+  $("#add-mode-create").setAttribute("aria-selected", String(!join));
+  $("#add-mode-join").setAttribute("aria-selected", String(join));
+  $("#new-channel-code-label").hidden = !join;
+  $("#new-channel-name").placeholder = join ? "Optional · shown on your radio" : "Family group";
+  $("#channel-ok").textContent = join ? "Join channel" : "Create channel";
+  if (!join) $("#new-channel-code").value = "";
+}
+$("#add-mode-create").addEventListener("click", () => setAddMode(false));
+$("#add-mode-join").addEventListener("click", () => { setAddMode(true); $("#new-channel-code").focus(); });
 $("#add-channel").addEventListener("click", () => {
   $("#new-channel-name").value = "";
   $("#new-channel-code").value = "";
+  setAddMode(false);
+  renderChannelManager();
   dialog.showModal();
-  $("#new-channel-name").focus();
+  document.activeElement?.blur();
 });
 $("#channel-cancel").addEventListener("click", () => dialog.close("cancel"));
 $("#channel-form").addEventListener("submit", (event) => {
@@ -1091,7 +1106,8 @@ $("#channel-form").addEventListener("submit", (event) => {
 });
 dialog.addEventListener("close", () => {
   if (dialog.returnValue !== "ok") return;
-  const joining = cleanCode($("#new-channel-code").value);
+  const joining = addJoining ? cleanCode($("#new-channel-code").value) : "";
+  if (addJoining && !joining) { notify("Enter the invite code to join a channel."); return; }
   if (joining && joining.replace(/-/g, "").length < 6) {
     notify("Invite codes are at least 6 characters.");
     return;

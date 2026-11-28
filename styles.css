@@ -60,7 +60,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .nav-keys .key{height:54px;font-size:16px;letter-spacing:1px;border-radius:16px}
 .fn-keys{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .fn-keys .key{height:40px;font-size:11px;letter-spacing:.8px;border-radius:20px}
-#add-channel,#members-key{color:#ffb27a}
+.fn-keys .key{color:var(--key-ink)}
 .key-nav{background:linear-gradient(180deg,#45494e,#33373b)}
 
 /* ---------- PTT ---------- */
@@ -384,3 +384,27 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 #settings-dialog .ptt-keys button{padding:10px 6px}
 #settings-dialog #offline-radio-toggle{width:100%;border:1px solid #44494e;background:#2c3034;color:var(--key-ink);border-radius:16px;padding:10px 12px;font:700 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 #settings-dialog .settings-actions.stacked{grid-template-columns:1fr}
+
+/* Channels dialog: one even grid for every row, equal-width actions */
+.channels-dialog{width:min(400px,calc(100vw - 24px))}
+.channels-dialog section{display:flex;flex-direction:column;gap:8px}
+.channels-dialog h3{margin:0}
+.channel-manager ul{gap:6px;max-height:min(260px,36dvh)}
+.channel-manager li{display:grid;grid-template-columns:1fr 92px 44px;gap:6px;align-items:stretch}
+.channel-manager li > button{height:52px;margin:0}
+.channel-manager .saved-channel{display:grid;grid-template-columns:30px 1fr;align-items:center;gap:8px;padding:0 10px;text-align:left;min-width:0}
+.channel-manager .saved-channel .ch-no{font:800 13px ui-monospace,"SF Mono",Menlo,monospace;color:var(--lcd)}
+.channel-manager .saved-channel .ch-text{display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.channel-manager .saved-channel .ch-text b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.channel-manager .saved-channel .ch-text small{margin:0;font:11px ui-monospace,"SF Mono",Menlo,monospace;color:#8b9196}
+.channel-manager .saved-channel-listen{min-width:0;width:100%;padding:0;font-size:12px;font-weight:800;letter-spacing:.6px}
+.channel-manager .saved-channel-listen.is-talk{color:#2a1405;background:var(--ptt);border-color:var(--ptt);opacity:1}
+.channel-manager .saved-channel-delete{width:100%;padding:0}
+.channel-manager .manage-hint{margin:2px 0 0}
+.segmented{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:#16181a;border:1px solid #33373b}
+.segmented button{height:38px;border:0;border-radius:10px;background:transparent;color:#9aa0a6;font-weight:800;font-size:13px}
+.segmented button[aria-selected="true"]{background:#2e3236;color:var(--key-ink);box-shadow:0 1px 0 #ffffff14 inset}
+.dialog-actions.even{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dialog-actions.even button{height:44px;padding:0;border-radius:22px}
+.dialog-actions.even .ghost{background:#3a3e42;color:var(--key-ink)}
+#new-channel-code-label[hidden]{display:none}
