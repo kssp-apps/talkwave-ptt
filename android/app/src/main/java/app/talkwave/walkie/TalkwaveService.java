@@ -27,13 +27,27 @@ public class TalkwaveService extends Service {
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
 
-    static void start(Context context, String channel) {
+    /** Set when Android refused to start the service from the background; started on next resume. */
+    static volatile String pendingChannel = null;
+
+    static boolean start(Context context, String channel) {
         Intent intent = new Intent(context, TalkwaveService.class).setAction(ACTION_START).putExtra(EXTRA_CHANNEL, channel);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent);
-        else context.startService(intent);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent);
+            else context.startService(intent);
+            pendingChannel = null;
+            return true;
+        } catch (IllegalStateException | SecurityException refused) {
+            // Android 12+ does not allow starting a foreground service while the app is in the
+            // background (for example turning the radio on with the screen off). Start it as soon
+            // as the app is opened again instead of crashing.
+            pendingChannel = channel;
+            return false;
+        }
     }
 
     static void stop(Context context) {
+        pendingChannel = null;
         context.stopService(new Intent(context, TalkwaveService.class));
     }
 

@@ -113,8 +113,9 @@ public class AudioRoutePlugin extends Plugin {
     @PluginMethod
     public void keepAlive(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
-        if (on) TalkwaveService.start(getContext(), call.getString("channel", "your channel"));
-        else TalkwaveService.stop(getContext());
-        call.resolve();
+        JSObject result = new JSObject();
+        if (on) result.put("running", TalkwaveService.start(getContext(), call.getString("channel", "your channel")));
+        else { TalkwaveService.stop(getContext()); result.put("running", false); }
+        call.resolve(result);
     }
 }

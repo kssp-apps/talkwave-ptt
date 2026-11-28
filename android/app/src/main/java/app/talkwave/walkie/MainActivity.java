@@ -103,6 +103,8 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         if (mediaSession != null) mediaSession.setActive(true);
         applyRoute();
+        String pending = TalkwaveService.pendingChannel;
+        if (pending != null) TalkwaveService.start(this, pending);
     }
 
     // A walkie-talkie must keep listening with the screen off: while the radio is on, undo the
