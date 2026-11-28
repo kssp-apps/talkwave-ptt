@@ -390,7 +390,7 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .channels-dialog section{display:flex;flex-direction:column;gap:8px}
 .channels-dialog h3{margin:0}
 .channel-manager ul{gap:6px;max-height:min(260px,36dvh)}
-.channel-manager li{display:grid;grid-template-columns:1fr 92px 44px;gap:6px;align-items:stretch}
+.channel-manager li{display:grid;grid-template-columns:1fr 84px 44px 44px;gap:6px;align-items:stretch}
 .channel-manager li > button{height:52px;margin:0}
 .channel-manager .saved-channel{display:grid;grid-template-columns:30px 1fr;align-items:center;gap:8px;padding:0 10px;text-align:left;min-width:0}
 .channel-manager .saved-channel .ch-no{font:800 13px ui-monospace,"SF Mono",Menlo,monospace;color:var(--lcd)}
@@ -418,3 +418,9 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .room-controls button:disabled{opacity:.45}
 .members .channel-lock{margin:4px 0 10px}
 .link-button.inline{display:inline;padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+.channel-manager .saved-channel-edit{width:100%;padding:0;font-size:17px;color:var(--key-ink)}
+.channel-manager li.editing .saved-channel{border-color:var(--lcd)}
+.channel-manager li.editing .saved-channel-edit{background:var(--lcd);border-color:var(--lcd);color:#111314}
+#add-mode-tabs[hidden]{display:none}
+.edit-note{margin:0;font-size:12px;color:#9aa0a6;line-height:1.35}
+.edit-note[hidden]{display:none}

@@ -127,8 +127,10 @@ function renderChannelManager() {
   list.innerHTML = state.channels.map((channel, index) => {
     const current = channel.code === state.current?.code;
     const listen = `<button type="button" class="saved-channel-listen${current ? " is-talk" : ""}" data-listen="${escapeHTML(channel.code)}" aria-pressed="${current || Boolean(channel.listen)}" ${current ? "disabled" : ""} aria-label="${current ? "You talk on this channel" : `Listen to ${escapeHTML(channel.name)} too`}">${current ? "TALK" : channel.listen ? "LISTEN ✓" : "LISTEN"}</button>`;
-    return `<li><button type="button" class="saved-channel" data-select="${escapeHTML(channel.code)}" aria-current="${current}" aria-label="Talk on ${escapeHTML(channel.name)}"><span class="ch-no">${String(index + 1).padStart(2, "0")}</span><span class="ch-text"><b>${escapeHTML(channel.name)}</b><small>${escapeHTML(channel.code)}</small></span></button>${listen}<button type="button" class="saved-channel-delete" data-delete="${escapeHTML(channel.code)}" aria-label="Delete ${escapeHTML(channel.name)}">×</button></li>`;
+    const edit = `<button type="button" class="saved-channel-edit" data-edit="${escapeHTML(channel.code)}" aria-label="Rename or change the code of ${escapeHTML(channel.name)}" title="Edit">✎</button>`;
+    return `<li class="${channel.code === editingCode ? "editing" : ""}"><button type="button" class="saved-channel" data-select="${escapeHTML(channel.code)}" aria-current="${current}" aria-label="Talk on ${escapeHTML(channel.name)}"><span class="ch-no">${String(index + 1).padStart(2, "0")}</span><span class="ch-text"><b>${escapeHTML(channel.name)}</b><small>${escapeHTML(channel.code)}</small></span></button>${listen}${edit}<button type="button" class="saved-channel-delete" data-delete="${escapeHTML(channel.code)}" aria-label="Delete ${escapeHTML(channel.name)}">×</button></li>`;
   }).join("");
+  list.querySelectorAll("[data-edit]").forEach((button) => button.addEventListener("click", () => startEditChannel(button.dataset.edit)));
   list.querySelectorAll("[data-listen]").forEach((button) => button.addEventListener("click", () => toggleListen(button.dataset.listen)));
   list.querySelectorAll("[data-select]").forEach((button) => button.addEventListener("click", () => {
     selectChannel(button.dataset.select);
@@ -142,6 +144,7 @@ function deleteChannel(code) {
   if (!channel || !window.confirm(`Delete “${channel.name}” from this device?`)) return;
   const wasCurrent = state.current?.code === code;
   stopMonitor(code);
+  if (editingCode === code) setAddMode(false);
   state.channels = state.channels.filter((item) => item.code !== code);
   if (!state.channels.length) state.channels.push(withKey({ name: "My channel", code: newCode() }));
   saveChannels();
@@ -1089,7 +1092,14 @@ $("#account-done").addEventListener("click", () => $("#account-dialog").close())
 
 const dialog = $("#channel-dialog");
 let addJoining = false;
+var editingCode = null; // var: renderChannelManager may run before this line
 function setAddMode(join) {
+  editingCode = null;
+  $("#channel-form-title").textContent = "Add a channel";
+  $("#add-mode-tabs").hidden = false;
+  $("#edit-note").hidden = true;
+  $("#new-channel-code-caption").textContent = "Invite code";
+  $("#channel-cancel").textContent = "Close";
   addJoining = join;
   $("#add-mode-create").setAttribute("aria-selected", String(!join));
   $("#add-mode-join").setAttribute("aria-selected", String(join));
@@ -1097,6 +1107,53 @@ function setAddMode(join) {
   $("#new-channel-name").placeholder = join ? "Optional · shown on your radio" : "Family group";
   $("#channel-ok").textContent = join ? "Join channel" : "Create channel";
   if (!join) $("#new-channel-code").value = "";
+}
+function startEditChannel(code) {
+  const channel = state.channels.find((c) => c.code === code);
+  if (!channel) return;
+  setAddMode(true);
+  editingCode = code;
+  addJoining = false;
+  $("#channel-form-title").textContent = `Edit channel ${String(state.channels.indexOf(channel) + 1).padStart(2, "0")}`;
+  $("#add-mode-tabs").hidden = true;
+  $("#new-channel-code-label").hidden = false;
+  $("#new-channel-code-caption").textContent = "Channel code";
+  $("#edit-note").hidden = false;
+  $("#new-channel-name").placeholder = "Channel name";
+  $("#new-channel-name").value = channel.name;
+  $("#new-channel-code").value = channel.code;
+  $("#channel-ok").textContent = "Save changes";
+  $("#channel-cancel").textContent = "Cancel edit";
+  renderChannelManager();
+  $("#new-channel-name").focus();
+}
+// Rename (stays on this device) or move a saved channel to another code (another room on the server).
+function saveChannelEdit() {
+  const channel = state.channels.find((c) => c.code === editingCode);
+  if (!channel) return;
+  const name = $("#new-channel-name").value.trim().slice(0, 28) || channel.name;
+  const code = cleanCode($("#new-channel-code").value);
+  if (!code || code.replace(/-/g, "").length < 6) { notify("Channel codes are at least 6 characters."); return false; }
+  if (code !== channel.code && state.channels.some((c) => c.code === code)) { notify("You already have a channel with that code."); return false; }
+  const oldCode = channel.code;
+  const wasCurrent = state.current?.code === oldCode;
+  channel.name = name;
+  if (code !== oldCode) {
+    stopMonitor(oldCode);
+    channel.code = code;
+    if (localStorage.getItem("talkwave-last-channel") === oldCode) localStorage.setItem("talkwave-last-channel", code);
+  }
+  saveChannels();
+  editingCode = null;
+  if (wasCurrent) {
+    state.current = null;
+    selectChannel(code); // reconnects when the code changed; refreshes the name on the display
+  } else {
+    syncMonitors();
+    renderChannels();
+  }
+  notify(code !== oldCode ? `${name} now uses code ${code}.` : `Renamed to ${name}.`);
+  return true;
 }
 $("#add-mode-create").addEventListener("click", () => setAddMode(false));
 $("#add-mode-join").addEventListener("click", () => { setAddMode(true); $("#new-channel-code").focus(); });
@@ -1108,10 +1165,17 @@ $("#add-channel").addEventListener("click", () => {
   dialog.showModal();
   document.activeElement?.blur();
 });
-$("#channel-cancel").addEventListener("click", () => dialog.close("cancel"));
+$("#channel-cancel").addEventListener("click", () => {
+  if (editingCode) { setAddMode(false); renderChannelManager(); return; } // leave edit mode, keep the screen open
+  dialog.close("cancel");
+});
 $("#channel-form").addEventListener("submit", (event) => {
   event.preventDefault();
   document.activeElement?.blur();
+  if (editingCode) {
+    if (saveChannelEdit()) { setAddMode(false); renderChannelManager(); }
+    return;
+  }
   dialog.close("ok");
 });
 dialog.addEventListener("close", () => {

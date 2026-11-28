@@ -8,7 +8,7 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, 
 
 ## Features
 
-- **Channels (CHNL key):** one even list of your channels (number, name, code, TALK/LISTEN, delete) and an **Add a channel** switch for **Create new** or **Join with code**. Share with the INVITE key.
+- **Channels (CHNL key):** one even list of your channels (number, name, code, TALK/LISTEN, ✎ edit, delete; edit renames a channel or moves it to another code) and an **Add a channel** switch for **Create new** or **Join with code**. Share with the INVITE key.
 - **Sign-in required:** Google or email and password. On Android, Google sign-in uses the system account sheet; returning accounts sign in with one tap, and **Cancel** opens the full account list. On the web, Google sign-in fills your display name from your Google profile.
 - **Instant push-to-talk:** after a transmission the mic stays muted (nothing is sent) for 2 minutes, so the next press goes live in about 10 ms. Voice uses 10 ms Opus packets with error correction. See [voice and background](docs/voice-and-background.md).
 - **Listens with the screen off (Android):** a foreground "Radio on" notification, wake and Wi-Fi locks, and an inaudible keep-awake tone keep the channel connected while the phone is locked.

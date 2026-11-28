@@ -159,13 +159,14 @@
           </div>
         </section>
         <section class="channel-add" aria-label="Add a channel">
-          <h3>Add a channel</h3>
-          <div class="segmented" role="tablist">
+          <h3 id="channel-form-title">Add a channel</h3>
+          <div class="segmented" role="tablist" id="add-mode-tabs">
             <button type="button" role="tab" id="add-mode-create" aria-selected="true">Create new</button>
             <button type="button" role="tab" id="add-mode-join" aria-selected="false">Join with code</button>
           </div>
           <label>Channel name<input id="new-channel-name" maxlength="28" placeholder="Family group" autocomplete="off" /></label>
-          <label id="new-channel-code-label" hidden>Invite code<input id="new-channel-code" maxlength="24" placeholder="e.g. k7p2-x9qa" autocomplete="off" autocapitalize="off" /></label>
+          <label id="new-channel-code-label" hidden><span id="new-channel-code-caption">Invite code</span><input id="new-channel-code" maxlength="24" placeholder="e.g. k7p2-x9qa" autocomplete="off" autocapitalize="off" /></label>
+          <p class="edit-note" id="edit-note" hidden>Changing the code moves you to a different channel: share the new code so others can join it.</p>
         </section>
         <div class="dialog-actions even"><button type="button" value="cancel" class="ghost" id="channel-cancel">Close</button><button type="submit" value="ok" id="channel-ok">Create channel</button></div>
       </form>
