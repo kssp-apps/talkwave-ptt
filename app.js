@@ -16,6 +16,8 @@ if (window.Capacitor?.isNativePlatform?.()) {
 const audioRoute = window.Capacitor?.Plugins?.AudioRoute;
 if (audioRoute) document.documentElement.classList.add("has-audio-route");
 const backend = window.talkwaveBackend;
+const offlineRadio = window.Capacitor?.Plugins?.OfflineRadio;
+const nfcPairing = window.Capacitor?.Plugins?.NfcPairing;
 const $ = (selector) => document.querySelector(selector);
 const radio = $("#radio");
 const ptt = $("#ptt");
@@ -24,17 +26,24 @@ const MAX_TALK_SECONDS = 60;
 
 const state = {
   name: localStorage.getItem("talkwave-display-name") || config.displayName || "Guest",
+  setupComplete: false,
   channels: loadChannels(),
   current: null,
   members: [],
   talkers: new Map(), // senderId -> { name, at, timer }
   mode: "idle", // idle | connecting | talking
+  offlineMode: false,
+  offlineStarting: false,
+  offlineStatus: "off",
+  roomLocked: false,
+  roomAdmin: false,
+  connectionBlockedCode: null,
   holding: false,
   spaceDown: false,
   beeps: localStorage.getItem("talkwave-beeps") !== "off",
   stream: null,
   talkStarted: 0,
-  power: localStorage.getItem("talkwave-power") !== "off",
+  power: localStorage.getItem("talkwave-restore-radio") !== "off" && localStorage.getItem("talkwave-power") !== "off",
   ticker: null,
   meter: null,
 };
@@ -48,6 +57,7 @@ function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 function initial(name) { return escapeHTML((String(name).trim()[0] || "G").toUpperCase()); }
+function memberName(member) { return String(member?.name || "Guest"); }
 function notify(message) {
   const toast = $("#toast");
   toast.textContent = message;
@@ -85,13 +95,46 @@ function saveChannels() { localStorage.setItem("talkwave-channels", JSON.stringi
 function renderChannels() {
   const index = state.channels.findIndex((c) => c.code === state.current?.code);
   $("#ch-num").textContent = String(index + 1).padStart(2, "0");
+  renderChannelManager();
   const list = $("#console-channels");
   if (!list) return;
   list.innerHTML = state.channels.map((c, i) => {
     const current = c.code === state.current?.code;
-    return `<li><button data-code="${escapeHTML(c.code)}" aria-current="${current}"><span class="num">${String(i + 1).padStart(2, "0")}</span><span>${escapeHTML(c.name)}</span>${current && state.talkers.size ? '<span class="live" aria-label="live"></span>' : ""}<span class="code">${escapeHTML(c.code)}</span></button></li>`;
+    return `<li><button data-code="${escapeHTML(c.code)}" aria-current="${current}"><span class="num">${String(i + 1).padStart(2, "0")}</span><span>${escapeHTML(c.name)}</span>${current && state.talkers.size ? '<span class="live" aria-label="live"></span>' : ""}<span class="code">${escapeHTML(c.code)}</span><span class="remove-channel" data-delete="${escapeHTML(c.code)}" role="button" tabindex="0" aria-label="Delete ${escapeHTML(c.name)}">×</span></button></li>`;
   }).join("");
-  list.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => selectChannel(b.dataset.code)));
+  list.querySelectorAll("button[data-code]").forEach((b) => b.addEventListener("click", (event) => {
+    const remove = event.target.closest("[data-delete]");
+    if (remove) { event.stopPropagation(); deleteChannel(remove.dataset.delete); return; }
+    selectChannel(b.dataset.code);
+  }));
+  list.querySelectorAll("[data-delete]").forEach((button) => button.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); deleteChannel(button.dataset.delete); }
+  }));
+}
+
+function renderChannelManager() {
+  const list = $("#manage-channels");
+  if (!list) return;
+  list.innerHTML = state.channels.map((channel) => `<li><button type="button" class="saved-channel" data-select="${escapeHTML(channel.code)}" aria-current="${channel.code === state.current?.code}">${escapeHTML(channel.name)}<small>${escapeHTML(channel.code)}</small></button><button type="button" class="saved-channel-delete" data-delete="${escapeHTML(channel.code)}" aria-label="Delete ${escapeHTML(channel.name)}">×</button></li>`).join("");
+  list.querySelectorAll("[data-select]").forEach((button) => button.addEventListener("click", () => {
+    selectChannel(button.dataset.select);
+    if (dialog.open) dialog.close("selected");
+  }));
+  list.querySelectorAll("[data-delete]").forEach((button) => button.addEventListener("click", () => deleteChannel(button.dataset.delete)));
+}
+
+function deleteChannel(code) {
+  const channel = state.channels.find((item) => item.code === code);
+  if (!channel || !window.confirm(`Delete “${channel.name}” from this device?`)) return;
+  const wasCurrent = state.current?.code === code;
+  state.channels = state.channels.filter((item) => item.code !== code);
+  if (!state.channels.length) state.channels.push({ name: "My channel", code: newCode() });
+  saveChannels();
+  if (wasCurrent) {
+    state.current = null;
+    selectChannel(state.channels[0].code);
+  } else renderChannels();
+  notify(`Deleted ${channel.name}.`);
 }
 function stepChannel(delta) {
   if (state.channels.length < 2) { notify("Only one channel. Press NEW to add or join another."); return; }
@@ -106,6 +149,9 @@ function selectChannel(code) {
   if (!channel || channel.code === state.current?.code) return;
   stopTalking();
   state.current = channel;
+  if (state.connectionBlockedCode !== code) state.connectionBlockedCode = null;
+  state.roomLocked = false;
+  state.roomAdmin = false;
   localStorage.setItem("talkwave-last-channel", code);
   state.talkers.forEach((t) => clearTimeout(t.timer));
   state.talkers.clear();
@@ -114,7 +160,8 @@ function selectChannel(code) {
   $("#channel-code").textContent = channel.code;
   renderChannels();
   render();
-  connect();
+  if (state.offlineMode) restartOfflineChannel();
+  else connect();
   if (state.power && typeof keepAlive === "function") keepAlive(true);
 }
 
@@ -142,6 +189,8 @@ function setStatus(kind, text) {
 
 function connect() {
   if (!state.power) return;
+  if (state.offlineMode) return;
+  if (state.connectionBlockedCode === state.current?.code) return;
   state.connectAt = Date.now();
   if (!backend?.configured()) {
     setStatus("warn", "Demo");
@@ -153,20 +202,129 @@ function connect() {
   backend.connect(state.current.code, state.current.name, {
     onStatus: (status) => {
       if (status === "connected") setStatus("live", "Live");
+      else if (status === "locked") setStatus("warn", "Locked");
       else if (status === "error") setStatus("warn", "Reconnecting");
     },
-    onPresence: (members) => {
+    onPresence: (members, room = {}) => {
       state.members = members;
+      state.roomLocked = Boolean(room.locked);
+      state.roomAdmin = Boolean(room.canManage);
       // A speaker who left the channel no longer holds it.
       const ids = new Set(members.map((m) => m.id));
       for (const id of [...state.talkers.keys()]) if (!ids.has(id)) releaseTalker(id);
       render();
+    },
+    onAccessDenied: (message) => {
+      state.connectionBlockedCode = state.current?.code || null;
+      state.roomLocked = true;
+      state.roomAdmin = false;
+      state.members = [];
+      setStatus("warn", "Locked");
+      render();
+      notify(message || "You can't join this channel.");
+    },
+    onRemovedFromChannel: () => {
+      state.connectionBlockedCode = state.current?.code || null;
+      state.roomAdmin = false;
+      state.members = [];
+      setStatus("warn", "Removed");
+      render();
+      notify("The channel host removed you from this channel.");
     },
     onTalking: ({ senderId, name, on, at }) => (on ? addTalker(senderId, name, at) : releaseTalker(senderId)),
     onLinks: () => renderSoon(),
     onError: (message) => notify(message),
     onVoicePlaybackBlocked: () => { state.audioBlocked = true; renderSoon(); },
   });
+}
+
+function offlineMembers(members = []) {
+  state.members = members.length ? members : [{ id: "offline-self", name: state.name, self: true }];
+  render();
+}
+async function startOfflineChannel() {
+  if (!offlineRadio || !state.current || !state.power) return;
+  await offlineRadio.start({ channelCode: state.current.code, name: state.name });
+  state.offlineMode = true;
+  state.offlineStatus = "searching";
+  offlineMembers([{ id: "offline-self", name: state.name, self: true }]);
+  setStatus("", "Nearby");
+  updateOfflineButton();
+}
+async function restartOfflineChannel() {
+  try {
+    await offlineRadio?.stop?.();
+    if (state.power) await startOfflineChannel();
+  } catch (error) {
+    state.offlineMode = false;
+    state.offlineStatus = "off";
+    updateOfflineButton();
+    setStatus("warn", "Retry");
+    notify(error.message || "Nearby mode couldn't restart for this channel.");
+    connect();
+  }
+}
+function updateOfflineButton() {
+  const button = $("#offline-radio-toggle");
+  if (!button) return;
+  button.textContent = state.offlineStarting ? "Starting nearby mode…" : state.offlineMode ? "Return to internet mode" : "Start nearby mode";
+  button.disabled = state.offlineStarting;
+  button.setAttribute("aria-pressed", String(state.offlineMode));
+}
+async function toggleOfflineMode() {
+  if (!offlineRadio) return;
+  if (!state.power) { notify("Turn the radio on before starting nearby mode."); return; }
+  if (state.offlineStarting) return;
+  if (state.offlineMode) {
+    stopTalking();
+    await offlineRadio.stop();
+    state.offlineMode = false;
+    state.offlineStatus = "off";
+    state.roomLocked = false;
+    state.roomAdmin = false;
+    state.talkers.forEach((talker) => clearTimeout(talker.timer));
+    state.talkers.clear();
+    state.members = [];
+    updateOfflineButton();
+    connect();
+    notify("Internet radio mode restored.");
+    return;
+  }
+  state.offlineStarting = true;
+  updateOfflineButton();
+  state.roomLocked = false;
+  state.roomAdmin = false;
+  stopTalking();
+  releaseMic();
+  await backend?.disconnect?.();
+  try {
+    await startOfflineChannel();
+    notify("Nearby mode on. Mobile data and internet are not used.");
+  } catch (error) {
+    state.offlineMode = false;
+    state.offlineStatus = "off";
+    updateOfflineButton();
+    notify(error.message || "Nearby mode couldn't start.");
+    connect();
+  } finally {
+    state.offlineStarting = false;
+    updateOfflineButton();
+  }
+}
+if (offlineRadio) {
+  $("#offline-radio-settings").hidden = false;
+  offlineRadio.addListener("offlineState", ({ state: status, members = [] }) => {
+    if (!state.offlineMode && status !== "off") return;
+    state.offlineStatus = status;
+    offlineMembers(members);
+    setStatus(status === "connected" ? "live" : "", "Nearby");
+  });
+  offlineRadio.addListener("offlineError", ({ message }) => notify(message || "Nearby voice encountered an error."));
+  offlineRadio.addListener("talker", ({ id, name, on }) => {
+    if (on) addTalker(id, name || "Nearby user", Date.now());
+    else releaseTalker(id);
+  });
+  $("#offline-radio-toggle").addEventListener("click", toggleOfflineMode);
 }
 
 /* ---------- who is talking ---------- */
@@ -232,15 +390,18 @@ function render() {
     $("#speaker-sub").textContent = state.audioBlocked ? "TAP SCREEN FOR SOUND" : "CHANNEL BUSY";
   } else {
     $("#speaker-name").textContent = "READY";
-    $("#speaker-sub").textContent = state.audioBlocked ? "TAP SCREEN FOR SOUND" : backend?.configured() ? "HOLD PTT TO TALK" : "DEMO · NO SERVER";
+    $("#speaker-sub").textContent = state.offlineMode
+      ? state.offlineStatus === "connected" ? "NEARBY · NO INTERNET" : "FINDING NEARBY DEVICES"
+      : state.audioBlocked ? "TAP SCREEN FOR SOUND" : backend?.configured() ? "HOLD PTT TO TALK" : "DEMO · NO SERVER";
   }
   pttLabel.textContent = state.mode === "talking" ? "ON AIR" : state.mode === "connecting" ? "WAIT" : busy ? "BUSY" : "HOLD TO TALK";
   const modeTag = $("#mode-tag");
   modeTag.textContent = state.mode === "talking" ? "TX" : "RX";
   modeTag.classList.toggle("tx", state.mode === "talking");
   $("#beep-tag").classList.toggle("off", !state.beeps);
+  $("#sounds-on").checked = state.beeps;
   // Signal bars: share of channel members with a working voice link.
-  const links = backend?.isConnected() ? backend.links() : [];
+  const links = !state.offlineMode && backend?.isConnected() ? backend.links() : [];
   const ok = links.filter((l) => l.state === "connected").length;
   const bars = !backend?.isConnected() ? 0 : links.length === 0 ? 4 : Math.max(1, Math.round((ok / links.length) * 4));
   $("#signal").className = `signal s${bars}`;
@@ -250,18 +411,32 @@ function render() {
   const talkingIds = new Set(state.talkers.keys());
   const list = $("#member-list");
   list.innerHTML = count
-    ? [...state.members].sort((a, b) => (b.self - a.self) || a.name.localeCompare(b.name)).map((m) => {
+    ? [...state.members].sort((a, b) => (Number(Boolean(b.self)) - Number(Boolean(a.self))) || memberName(a).localeCompare(memberName(b))).map((m) => {
       const speaking = talkingIds.has(m.id) || (m.self && state.mode === "talking");
-      return `<li class="${speaking ? "speaking" : ""}"><span class="avatar">${initial(m.name)}</span><span>${escapeHTML(m.name)}${m.self ? " (you)" : ""}</span><span class="tag">${speaking ? "TALKING" : linkTag(m)}</span></li>`;
+      const name = memberName(m);
+      const removeButton = state.roomAdmin && !state.offlineMode && !m.self ? `<button type="button" class="member-remove" data-remove-id="${escapeHTML(m.id)}" aria-label="Remove ${escapeHTML(name)} from channel">Remove</button>` : "";
+      return `<li class="${speaking ? "speaking" : ""}"><span class="avatar">${initial(name)}</span><span class="member-name">${escapeHTML(name)}${m.self ? " (you)" : ""}</span>${removeButton}<span class="tag">${speaking ? "TALKING" : m.admin ? "HOST" : linkTag(m)}</span></li>`;
     }).join("")
     : '<li class="empty">Nobody else is here yet. Share the invite code.</li>';
+  list.querySelectorAll("[data-remove-id]").forEach((button) => button.addEventListener("click", async () => {
+    const member = state.members.find((item) => item.id === button.dataset.removeId);
+    if (!member || !window.confirm(`Remove ${memberName(member)} from this channel?`)) return;
+    try {
+      await backend?.removeMember?.(member.id);
+      notify(`${memberName(member)} was removed from the channel.`);
+    } catch (error) { notify(error.message || "Couldn't remove that member."); }
+  }));
   $("#console-members").innerHTML = list.innerHTML;
   $("#console-count").textContent = `· ${count}`;
+  $("#room-lock-status").textContent = state.offlineMode
+    ? "Host controls are unavailable in nearby mode."
+    : !backend?.isConnected() ? "Channel controls are available when connected."
+    : state.roomLocked ? "Locked · new members can't join."
+    : "Open · members can join with the channel code.";
+  $("#room-lock-toggle").hidden = !state.roomAdmin || state.offlineMode || !backend?.isConnected();
+  $("#room-lock-toggle").textContent = state.roomLocked ? "Unlock channel" : "Lock channel";
 
   $("#me-avatar").textContent = (state.name[0] || "G").toUpperCase();
-  const toggle = $("#sound-toggle");
-  toggle.setAttribute("aria-checked", String(state.beeps));
-  toggle.textContent = "BEEP";
   renderChannels();
 }
 
@@ -352,8 +527,7 @@ function playSteps(steps) {
 
 /* ---------- microphone ---------- */
 const micLive = () => Boolean(state.stream?.getAudioTracks().some((t) => t.readyState === "live"));
-// The mic is opened once and kept attached (muted) to every voice link while the app is in the
-// foreground, so pressing the button is instant. It is fully released when the app is backgrounded.
+// Open the microphone only while transmitting. RX/listening mode never captures audio.
 let micPromise = null;
 async function getMic() {
   if (micLive()) return state.stream;
@@ -370,10 +544,6 @@ function releaseMic() {
   backend?.setMic?.(null);
   state.stream?.getTracks().forEach((t) => t.stop());
   state.stream = null;
-}
-async function warmMic() {
-  if (micLive() || document.hidden || !navigator.mediaDevices?.getUserMedia) return;
-  try { await getMic(); } catch { /* asked again on first press */ }
 }
 function startMeter(stream) {
   try {
@@ -404,12 +574,36 @@ function stopMeter() {
 
 /* ---------- push to talk ---------- */
 async function beginTalking() {
+  if (!state.setupComplete) return;
   if (state.mode !== "idle") return;
   if (!state.power) { notify("The radio is off. Tap the power button to turn it on."); return; }
   if (state.talkers.size) {
     notify(`${[...state.talkers.values()][0].name} is talking — wait for them to release.`);
     if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(60);
     return;
+  }
+  if (state.offlineMode) {
+    if (!offlineRadio) { notify("Nearby voice is available in the Android app."); return; }
+    state.holding = true;
+    state.mode = "connecting";
+    render();
+    try {
+      await offlineRadio.transmit({ on: true });
+      if (!state.holding) { await offlineRadio.transmit({ on: false }); state.mode = "idle"; render(); return; }
+      state.mode = "talking";
+      state.talkStarted = Date.now();
+      beep("start");
+      if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(30);
+      startTalkTimer();
+      render();
+      return;
+    } catch (error) {
+      state.mode = "idle";
+      state.holding = false;
+      render();
+      notify(error.message || "Couldn't start nearby microphone audio.");
+      return;
+    }
   }
   if (!navigator.mediaDevices?.getUserMedia) {
     notify("This browser can't use the microphone. Use HTTPS or the Talkwave-PTT app.");
@@ -422,7 +616,7 @@ async function beginTalking() {
   }
   try {
     const stream = await getMic();
-    if (!state.holding) { state.mode = "idle"; render(); return; }
+    if (!state.holding) { state.mode = "idle"; releaseMic(); render(); return; }
     // Go live first, before any UI work, so the first word is not lost.
     backend?.transmit?.(true);
     state.mode = "talking";
@@ -431,11 +625,7 @@ async function beginTalking() {
     if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(30);
     startMeter(stream);
     $("#speaker-sub").textContent = "0:00";
-    state.ticker = setInterval(() => {
-      const elapsed = (Date.now() - state.talkStarted) / 1000;
-      $("#speaker-sub").textContent = `${formatTime(elapsed)} · max ${formatTime(MAX_TALK_SECONDS)}`;
-      if (elapsed >= MAX_TALK_SECONDS) { stopTalking(); notify("Released automatically after 60 seconds."); }
-    }, 250);
+    startTalkTimer();
     render();
     $("#speaker-sub").textContent = `0:00 · max ${formatTime(MAX_TALK_SECONDS)}`;
   } catch (error) {
@@ -446,6 +636,15 @@ async function beginTalking() {
   }
 }
 
+function startTalkTimer() {
+  clearInterval(state.ticker);
+  state.ticker = setInterval(() => {
+    const elapsed = (Date.now() - state.talkStarted) / 1000;
+    $("#speaker-sub").textContent = `${formatTime(elapsed)} · max ${formatTime(MAX_TALK_SECONDS)}`;
+    if (elapsed >= MAX_TALK_SECONDS) { stopTalking(); notify("Released automatically after 60 seconds."); }
+  }, 250);
+}
+
 function stopTalking() {
   state.holding = false;
   if (state.mode === "idle") return;
@@ -453,7 +652,11 @@ function stopTalking() {
   state.mode = "idle";
   clearInterval(state.ticker);
   stopMeter();
-  backend?.transmit?.(false);
+  if (state.offlineMode) offlineRadio?.transmit?.({ on: false }).catch(() => {});
+  else {
+    backend?.transmit?.(false);
+    releaseMic();
+  }
   if (wasTalking) beep("end");
   render();
 }
@@ -513,12 +716,19 @@ $("#console-new").addEventListener("click", () => $("#add-channel").click());
 document.addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
   if (document.querySelector("dialog[open]") || ["INPUT", "TEXTAREA"].includes(event.target.tagName)) return;
-  const actions = { ArrowRight: () => stepChannel(1), ArrowLeft: () => stepChannel(-1), n: () => $("#add-channel").click(), i: () => $("#invite-button").click(), b: () => $("#sound-toggle").click() };
+  const actions = { ArrowRight: () => stepChannel(1), ArrowLeft: () => stepChannel(-1), n: () => $("#add-channel").click(), i: () => $("#invite-button").click(), b: () => { setBeeps(!state.beeps); if (state.beeps) beep("start"); } };
   const action = actions[event.key] || actions[event.key.toLowerCase?.()];
   if (action) { event.preventDefault(); action(); }
 });
 $("#ch-down").addEventListener("click", () => stepChannel(-1));
 $("#members-key").addEventListener("click", () => { render(); $("#members-dialog").showModal(); });
+$("#room-lock-toggle").addEventListener("click", async () => {
+  try {
+    state.roomLocked = await backend.setRoomLocked(!state.roomLocked);
+    render();
+    notify(state.roomLocked ? "Channel locked. New members can't join." : "Channel unlocked. Members can join again.");
+  } catch (error) { notify(error.message || "Couldn't change the channel lock."); }
+});
 ptt.addEventListener("keydown", (event) => { if ((event.key === "Enter") && !event.repeat) beginTalking(); });
 ptt.addEventListener("keyup", (event) => { if (event.key === "Enter") stopTalking(); });
 
@@ -541,10 +751,9 @@ document.addEventListener("visibilitychange", () => {
   stopTalking();
   releaseMic(); // never keep the microphone open in the background
 });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) warmMic(); });
-// Browsers only allow audio after a user gesture; resume on the first tap.
+// Browsers only allow audio playback after a user gesture; resume on the first tap.
 document.addEventListener("pointerdown", () => {
-  warmMic();
+  if (!state.setupComplete) return;
   backend?.resumeAudio?.();
   if (state.audioBlocked) { state.audioBlocked = false; renderSoon(); }
   audioContext?.state === "suspended" && audioContext.resume();
@@ -567,6 +776,7 @@ $("#me-button").addEventListener("click", () => {
 function setBeeps(on) {
   state.beeps = on;
   localStorage.setItem("talkwave-beeps", on ? "on" : "off");
+  $("#sounds-on").checked = on;
   render();
 }
 function renderSoundDialog() {
@@ -607,13 +817,18 @@ document.querySelectorAll("#ptt-key-choice button").forEach((button) => button.a
   notify(pttKey === "off" ? "Volume keys change the volume again." : `Volume ${pttKey} is now push-to-talk.`);
 }));
 if (audioRoute) audioRoute.setPttKey?.({ key: pttKey }).catch?.(() => {});
-$("#sound-toggle").addEventListener("click", () => {
+$("#settings-key").addEventListener("click", () => {
   renderSoundDialog();
   renderPttKey();
-  $("#sound-dialog").showModal();
+  $("#restore-radio").checked = localStorage.getItem("talkwave-restore-radio") !== "off";
+  $("#settings-dialog").showModal();
 });
 $("#sounds-on").addEventListener("change", (event) => { setBeeps(event.target.checked); if (state.beeps) beep("start"); });
-$("#sound-done").addEventListener("click", () => $("#sound-dialog").close());
+$("#restore-radio").addEventListener("change", (event) => {
+  localStorage.setItem("talkwave-restore-radio", event.target.checked ? "on" : "off");
+  notify(event.target.checked ? "Radio power will be restored on next launch." : "Radio will start off next time you open the app.");
+});
+$("#settings-done").addEventListener("click", () => $("#settings-dialog").close());
 
 $("#invite-button").addEventListener("click", async () => {
   const { name, code } = state.current;
@@ -626,6 +841,49 @@ $("#invite-button").addEventListener("click", async () => {
   } catch (error) {
     if (error.name !== "AbortError") notify(`Invite code: ${code}`);
   }
+});
+
+async function startNfcPairing(share) {
+  if (!nfcPairing || !window.Capacitor?.isNativePlatform?.()) {
+    notify("NFC channel pairing is available in the Android app.");
+    return;
+  }
+  try {
+    if (share) {
+      await nfcPairing.startSharing({ name: state.current.name, code: state.current.code });
+      notify("Ready to share. Hold phones back to back.");
+      window.setTimeout(() => nfcPairing.stop().catch(() => {}), 45000);
+    } else {
+      await nfcPairing.startScanning();
+      notify("Ready to pair. Hold phones back to back.");
+    }
+  } catch (error) {
+    notify(error.message || "NFC pairing could not start.");
+  }
+}
+$("#nfc-share").addEventListener("click", () => startNfcPairing(true));
+$("#nfc-scan").addEventListener("click", () => startNfcPairing(false));
+$("#settings-name").addEventListener("click", () => { $("#settings-dialog").close(); $("#me-button").click(); });
+$("#settings-channels").addEventListener("click", () => { $("#settings-dialog").close(); $("#add-channel").click(); });
+if (nfcPairing) {
+  $("#nfc-settings").hidden = true;
+  nfcPairing.getStatus?.().then(({ available }) => { $("#nfc-settings").hidden = !available; }).catch(() => {});
+}
+
+window.addEventListener("nfcpairingchannel", async (event) => {
+  await nfcPairing?.stop?.().catch(() => {});
+  let detail = event.detail || {};
+  if (typeof detail === "string") { try { detail = JSON.parse(detail); } catch { detail = {}; } }
+  const code = cleanCode(detail.code);
+  if (code.replace(/-/g, "").length < 6) { notify("The NFC channel details were invalid."); return; }
+  const channel = addChannel(detail.name, code);
+  $("#settings-dialog").close();
+  notify(`Joined ${channel.name} by NFC.`);
+});
+window.addEventListener("nfcpairingerror", (event) => {
+  let detail = event.detail || {};
+  if (typeof detail === "string") { try { detail = JSON.parse(detail); } catch { detail = {}; } }
+  notify(detail.message || "NFC pairing failed. Try again.");
 });
 
 const dialog = $("#channel-dialog");
@@ -653,7 +911,8 @@ dialog.addEventListener("close", () => {
 });
 
 /* ---------- start ---------- */
-(function start() {
+function startApp() {
+  state.setupComplete = true;
   const params = new URLSearchParams(location.search);
   let join = cleanCode(params.get("join"));
   if (join.replace(/-/g, "").length < 6) join = "";
@@ -666,10 +925,36 @@ dialog.addEventListener("close", () => {
     selectChannel((state.channels.find((c) => c.code === last) || state.channels[0]).code);
   }
   saveChannels();
-})();
+  if (state.power) keepAlive(true);
+  else {
+    document.documentElement.classList.add("powered-off");
+    setPower(false);
+  }
+}
 
-// If microphone access was granted before, get the mic ready right away.
-navigator.permissions?.query({ name: "microphone" }).then((status) => { if (status.state === "granted") warmMic(); }).catch(() => {});
+// Ask on each app/page launch, prefilled with the last name for quick confirmation.
+const nameSetupDialog = $("#name-setup-dialog");
+const nameSetupInput = $("#setup-name");
+nameSetupInput.value = String(localStorage.getItem("talkwave-display-name") || config.displayName || "").slice(0, 32);
+nameSetupInput.addEventListener("input", () => nameSetupInput.setCustomValidity(""));
+nameSetupDialog.addEventListener("cancel", (event) => event.preventDefault());
+$("#name-setup-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = nameSetupInput.value.trim().slice(0, 32);
+  if (!name) {
+    nameSetupInput.setCustomValidity("Enter a name to set up your radio.");
+    nameSetupInput.reportValidity();
+    return;
+  }
+  state.name = name;
+  window.TALKWAVE_DISPLAY_NAME = name;
+  localStorage.setItem("talkwave-display-name", name);
+  state.setupComplete = true;
+  nameSetupDialog.close();
+  startApp();
+});
+nameSetupDialog.showModal();
+window.setTimeout(() => { nameSetupInput.focus(); nameSetupInput.select(); }, 100);
 
 /* ---------- loudspeaker / earpiece (Android app) ---------- */
 let speakerChoice = true;
@@ -730,14 +1015,16 @@ function setPower(on, { fromNotification = false } = {}) {
   key.setAttribute("aria-pressed", String(on));
   key.setAttribute("aria-label", on ? "Turn radio off" : "Turn radio on");
   if (on) {
+    state.connectionBlockedCode = null;
     beep("in");
-    connect();
-    warmMic();
+    if (state.offlineMode) restartOfflineChannel();
+    else connect();
     keepAlive(true);
   } else {
     stopTalking();
     releaseMic();
     backend?.disconnect?.();
+    if (state.offlineMode) offlineRadio?.stop?.();
     state.talkers.forEach((t) => clearTimeout(t.timer));
     state.talkers.clear();
     state.members = [];
@@ -752,19 +1039,15 @@ $("#power-key").addEventListener("click", () => {
   notify(state.power ? "Radio on." : "Radio off. You won't hear the channel until you turn it on.");
 });
 // "Turn off" pressed in the Android notification.
-window.addEventListener("poweroff", () => { if (state.power) setPower(false, { fromNotification: true }); notify("Radio turned off."); });
+window.addEventListener("poweroff", () => { if (!state.setupComplete) return; if (state.power) setPower(false, { fromNotification: true }); notify("Radio turned off."); });
 // Stay connected: reconnect after the network comes back or when the app returns to the screen.
 function ensureConnected() {
   // Give a connection attempt 20 s before retrying.
-  if (state.power && backend?.configured() && !backend.isConnected() && Date.now() - (state.connectAt || 0) > 20000) connect();
+  if (state.setupComplete && state.power && backend?.configured() && !backend.isConnected() && Date.now() - (state.connectAt || 0) > 20000) connect();
 }
 window.addEventListener("online", ensureConnected);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) ensureConnected(); });
 setInterval(ensureConnected, 15000);
-// Apply the saved power state on launch.
-if (state.power) keepAlive(true);
-else { document.documentElement.classList.add("powered-off"); setPower(false); }
-
 /* ---------- web: speaker on / mute (browsers can't pick the earpiece) ---------- */
 if (!audioRoute) {
   let speakerOn = localStorage.getItem("talkwave-speaker") !== "off";

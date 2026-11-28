@@ -60,25 +60,28 @@
           <tr><td>Channel names and invite codes</td><td>Stored on your device. The code is used to join that channel's live session</td><td>Until you remove the app or clear its data</td></tr>
           <tr><td>Your voice (only while you hold push-to-talk)</td><td>Sent live, encrypted, to the other people in the channel — directly, or through a relay when networks block direct connections</td><td>Not stored anywhere</td></tr>
           <tr><td>"Who's online" and "who's talking"</td><td>Shared live with people in the same channel</td><td>Only while you're connected</td></tr>
-          <tr><td>Network addresses (IP addresses)</td><td>Needed to connect devices; visible to the services below and to people you talk with directly</td><td>Short-lived service logs only</td></tr>
+          <tr><td>Network addresses (IP addresses)</td><td>Needed to connect devices; visible to the services below and to people you talk with directly</td><td>Handled under each provider's retention and logging policies</td></tr>
           <tr><td>Settings (power, beeps, speaker, side-key position)</td><td>Stored on your device only</td><td>Until you remove the app</td></tr>
         </table>
       </section>
 
       <section>
         <h2>Microphone</h2>
-        <p>The app asks for microphone access so you can talk. Audio is only sent while you hold a push-to-talk button (on screen, the side key, Space, Volume-down on Android, or a headset button). While the app is open, the microphone may stay ready so voice starts instantly, but nothing is transmitted until you press. In the web app and on iPhone the microphone is released when the app goes to the background.</p>
+        <p>The web app and Capacitor Android app do not open or retain the microphone in RX/listening mode. They request access when you first transmit, capture only while you hold push-to-talk (on screen, Space, a configured volume key, or a supported headset button), and stop capture when you release. Android Nearby mode follows the same microphone behavior and requests nearby-device access separately when you start that mode. The separate SwiftUI app has its own audio lifecycle; it keeps an inactive outgoing microphone track ready while connected and does not send audio until you transmit. Native background audio behavior depends on the operating system, app version, and device settings.</p>
       </section>
 
       <section>
         <h2>Services that help run the app</h2>
         <ul>
-          <li><b>Supabase</b> (realtime channels) — carries "who's online", "who's talking" and connection setup messages between devices. Messages are not stored.</li>
-          <li><b>Cloudflare</b> (voice relay) — forwards encrypted voice when two devices can't connect directly. The relay can't listen to the audio and doesn't keep it.</li>
+          <li><b>Supabase</b> (realtime channels and the TURN credential function) — carries presence, talk-state updates, and WebRTC connection setup messages. The app does not save chat or voice messages to a Supabase database.</li>
+          <li><b>Cloudflare</b> (TURN voice relay) — can forward encrypted WebRTC voice when two devices can't connect directly. The app does not send Cloudflare the audio in a form it can decode; provider handling and operational logs are governed by Cloudflare's policies.</li>
           <li><b>Google STUN servers</b> — help devices discover how to reach each other on the internet.</li>
+          <li><b>Google Play services Nearby Connections</b> (Android nearby mode) — discovers and connects nearby Android devices without internet. Google documents that its Nearby SDK may collect connection performance metrics and device information; users can manage Google's Usage &amp; diagnostics setting on their device.</li>
           <li><b>GitHub</b> — hosts this website, the web app and the downloads, and may keep standard server logs.</li>
         </ul>
         <p>Each service handles data under its own privacy policy.</p>
+        <p>Nearby mode is experimental and Android-only. It uses local Bluetooth, BLE, or peer-to-peer Wi-Fi radios; it does not use cellular data, Supabase Realtime, or the Cloudflare TURN relay while active. Voice is carried in encrypted Nearby Connections payloads and is not stored by Talkwave.</p>
+        <p>On NFC enabled Android phones, the NFC pairing option transfers the selected channel name and invite code directly between the two phones. Talkwave does not receive this NFC exchange.</p>
       </section>
 
       <section>

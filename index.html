@@ -59,8 +59,8 @@
           <button class="key key-fn" id="add-channel" aria-label="New or join channel">NEW</button>
           <button class="key key-fn" id="members-key" aria-label="Show members">USERS</button>
           <button class="key key-fn" id="invite-button" aria-label="Invite">INVITE</button>
-          <button class="key key-fn" id="sound-toggle" role="switch" aria-checked="true">BEEP</button>
           <button class="key key-fn" id="speaker-toggle" role="switch" aria-checked="true" aria-label="Loudspeaker">SPKR</button>
+          <button class="key key-fn settings-key" id="settings-key" aria-label="Open settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.28 7.28 0 0 0-1.63-.94l-.36-2.54a.49.49 0 0 0-.49-.42h-3.84a.49.49 0 0 0-.49.42L9.18 5.32a7.28 7.28 0 0 0-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.63 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.05.3-.08.61-.08.94s.03.64.08.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.61.22l2.39-.96c.5.39 1.04.7 1.63.94l.36 2.54c.04.24.24.42.49.42h3.84c.25 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.55 1.63-.94l2.39.96c.22.09.48 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg></button>
         </div>
 
         <button class="ptt" id="ptt" aria-label="Hold to talk">
@@ -69,6 +69,15 @@
           <span class="ptt-hint">SPACE</span>
         </button>
       </div>
+
+      <dialog id="name-setup-dialog" class="name-setup-dialog">
+        <form id="name-setup-form">
+          <h2>Set up your radio</h2>
+          <p>Choose the name people will see when you join a channel.</p>
+          <label for="setup-name">Your name<input id="setup-name" name="name" maxlength="32" autocomplete="nickname" autocapitalize="words" required /></label>
+          <div class="dialog-actions"><button type="submit" id="name-setup-continue">Continue</button></div>
+        </form>
+      </dialog>
 
       <aside class="console" aria-label="Channel console">
         <section class="panel">
@@ -84,7 +93,7 @@
           <h2>Keyboard</h2>
           <p><kbd>Space</kbd> hold to talk</p>
           <p><kbd>←</kbd> <kbd>→</kbd> change channel</p>
-          <p><kbd>N</kbd> new channel · <kbd>I</kbd> invite · <kbd>B</kbd> sounds</p>
+          <p><kbd>N</kbd> new channel · <kbd>I</kbd> invite · <kbd>B</kbd> sound effects</p>
           <p class="site-links"><a href="download/">Get the apps</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a></p>
         </section>
       </aside>
@@ -92,6 +101,10 @@
       <dialog id="members-dialog" class="members">
         <form method="dialog">
           <div class="members-head"><span>IN CHANNEL</span><button value="close" class="close">✕</button></div>
+          <div class="room-controls" id="room-controls">
+            <span id="room-lock-status">Channel status unavailable</span>
+            <button type="button" id="room-lock-toggle" hidden>Lock channel</button>
+          </div>
           <ul class="member-list" id="member-list"></ul>
           <p class="site-links"><a href="download/">Get the apps</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a></p>
         </form>
@@ -103,25 +116,52 @@
     <dialog id="channel-dialog">
       <form method="dialog" id="channel-form">
         <h2>New or join channel</h2>
+        <section class="channel-manager" aria-label="Saved channels">
+          <h3>Saved channels</h3>
+          <ul id="manage-channels"></ul>
+        </section>
         <label>Channel name<input id="new-channel-name" maxlength="28" placeholder="Family group" autocomplete="off" /></label>
         <label>Invite code <small>(leave empty to create a new private code)</small><input id="new-channel-code" maxlength="24" placeholder="e.g. k7p2-x9qa" autocomplete="off" autocapitalize="off" /></label>
         <div class="dialog-actions"><button type="button" value="cancel" class="ghost" id="channel-cancel">Cancel</button><button type="submit" value="ok" id="channel-ok">Save</button></div>
       </form>
     </dialog>
 
-    <dialog id="sound-dialog" class="sound-dialog">
+    <dialog id="settings-dialog" class="settings-dialog">
       <form method="dialog">
-        <h2>Radio settings</h2>
-        <label class="switch-row"><span>Beeps on</span><input type="checkbox" id="sounds-on" /></label>
-        <small>Tap a sound to hear it and use it.</small>
-        <fieldset class="ptt-key-choice" id="ptt-key-choice">
-          <legend>Hardware PTT button</legend>
+        <h2>Settings</h2>
+        <details class="settings-section" open>
+          <summary>Audio</summary>
+          <label class="switch-row"><span>Radio sound effects</span><input type="checkbox" id="sounds-on" /></label>
+          <small>Play a tone when the radio starts, stops, or changes channel.</small>
+          <details class="tone-options"><summary>Customize radio tones</summary><div id="sound-groups"></div></details>
+        </details>
+        <details class="settings-section ptt-key-choice" id="ptt-key-choice">
+          <summary>Push to talk</summary>
+          <small>Choose which volume key holds the talk button while the app is open.</small>
           <button type="button" data-key="down">Volume down</button>
           <button type="button" data-key="up">Volume up</button>
           <button type="button" data-key="off">Off</button>
-        </fieldset>
-        <div id="sound-groups"></div>
-        <div class="dialog-actions"><button type="button" id="sound-done">Done</button></div>
+        </details>
+        <details class="settings-section" id="offline-radio-settings" hidden>
+          <summary>Nearby voice · Android</summary>
+          <button type="button" id="offline-radio-toggle">Start nearby mode</button>
+          <small>Talk to nearby Android phones without mobile data or internet. Bluetooth and nearby-device access are requested when you start.</small>
+        </details>
+        <details class="settings-section" id="nfc-settings" hidden>
+          <summary>Pair a channel · NFC</summary>
+          <small>Share this channel with another NFC enabled Android phone.</small>
+          <div class="settings-actions"><button type="button" id="nfc-share">Share current channel</button><button type="button" id="nfc-scan">Scan to join a channel</button></div>
+        </details>
+        <details class="settings-section">
+          <summary>Profile & channels</summary>
+          <div class="settings-actions"><button type="button" id="settings-name">Change display name</button><button type="button" id="settings-channels">Manage saved channels</button></div>
+        </details>
+        <details class="settings-section">
+          <summary>Startup</summary>
+          <label class="switch-row"><span>Restore radio power on launch</span><input type="checkbox" id="restore-radio" /></label>
+          <small>When enabled, the app restores the radio’s last on or off state when it opens.</small>
+        </details>
+        <div class="dialog-actions"><button type="button" id="settings-done">Done</button></div>
       </form>
     </dialog>
 

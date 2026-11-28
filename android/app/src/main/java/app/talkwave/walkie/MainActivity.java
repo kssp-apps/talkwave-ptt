@@ -9,6 +9,10 @@ import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.nfc.NfcAdapter;
+import android.nfc.Tag;
+import android.content.ComponentName;
+import android.nfc.cardemulation.CardEmulation;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -21,6 +25,7 @@ public class MainActivity extends BridgeActivity {
     private AudioManager audioManager;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private static MainActivity instance;
+    private NfcAdapter nfcAdapter;
 
     // Lets the background service talk to the app (e.g. "Turn off" from the notification).
     static void notifyApp(String event) {
@@ -33,16 +38,43 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AudioRoutePlugin.class);
+        registerPlugin(OfflineRadioPlugin.class);
+        registerPlugin(NfcPairingPlugin.class);
         super.onCreate(savedInstanceState);
         setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         audioManager.registerAudioDeviceCallback(deviceCallback, handler);
         setUpBluetoothButton();
         instance = this;
+        nfcAdapter = NfcAdapter.getDefaultAdapter(this);
         // Android 13+: allow the "Talkwave-PTT is on" notification.
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 42);
         }
+    }
+
+    void startNfcReader() {
+        if (nfcAdapter == null) return;
+        nfcAdapter.enableReaderMode(this, tag -> {
+            stopNfcReader();
+            NfcPairingPlugin.readTag(tag, this);
+        }, NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, null);
+    }
+
+    void stopNfcReader() {
+        if (nfcAdapter != null) nfcAdapter.disableReaderMode(this);
+    }
+
+    void emitNfcChannel(String name, String code) {
+        handler.post(() -> {
+            if (getBridge() != null) getBridge().triggerWindowJSEvent("nfcpairingchannel", "{\"name\":" + org.json.JSONObject.quote(name) + ",\"code\":" + org.json.JSONObject.quote(code) + "}");
+        });
+    }
+
+    void emitNfcError(String message) {
+        handler.post(() -> {
+            if (getBridge() != null) getBridge().triggerWindowJSEvent("nfcpairingerror", "{\"message\":" + org.json.JSONObject.quote(message) + "}");
+        });
     }
 
     @Override

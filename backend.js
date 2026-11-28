@@ -1,7 +1,6 @@
 // Talkwave-PTT realtime + voice engine.
 // Supabase Realtime carries presence, "who is talking" and WebRTC signalling; voice flows peer to peer.
-// For instant push-to-talk the microphone track stays attached to every peer link while the app is open,
-// and pressing the button only flips track.enabled (silence <-> live audio). No renegotiation on press.
+// The microphone is attached only during push-to-talk and detached again in RX mode.
 (() => {
   const config = window.TALKWAVE_CONFIG || {};
   const STUN_SERVERS = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
@@ -48,6 +47,9 @@
   let callbacks = {};
   let sdkPromise;
   let roomConnected = false;
+  let roomLocked = false;
+  let roomOwnerId = null;
+  let ownOnlineAt = null;
   let micTrack = null; // attached to all peers; enabled only while transmitting
   let transmitting = false;
   let talkStartedAt = 0;
@@ -60,6 +62,34 @@
   // Plain string comparison (same rule in the Swift app).
   const shouldOffer = (peerId) => clientId > peerId;
   const isPresent = (id) => Boolean(activeChannel?.presenceState()[id]);
+
+  function roomSnapshot(channel = activeChannel) {
+    const entries = Object.entries(channel?.presenceState?.() || {}).map(([id, metas]) => {
+      const meta = metas?.[0] || {};
+      const time = Date.parse(meta.online_at || "");
+      return { id, meta, time: Number.isFinite(time) ? time : Number.MAX_SAFE_INTEGER };
+    }).sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+    const owner = entries[0] || null;
+    return { entries, ownerId: owner?.id || null, locked: Boolean(owner?.meta?.room_locked) };
+  }
+
+  function presencePayload() {
+    return { name: String(window.TALKWAVE_DISPLAY_NAME || "Guest").slice(0, 32), online_at: ownOnlineAt, room_locked: roomLocked };
+  }
+
+  async function denyJoin(channel, message) {
+    if (channel !== activeChannel) return;
+    roomConnected = false;
+    clearInterval(watchdog);
+    activeChannel = undefined;
+    callbacks.onStatus?.("locked");
+    callbacks.onAccessDenied?.(message);
+    if (client) await client.removeChannel(channel);
+  }
+
+  function publishPresence(channel = activeChannel) {
+    if (channel && channel === activeChannel && roomConnected) channel.track(presencePayload()).catch(() => {});
+  }
 
   function loadSdk() {
     if (window.supabase?.createClient) return Promise.resolve(window.supabase);
@@ -265,6 +295,9 @@
   /* ---------- channel ---------- */
   async function disconnect() {
     roomConnected = false;
+    roomLocked = false;
+    roomOwnerId = null;
+    ownOnlineAt = null;
     clearInterval(watchdog);
     [...peers.keys()].forEach(dropPeer);
     heldSignals = [];
@@ -305,22 +338,48 @@
           });
         })
         .on("broadcast", { event: "rtc-signal" }, ({ payload }) => receiveSignal(payload))
+        .on("broadcast", { event: "room-control" }, ({ payload }) => {
+          if (!payload || payload.senderId !== roomSnapshot(channel).ownerId || channel !== activeChannel) return;
+          roomOwnerId = payload.senderId;
+          roomLocked = Boolean(payload.locked);
+          publishPresence(channel);
+        })
+        .on("broadcast", { event: "remove-member" }, async ({ payload }) => {
+          if (!payload || channel !== activeChannel || payload.senderId !== roomSnapshot(channel).ownerId || payload.targetId !== clientId) return;
+          callbacks.onRemovedFromChannel?.();
+          await disconnect();
+        })
         .on("presence", { event: "sync" }, () => {
           if (channel !== activeChannel) return;
-          const state = channel.presenceState();
-          const members = Object.entries(state).map(([id, metas]) => ({ id, name: String(metas[0]?.name || "Guest").slice(0, 32), self: id === clientId }));
-          callbacks.onPresence?.(members);
-          syncPeers();
+          const snapshot = roomSnapshot(channel);
+          const previousOwnerId = roomOwnerId;
+          roomOwnerId = snapshot.ownerId;
+          if (!previousOwnerId || previousOwnerId === snapshot.ownerId) roomLocked = snapshot.locked;
+          const members = snapshot.entries.map(({ id, meta }) => ({ id, name: String(meta.name || "Guest").slice(0, 32), self: id === clientId, admin: id === snapshot.ownerId }));
+          callbacks.onPresence?.(members, { ownerId: snapshot.ownerId, locked: roomLocked, canManage: snapshot.ownerId === clientId });
+          if (roomConnected) syncPeers();
         })
         .subscribe(async (status, error) => {
           if (channel !== activeChannel) return; // late callback from a room we left
           if (status === "SUBSCRIBED") {
-            roomConnected = true;
-            callbacks.onStatus?.("connected");
-            clearInterval(watchdog);
-            watchdog = setInterval(checkLinks, 2000);
+            const snapshot = roomSnapshot(channel);
+            roomOwnerId = snapshot.ownerId;
+            roomLocked = snapshot.locked;
+            if (snapshot.locked && snapshot.ownerId) {
+              await denyJoin(channel, "This channel is locked by its host.");
+              return;
+            }
+            ownOnlineAt = new Date().toISOString();
             try {
-              await channel.track({ name: window.TALKWAVE_DISPLAY_NAME || "Guest", online_at: new Date().toISOString() });
+              await channel.track(presencePayload());
+              if (channel !== activeChannel) return;
+              roomConnected = true;
+              callbacks.onStatus?.("connected");
+              clearInterval(watchdog);
+              watchdog = setInterval(checkLinks, 2000);
+              const afterTrack = roomSnapshot(channel);
+              callbacks.onPresence?.(afterTrack.entries.map(({ id, meta }) => ({ id, name: String(meta.name || "Guest").slice(0, 32), self: id === clientId, admin: id === afterTrack.ownerId })), { ownerId: afterTrack.ownerId, locked: roomLocked, canManage: afterTrack.ownerId === clientId });
+              syncPeers();
             } catch (trackError) {
               callbacks.onError?.(trackError.message || "Couldn’t join the room presence.");
             }
@@ -338,8 +397,27 @@
     }
   }
 
+  async function setRoomLocked(locked) {
+    if (!activeChannel || !roomConnected) throw new Error("Join the channel before changing its lock.");
+    const channel = activeChannel;
+    if (roomSnapshot(channel).ownerId !== clientId) throw new Error("Only the channel host can change its lock.");
+    roomLocked = Boolean(locked);
+    await channel.track(presencePayload());
+    await channel.send({ type: "broadcast", event: "room-control", payload: { senderId: clientId, locked: roomLocked } });
+    return roomLocked;
+  }
+
+  async function removeMember(targetId) {
+    if (!activeChannel || !roomConnected) throw new Error("Join the channel before removing a member.");
+    const channel = activeChannel;
+    const snapshot = roomSnapshot(channel);
+    if (snapshot.ownerId !== clientId) throw new Error("Only the channel host can remove members.");
+    if (!targetId || targetId === clientId || !snapshot.entries.some(({ id }) => id === targetId)) throw new Error("That member is no longer in the channel.");
+    await channel.send({ type: "broadcast", event: "remove-member", payload: { senderId: clientId, targetId } });
+  }
+
   /* ---------- microphone and talking ---------- */
-  // Attach (or detach with null) the microphone to every link. The track stays muted until transmit(true).
+  // Attach during transmission, or detach completely in RX mode.
   async function setMic(stream) {
     const track = stream?.getAudioTracks()[0] || null;
     if (track) track.enabled = transmitting;
@@ -386,6 +464,8 @@
     configured,
     connect,
     disconnect,
+    setRoomLocked,
+    removeMember,
     setMic,
     transmit,
     setAudible,
