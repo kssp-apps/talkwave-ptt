@@ -127,10 +127,14 @@ function renderChannelManager() {
   list.innerHTML = state.channels.map((channel, index) => {
     const current = channel.code === state.current?.code;
     const listen = `<button type="button" class="saved-channel-listen${current ? " is-talk" : ""}" data-listen="${escapeHTML(channel.code)}" aria-pressed="${current || Boolean(channel.listen)}" ${current ? "disabled" : ""} aria-label="${current ? "You talk on this channel" : `Listen to ${escapeHTML(channel.name)} too`}">${current ? "TALK" : channel.listen ? "LISTEN ✓" : "LISTEN"}</button>`;
-    const edit = `<button type="button" class="saved-channel-edit" data-edit="${escapeHTML(channel.code)}" aria-label="Rename or change the code of ${escapeHTML(channel.name)}" title="Edit">✎</button>`;
-    return `<li class="${channel.code === editingCode ? "editing" : ""}"><button type="button" class="saved-channel" data-select="${escapeHTML(channel.code)}" aria-current="${current}" aria-label="Talk on ${escapeHTML(channel.name)}"><span class="ch-no">${String(index + 1).padStart(2, "0")}</span><span class="ch-text"><b>${escapeHTML(channel.name)}</b><small>${escapeHTML(channel.code)}</small></span></button>${listen}${edit}<button type="button" class="saved-channel-delete" data-delete="${escapeHTML(channel.code)}" aria-label="Delete ${escapeHTML(channel.name)}">×</button></li>`;
+    const edit = `<span class="saved-channel-edit" data-edit="${escapeHTML(channel.code)}" role="button" tabindex="0" aria-label="Rename or change the code of ${escapeHTML(channel.name)}" title="Edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25Zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z"/></svg></span>`;
+    return `<li class="${channel.code === editingCode ? "editing" : ""}"><button type="button" class="saved-channel" data-select="${escapeHTML(channel.code)}" aria-current="${current}" aria-label="Talk on ${escapeHTML(channel.name)}"><span class="ch-no">${String(index + 1).padStart(2, "0")}</span><span class="ch-text"><b>${escapeHTML(channel.name)}</b><small>${escapeHTML(channel.code)}</small></span>${edit}</button>${listen}<button type="button" class="saved-channel-delete" data-delete="${escapeHTML(channel.code)}" aria-label="Delete ${escapeHTML(channel.name)}">×</button></li>`;
   }).join("");
-  list.querySelectorAll("[data-edit]").forEach((button) => button.addEventListener("click", () => startEditChannel(button.dataset.edit)));
+  list.querySelectorAll("[data-edit]").forEach((pencil) => {
+    const edit = (event) => { event.preventDefault(); event.stopPropagation(); startEditChannel(pencil.dataset.edit); };
+    pencil.addEventListener("click", edit);
+    pencil.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") edit(event); });
+  });
   list.querySelectorAll("[data-listen]").forEach((button) => button.addEventListener("click", () => toggleListen(button.dataset.listen)));
   list.querySelectorAll("[data-select]").forEach((button) => button.addEventListener("click", () => {
     selectChannel(button.dataset.select);
