@@ -14,6 +14,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import com.google.android.gms.nearby.Nearby;
 import com.google.android.gms.nearby.connection.AdvertisingOptions;
 import com.google.android.gms.nearby.connection.ConnectionInfo;
@@ -105,7 +106,7 @@ public class OfflineRadioPlugin extends Plugin {
     public void start(PluginCall call) {
         String nearbyPermission = Build.VERSION.SDK_INT >= 33 ? "nearbyT" : Build.VERSION.SDK_INT >= 31 ? "nearbyS" : Build.VERSION.SDK_INT >= 29 ? "nearbyQ" : "nearbyLegacy";
         if (getPermissionState(nearbyPermission) != PermissionState.GRANTED) {
-            requestPermissionForAlias(nearbyPermission, call, "start");
+            requestPermissionForAlias(nearbyPermission, call, "startPermissionResult");
             return;
         }
         String code = call.getString("channelCode", "").trim().toLowerCase();
@@ -133,10 +134,24 @@ public class OfflineRadioPlugin extends Plugin {
                 }).addOnFailureListener(error -> { stopNetwork(); call.reject("Nearby radio couldn't start: " + error.getMessage()); });
     }
 
+    @PermissionCallback
+    private void startPermissionResult(PluginCall call) {
+        String alias = Build.VERSION.SDK_INT >= 33 ? "nearbyT" : Build.VERSION.SDK_INT >= 31 ? "nearbyS" : Build.VERSION.SDK_INT >= 29 ? "nearbyQ" : "nearbyLegacy";
+        if (getPermissionState(alias) == PermissionState.GRANTED) start(call);
+        else call.reject("Nearby devices permission is needed for nearby mode.");
+    }
+
+    @PermissionCallback
+    private void transmitPermissionResult(PluginCall call) {
+        if (getPermissionState("microphone") == PermissionState.GRANTED) transmit(call);
+        else call.reject("Microphone permission is needed to talk.");
+    }
+
     @PluginMethod
     public void stop(PluginCall call) {
         stopNetwork();
         stopAudio();
+        stopPlayer();
         JSObject result = new JSObject(); result.put("state", "off"); call.resolve(result); emitState("off");
     }
 
@@ -145,7 +160,7 @@ public class OfflineRadioPlugin extends Plugin {
         boolean on = call.getBoolean("on", false);
         if (on && client == null) { call.reject("Start nearby mode first."); return; }
         if (on && getPermissionState("microphone") != PermissionState.GRANTED) {
-            requestPermissionForAlias("microphone", call, "transmit");
+            requestPermissionForAlias("microphone", call, "transmitPermissionResult");
             return;
         }
         if (on) {
@@ -224,10 +239,9 @@ public class OfflineRadioPlugin extends Plugin {
             JSObject event = new JSObject(); event.put("id", who); event.put("name", speakers.getOrDefault(who, "Guest")); event.put("on", kind == 2);
             notifyListeners("talker", event);
         } else if (kind == 1 && body.length > 0) {
-            ensurePlayer();
             byte[] pcm = new byte[body.length * 2];
             for (int i = 0; i < body.length; i++) { short sample = decodeMuLaw(body[i]); pcm[i * 2] = (byte) sample; pcm[i * 2 + 1] = (byte) (sample >> 8); }
-            if (player != null) player.write(pcm, 0, pcm.length);
+            playPcm(pcm);
         } else return;
 
         // Explicit hop-by-hop relay makes the Nearby cluster useful beyond one direct link.
@@ -265,7 +279,10 @@ public class OfflineRadioPlugin extends Plugin {
         if (!recording.compareAndSet(false, true)) return true;
         int min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
         if (min <= 0) { recording.set(false); return false; }
-        recorder = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, FRAME_SAMPLES * 4));
+        if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) { recording.set(false); return false; }
+        try {
+            recorder = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, FRAME_SAMPLES * 4));
+        } catch (SecurityException | IllegalArgumentException error) { recorder = null; recording.set(false); return false; }
         if (recorder.getState() != AudioRecord.STATE_INITIALIZED) { recorder.release(); recorder = null; recording.set(false); return false; }
         try { recorder.startRecording(); }
         catch (Exception error) { recorder.release(); recorder = null; recording.set(false); return false; }
@@ -291,10 +308,19 @@ public class OfflineRadioPlugin extends Plugin {
     private void stopAudio() {
         recording.set(false);
         AudioRecord input = recorder; recorder = null;
-        if (input != null) { try { input.stop(); } catch (Exception ignored) { } input.release(); }
+        if (input != null) { try { input.stop(); } catch (Exception ignored) { } }
         Thread t = audioThread; audioThread = null;
         if (t != null) { t.interrupt(); try { t.join(250); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
+        if (input != null) input.release();
+    }
+
+    private synchronized void stopPlayer() {
         if (player != null) { try { player.pause(); player.flush(); player.stop(); } catch (Exception ignored) { } player.release(); player = null; }
+    }
+
+    private synchronized void playPcm(byte[] pcm) {
+        ensurePlayer();
+        if (player != null) player.write(pcm, 0, pcm.length);
     }
 
     private synchronized void ensurePlayer() {
@@ -353,5 +379,5 @@ public class OfflineRadioPlugin extends Plugin {
         return (short) ((u & 0x80) != 0 ? 0x84 - t : t - 0x84);
     }
 
-    @Override protected void handleOnDestroy() { stopNetwork(); stopAudio(); super.handleOnDestroy(); }
+    @Override protected void handleOnDestroy() { stopNetwork(); stopAudio(); stopPlayer(); super.handleOnDestroy(); }
 }
