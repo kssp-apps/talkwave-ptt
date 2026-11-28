@@ -1,3 +1,4 @@
+import AuthenticationServices
 import AVFoundation
 import Foundation
 import MediaPlayer
@@ -320,7 +321,11 @@ final class RadioModel: ObservableObject {
         signingIn = true
         defer { signingIn = false }
         do {
-            let session = try await supabase.auth.signInWithOAuth(provider: .google, redirectTo: URL(string: "talkwave-ptt://auth-callback")!)
+            // Own web-auth session: the SDK helper asserts the main actor inside a callback macOS runs on a
+            // background XPC queue, which crashes on some Macs (seen on Intel, macOS 26).
+            let start = try supabase.auth.getOAuthSignInURL(provider: .google, redirectTo: URL(string: "talkwave-ptt://auth-callback")!)
+            let callback = try await WebSignIn.run(start, scheme: "talkwave-ptt")
+            let session = try await supabase.auth.session(from: callback)
             account = session.user.email ?? "Google account"
             if name == "Guest", let full = session.user.userMetadata["full_name"]?.stringValue ?? session.user.userMetadata["name"]?.stringValue {
                 setName(full)
@@ -606,5 +611,39 @@ final class RadioModel: ObservableObject {
         toast = message
         toastTask?.cancel()
         toastTask = Task { try? await Task.sleep(for: .seconds(2.6)); if !Task.isCancelled { toast = nil } }
+    }
+}
+
+
+/// Runs ASWebAuthenticationSession and resumes on whatever queue the system calls back on.
+@MainActor
+final class WebSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private static var current: WebSignIn?
+    private var session: ASWebAuthenticationSession?
+
+    static func run(_ url: URL, scheme: String) async throws -> URL {
+        let box = WebSignIn()
+        current = box
+        defer { current = nil }
+        return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<URL, Error>) in
+            let s = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { @Sendable callback, error in
+                if let callback { cont.resume(returning: callback) }
+                else { cont.resume(throwing: error ?? NSError(domain: "WebSignIn", code: 1)) }
+            }
+            s.presentationContextProvider = box
+            s.prefersEphemeralWebBrowserSession = false
+            box.session = s
+            if !s.start() { cont.resume(throwing: NSError(domain: "WebSignIn", code: 2)) }
+        }
+    }
+
+    nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            #if os(macOS)
+            return NSApplication.shared.keyWindow ?? NSApplication.shared.windows.first ?? ASPresentationAnchor()
+            #else
+            return UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor()
+            #endif
+        }
     }
 }
