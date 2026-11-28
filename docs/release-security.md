@@ -9,8 +9,16 @@
 - Track: Google Play Console **Closed testing**
 - Release notes: `android/release-notes/en-US/default.txt`
 - Candidate bundle SHA-256: `f9c9684a3bfd2d316d2f8765a06e7ec5f5dae7ce2b118809bfe9a61634db3f1d`
-- The top-right profile control opens a focused Account panel for display-name changes, sign-in, sign-out, and account deletion. It does not open the general Settings menu. On the web, a Google sign-in also fills the display name from the Google profile; a manually renamed name remains saved until the next Google sign-in.
+- The top-right profile control opens a focused Account panel showing the current display name and an inline edit control, plus sign-in, sign-out, and account deletion. It does not open general Settings. Settings is a full-screen page with safe-area spacing and internal scrolling; the Account panel remains a compact dialog. On the web, a Google sign-in also fills the display name from the Google profile; a manually renamed name remains saved until the next Google sign-in.
 - The upload signing configuration is read from `~/.talkwave-keys/keystore.properties`. The keystore and its passwords must remain outside this repository.
+
+## UI follow-up awaiting approval
+
+- Android emulator build: version `1.3.4` (code `9`), signed APK at `android/app/build/outputs/apk/release/app-release.apk`.
+- Settings now opens as a full-screen page with a safe-area header/back button and scrolling sections. Account shows the current display name and provides an inline pencil editor.
+- The Android app refreshes its embedded WebView cache once after app upgrades so updated web assets render.
+- Google and email sign-in now confirm that Supabase can read back the signed-in session before the sign-in view closes. Empty or unavailable sessions keep the sign-in screen open with next steps instead of leaving the app in an ambiguous partial state. The browser Google callback awaits the same completion flow.
+- Shared source updates web UI too. GitHub Pages deployment is intentionally waiting for the user's approval after reviewing the emulator.
 
 Before the app build is rolled out, apply the Supabase migrations in timestamp order and deploy the matching TURN Edge Function. In particular, `20261128010000_authenticated_voice_access.sql` adds authenticated room authorization and the atomic TURN credential request limit. The Edge Function validates the bearer token with Supabase Auth and refuses anonymous sessions. Its gateway may keep JWT verification disabled; the handler performs the user check itself. Without the migration and function deployment, relay requests fail closed and use STUN fallback.
 
@@ -21,6 +29,8 @@ Before the app build is rolled out, apply the Supabase migrations in timestamp o
 - A database RPC limits TURN credential issuance to one request per account per minute across devices and function instances. TURN credentials expire after one hour. Rate-limit state is private, has row-level security enabled, and is deleted with the Auth account.
 - The client sends the current user's access token to the TURN function and completes account setup before requesting relay credentials.
 - Android's manifest disables app backup, keeps the NFC HCE service bound to the NFC system permission, and keeps the background radio service non-exported. Release signing configuration is external to the repository.
+- NFC channel pairing leaves reader mode before HCE sharing begins and stops reader mode on the Android UI thread after a tag is discovered. Both devices need NFC and HCE support, must be unlocked, and must keep Talkwave in the foreground. Android emulator images used here do not advertise NFC/HCE, so end-to-end NFC exchange requires physical devices.
+- Android clears the embedded WebView cache once when the installed app version changes, then reloads the bundled page so new UI assets cannot be hidden by a cached index page.
 
 ## Review scope and checks
 
@@ -46,6 +56,8 @@ Review the Android manifest and native services, client-side HTML construction a
 - `npm audit --omit=dev --audit-level=high` — unable to reach `registry.npmjs.org` from this environment; dependency advisory status remains unverified.
 - Credential-pattern scan of tracked source — no high-confidence private credential literals found. This is a targeted check, not a full history scan or a substitute for Gitleaks/TruffleHog.
 - Emulator check — version 1.3.3 (code 8) installed and launched on `emulator-5560`; tapping the top-right profile icon showed only the Account panel, with the signed-in test account, display-name change, sign-out, and delete actions. The emulator screenshot is `/tmp/talkwave-account-updated.png`. The second running emulator has a different signing key, so its app data was left intact.
+- UI follow-up check — version 1.3.4 (code 9) built successfully, installed as a signed update preserving emulator data, and launched on `emulator-5560`. Full-screen Settings and inline Account name editing were visually checked; screenshots: `/tmp/talkwave-settings-page3.png` and `/tmp/talkwave-name-editor.png`. `node --check app.js`, `node --check backend.js`, `npm run sync`, and `git diff --check` passed. The Android image has no NFC or HCE features, so physical phone-to-phone NFC pairing remains unverified.
+- Sign-in follow-up — the client now verifies the restored Supabase session before closing the sign-in panel for Google or email. The live Google provider and an independent email/password account were not exercised in this environment; verify them on the next closed-test build.
 - Play pre-launch checks — pending completion of Google's review process.
 - The Play Closed testing release was submitted for review; closed-test rollout is pending approval.
 

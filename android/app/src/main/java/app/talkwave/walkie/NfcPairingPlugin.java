@@ -21,16 +21,20 @@ public class NfcPairingPlugin extends Plugin {
 
     @PluginMethod public void getStatus(PluginCall call) {
         JSObject result = new JSObject();
-        result.put("available", adapter != null);
+        boolean available = adapter != null && getContext().getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_NFC_HOST_CARD_EMULATION);
+        result.put("available", available);
         result.put("enabled", adapter != null && adapter.isEnabled());
         call.resolve(result);
     }
 
     @PluginMethod public void startSharing(PluginCall call) {
         if (!ready(call)) return;
-        String name = call.getString("name", "Channel").replace("\n", " ").trim();
-        String code = call.getString("code", "").trim();
-        if (code.length() < 6) { call.reject("Channel code is invalid."); return; }
+        String name = call.getString("name", "Channel").replace("\n", " ").replace("\r", " ").trim();
+        String code = call.getString("code", "").replace("\n", "").replace("\r", "").trim();
+        if (code.replace("-", "").length() < 6) { call.reject("Channel code is invalid."); return; }
+        // Reader mode disables card emulation on this device. Always leave scan mode
+        // before advertising a channel so the phone can act as the NFC tag.
+        ((MainActivity) getActivity()).stopNfcReader();
         getContext().getSharedPreferences(ChannelHceService.PREFS, Context.MODE_PRIVATE).edit()
                 .putString("payload", name + "\n" + code)
                 .putLong("expires_at", System.currentTimeMillis() + 45_000L).apply();
@@ -50,7 +54,7 @@ public class NfcPairingPlugin extends Plugin {
     }
 
     private boolean ready(PluginCall call) {
-        if (!(getActivity() instanceof MainActivity) || adapter == null) { call.reject("This device does not have NFC."); return false; }
+        if (!(getActivity() instanceof MainActivity) || adapter == null || !getContext().getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_NFC_HOST_CARD_EMULATION)) { call.reject("NFC channel pairing needs a phone with NFC card emulation support."); return false; }
         if (!adapter.isEnabled()) { call.reject("Turn on NFC in Android settings and try again."); return false; }
         return true;
     }
@@ -60,7 +64,7 @@ public class NfcPairingPlugin extends Plugin {
         if (iso == null) { activity.emitNfcError("This NFC device cannot share a Talkwave channel."); return; }
         new Thread(() -> {
             try {
-                iso.connect(); iso.setTimeout(2500);
+                iso.connect(); iso.setTimeout(5000);
                 byte[] selected = iso.transceive(SELECT);
                 if (!success(selected)) throw new IllegalStateException("The other phone is not sharing a channel yet.");
                 byte[] response = iso.transceive(GET);
@@ -69,7 +73,7 @@ public class NfcPairingPlugin extends Plugin {
                 String[] parts = value.split("\n", 2);
                 if (parts.length != 2 || parts[1].length() < 6) throw new IllegalStateException("The shared channel details were invalid.");
                 activity.emitNfcChannel(parts[0], parts[1]);
-            } catch (Exception error) { activity.emitNfcError(error.getMessage() == null ? "NFC pairing failed. Try again." : error.getMessage()); }
+            } catch (Exception error) { activity.emitNfcError(error.getMessage() == null ? "NFC pairing failed. Hold the phones together and try again." : error.getMessage()); }
             finally { try { iso.close(); } catch (Exception ignored) { } }
         }, "Talkwave-NFC").start();
     }

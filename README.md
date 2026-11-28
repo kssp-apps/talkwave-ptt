@@ -10,11 +10,11 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web and native apps. H
 - See who is online and who currently has the talk button held.
 - The first account to register a channel becomes its host. The host can lock new joins and remove members. Supabase enforces locks and removals; a removed account cannot rejoin that channel.
 - In the web and Capacitor apps, RX/listening mode does not open or retain the microphone. Access is requested when the user first transmits and capture ends when they release. The separate SwiftUI app has a different audio lifecycle.
-- The top-right profile control opens a focused Account panel for display-name changes, sign-in, sign-out, and account deletion. Other preferences stay in Settings.
+- The top-right profile control opens a focused Account panel showing your current display name; use its edit icon to rename yourself in place, sign in, sign out, or delete your account. Other preferences stay in Settings.
 - Coordinate one speaker at a time across connected clients. A speaking turn ends when the button is released or after 60 seconds.
 - Choose radio sounds and audio output, and use keyboard push-to-talk on desktop.
 - On Android, use a configurable volume key or headset button for push-to-talk, switch between speaker and earpiece, and keep listening while the screen is off using the foreground notification.
-- Use the Settings panel to adjust sound and tones, push-to-talk keys, nearby/NFC pairing, profile and saved channels, and radio startup behavior.
+- Open the full-screen Settings page to adjust sound and tones, push-to-talk keys, nearby/NFC pairing, profile and saved channels, and radio startup behavior.
 - Back up channel membership keys and preferences from Settings. Restoring the backup on a new install preserves membership and can restore host control. Keep this file private: it contains secrets that grant channel access.
 - The desktop and car console layouts adapt the radio for wide screens, iPad, and supported foldables.
 - On the Android app, opt into nearby voice mode to talk to nearby Android Talkwave devices without mobile data or internet. This mode uses local device radios and does not use Supabase or TURN while active.
@@ -39,7 +39,7 @@ The Android app has an opt-in **Nearby voice** mode in Radio settings. It uses G
 
 This is an experimental Android-only mode. Every device needs Google Play services and nearby radios enabled. It has not yet been validated for range, audio quality, battery use, or multi-hop behavior on a real-device group. Devices must already have the app installed; the browser and current Apple apps cannot join this nearby session. Bluetooth headsets can still be used for audio, while the nearby transport itself may use Bluetooth, BLE, or peer-to-peer Wi-Fi selected by Google Nearby. See [the offline radio design](docs/offline-radio.md).
 
-Android phones with NFC can also share a channel by tapping together. Open **Settings**, expand **Pair a channel · NFC**, choose **Share current channel** on one phone, then choose **Scan to join a channel** on the other and hold the phones back to back. NFC only transfers the channel name and invite code; voice continues over the selected internet or nearby radio mode. NFC pairing requires both phones to have NFC enabled and Talkwave open.
+Compatible Android phones can also share a channel by tapping together. Open **Settings → Pair a channel · NFC**, choose **Share current channel** on one phone, then choose **Scan to join a channel** on the other and hold the phones back to back. Both phones must support NFC host card emulation (HCE), have NFC enabled, be unlocked, and have Talkwave open in the foreground. NFC only transfers the channel name and invite code; voice continues over the selected internet or nearby radio mode. Android emulators generally do not expose NFC/HCE hardware, so verify pairing with two compatible physical phones.
 
 The NFC share is available to scan for 45 seconds. Pairing stores the received channel on the receiving device and selects it; it does not start nearby mode automatically.
 
@@ -76,7 +76,7 @@ The Android app uses Google Credential Manager for its Google sign-in sheet and 
 
 ### Android closed testing release
 
-The current candidate is version **1.3.3 (version code 8)**. Build a signed Android App Bundle with `cd android && ./gradlew bundleRelease`; release signing reads `~/.talkwave-keys/keystore.properties` and keeps the upload key outside the repository. Before uploading a build that includes the protected TURN endpoint, apply the Supabase migrations in timestamp order and deploy `supabase/functions/turn-credentials/index.ts`. Then upload `android/app/build/outputs/bundle/release/app-release.aab` to the Play Console **Closed testing** track, add release notes from `android/release-notes/en-US/default.txt`, review the generated Play pre-launch report, and roll out to the closed-test list. Keep signing keys, passwords, and TURN secrets out of Git.
+The version currently in Play review is **1.3.3 (version code 8)**. A local follow-up is **1.3.4 (version code 9)** and has not been uploaded. It verifies that Supabase restored a signed-in session before leaving the Google/email sign-in screen, and reports when authentication succeeds but the session cannot be resumed. Build a signed Android App Bundle with `cd android && ./gradlew bundleRelease`; release signing reads `~/.talkwave-keys/keystore.properties` and keeps the upload key outside the repository. Before uploading a build that includes the protected TURN endpoint, apply the Supabase migrations in timestamp order and deploy `supabase/functions/turn-credentials/index.ts`. Then upload `android/app/build/outputs/bundle/release/app-release.aab` to the Play Console **Closed testing** track, add release notes from `android/release-notes/en-US/default.txt`, review the generated Play pre-launch report, and roll out to the closed-test list. Keep signing keys, passwords, and TURN secrets out of Git.
 
 There is also a separate SwiftUI project at `native/TalkwavePTT/TalkwavePTT.xcodeproj` for iPhone, iPad, and Mac. See [native/README.md](native/README.md) for its dependencies and build notes.
 

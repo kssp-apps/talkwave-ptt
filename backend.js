@@ -197,7 +197,7 @@
         ux_mode: "popup",
         use_fedcm_for_prompt: true,
         callback: async ({ credential }) => {
-          try { onSignedIn(await signInWithGoogleToken(credential, nonce.raw)); }
+          try { await onSignedIn(await signInWithGoogleToken(credential, nonce.raw)); }
           catch (error) { onError(friendly(error)); }
         },
       });

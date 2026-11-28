@@ -766,15 +766,25 @@ document.addEventListener("pointerdown", () => {
 /* ---------- controls ---------- */
 function changeDisplayName() {
   const next = window.prompt("Your name on the channel", state.name)?.trim().slice(0, 32);
-  if (!next || next === state.name) return;
+  if (!next || next === state.name) return false;
+  applyDisplayName(next);
+  return true;
+}
+function applyDisplayName(next) {
+  next = String(next || "").trim().replace(/\s+/g, " ").slice(0, 32);
+  if (!next) return false;
   state.name = next;
   window.TALKWAVE_DISPLAY_NAME = next;
   localStorage.setItem("talkwave-display-name", next);
   scheduleBackup();
+  $("#account-display-name").textContent = next;
   const current = state.current;
-  state.current = null;
-  selectChannel(current.code);
+  if (current) {
+    state.current = null;
+    selectChannel(current.code);
+  }
   notify(`You're now ${next}.`);
+  return true;
 }
 $("#me-button").addEventListener("click", async () => {
   const user = await backend?.auth?.user?.().catch(() => null);
@@ -872,10 +882,31 @@ async function startNfcPairing(share) {
 }
 $("#nfc-share").addEventListener("click", () => startNfcPairing(true));
 $("#nfc-scan").addEventListener("click", () => startNfcPairing(false));
-$("#settings-name").addEventListener("click", () => { $("#settings-dialog").close(); changeDisplayName(); });
+$("#settings-name").addEventListener("click", () => {
+  $("#settings-dialog").close();
+  $("#account-dialog").showModal();
+  openAccountNameEditor();
+});
 $("#settings-channels").addEventListener("click", () => { $("#settings-dialog").close(); $("#add-channel").click(); });
 $("#account-signin").addEventListener("click", () => { $("#account-dialog").close(); showLogin(); });
-$("#account-name").addEventListener("click", () => { $("#account-dialog").close(); changeDisplayName(); });
+function openAccountNameEditor() {
+  $("#account-name-input").value = state.name || "Guest";
+  $("#account-name-editor").hidden = false;
+  $("#account-name-input").focus();
+  $("#account-name-input").select();
+}
+function closeAccountNameEditor() { $("#account-name-editor").hidden = true; }
+$("#account-name").addEventListener("click", openAccountNameEditor);
+$("#account-name-cancel").addEventListener("click", closeAccountNameEditor);
+$("#account-name-save").addEventListener("click", () => {
+  const input = $("#account-name-input");
+  const name = input.value.trim().replace(/\s+/g, " ").slice(0, 32);
+  if (!name) { input.setCustomValidity("Enter a display name."); input.reportValidity(); return; }
+  input.setCustomValidity("");
+  applyDisplayName(name);
+  closeAccountNameEditor();
+});
+$("#account-name-input").addEventListener("input", (event) => event.currentTarget.setCustomValidity(""));
 $("#account-done").addEventListener("click", () => $("#account-dialog").close());
 if (nfcPairing) {
   $("#nfc-settings").hidden = true;
@@ -1046,6 +1077,7 @@ $("#name-setup-form").addEventListener("submit", (event) => {
 });
 function updateAccountControls(user) {
   $("#account-email").textContent = user?.email ? `Signed in as ${user.email}` : "Not signed in";
+  $("#account-display-name").textContent = state.name || "Guest";
   $("#account-signin").hidden = Boolean(user);
   $("#sign-out").hidden = !user;
   $("#delete-account").hidden = !user;
@@ -1092,10 +1124,24 @@ function setLoginMessage(message = "", ok = false) {
   loginStatus.textContent = message;
   loginStatus.classList.toggle("ok", ok);
 }
-function signedInFromLogin(user) {
-  if (loginDialog.open) loginDialog.close();
-  setLoginMessage("");
-  continueAfterLogin(user, { googleSignIn: user?.provider === "google" });
+async function signedInFromLogin(user) {
+  if (!user?.id) {
+    setLoginMessage("Sign-in didn't return an account session. If this is a new email account, confirm your email and try again.");
+    if (!loginDialog.open) loginDialog.showModal();
+    return;
+  }
+  setLoginMessage("Signed in. Opening your radio…", true);
+  try {
+    // Confirm Supabase persisted the session before dismissing sign-in. This avoids
+    // appearing to accept Google/email auth while boot still sees a signed-out user.
+    const sessionUser = await backend.auth.user();
+    if (!sessionUser?.id) throw new Error("Your account signed in, but Talkwave couldn't restore the session. Check your connection and try again.");
+    if (loginDialog.open) loginDialog.close();
+    setLoginMessage("");
+    continueAfterLogin(sessionUser, { googleSignIn: user.provider === "google" || sessionUser.provider === "google" });
+  } catch (error) {
+    setLoginMessage(error?.message || "Your sign-in worked, but Talkwave couldn't finish opening. Check your connection and try again.");
+  }
 }
 function showLogin(message = "") {
   if (!backend?.configured?.()) { notify("Sign-in is unavailable until the Talkwave server is configured."); return; }
@@ -1117,7 +1163,7 @@ function showLogin(message = "") {
 $("#google-signin").addEventListener("click", async () => {
   $("#google-signin").disabled = true;
   setLoginMessage("");
-  try { signedInFromLogin(await backend.auth.signInWithGoogleNative()); }
+  try { await signedInFromLogin(await backend.auth.signInWithGoogleNative()); }
   catch (error) { if (error?.code !== "CANCELLED" && error?.message !== "cancelled") setLoginMessage(error.message || "Google sign-in failed. Try again."); }
   finally { $("#google-signin").disabled = false; }
 });
@@ -1149,12 +1195,12 @@ $("#login-form").addEventListener("submit", async (event) => {
   try {
     if (creatingAccount) {
       const user = await backend.auth.createEmailAccount(email, password);
-      if (user) { signedInFromLogin(user); return; }
+      if (user) { await signedInFromLogin(user); return; }
       $("#confirm-text").textContent = `We emailed a link to ${email}. Tap it to confirm your address, then come back and sign in.`;
       loginPanel("confirm");
       setLoginMessage("");
     } else {
-      signedInFromLogin(await backend.auth.signInWithEmail(email, password));
+      await signedInFromLogin(await backend.auth.signInWithEmail(email, password));
     }
   } catch (error) { setLoginMessage(error.message); }
   finally { $("#email-submit").disabled = false; }

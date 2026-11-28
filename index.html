@@ -160,7 +160,7 @@
 
     <dialog id="settings-dialog" class="settings-dialog">
       <form method="dialog">
-        <h2>Settings</h2>
+        <div class="settings-page-header"><button type="button" id="settings-done" aria-label="Back to radio">‹</button><h2>Settings</h2><span aria-hidden="true"></span></div>
         <details class="settings-section" open>
           <summary>Audio</summary>
           <label class="switch-row"><span>Radio sound effects</span><input type="checkbox" id="sounds-on" /></label>
@@ -195,7 +195,6 @@
           <label class="switch-row"><span>Restore radio power on launch</span><input type="checkbox" id="restore-radio" /></label>
           <small>When enabled, the app restores the radio’s last on or off state when it opens.</small>
         </details>
-        <div class="dialog-actions"><button type="button" id="settings-done">Done</button></div>
       </form>
     </dialog>
 
@@ -203,7 +202,18 @@
       <form method="dialog">
         <h2>Account</h2>
         <small id="account-email">Not signed in</small>
-        <div class="settings-actions"><button type="button" id="account-name">Change display name</button><button type="button" id="account-signin">Sign in</button><button type="button" id="sign-out">Sign out</button><button type="button" id="delete-account" class="danger">Delete account</button></div>
+        <div class="account-name-row">
+          <div class="account-name-copy"><small>Display name</small><strong id="account-display-name">Guest</strong></div>
+          <button type="button" id="account-name" class="account-edit-button" aria-label="Edit display name" title="Edit display name">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
+          </button>
+        </div>
+        <div id="account-name-editor" class="account-name-editor" hidden>
+          <label for="account-name-input">Display name</label>
+          <input id="account-name-input" maxlength="32" autocomplete="nickname" />
+          <div class="settings-actions"><button type="button" id="account-name-cancel" class="ghost">Cancel</button><button type="button" id="account-name-save">Save name</button></div>
+        </div>
+        <div class="settings-actions"><button type="button" id="account-signin">Sign in</button><button type="button" id="sign-out">Sign out</button><button type="button" id="delete-account" class="danger">Delete account</button></div>
         <small>Deleting your account removes your Google sign-in and channel memberships from our server. Channels and backups on this device stay until you remove them.</small>
         <div class="dialog-actions"><button type="button" id="account-done">Done</button></div>
       </form>

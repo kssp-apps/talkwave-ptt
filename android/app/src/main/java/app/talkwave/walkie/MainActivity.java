@@ -43,6 +43,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BackupFilePlugin.class);
         registerPlugin(GoogleSignInPlugin.class);
         super.onCreate(savedInstanceState);
+        refreshWebAssetsAfterUpgrade();
         setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         audioManager.registerAudioDeviceCallback(deviceCallback, handler);
@@ -54,6 +55,21 @@ public class MainActivity extends BridgeActivity {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 42);
         }
+    }
+
+    private void refreshWebAssetsAfterUpgrade() {
+        if (getBridge() == null || getBridge().getWebView() == null) return;
+        long versionCode;
+        try {
+            android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            versionCode = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+        } catch (PackageManager.NameNotFoundException ignored) { return; }
+        android.content.SharedPreferences prefs = getSharedPreferences("talkwave_web_assets", MODE_PRIVATE);
+        if (prefs.getLong("version_code", -1L) == versionCode) return;
+        android.webkit.WebView webView = getBridge().getWebView();
+        webView.clearCache(true);
+        prefs.edit().putLong("version_code", versionCode).apply();
+        webView.post(webView::reload);
     }
 
     private String pendingAuthUrl;
@@ -86,7 +102,7 @@ public class MainActivity extends BridgeActivity {
     void startNfcReader() {
         if (nfcAdapter == null) return;
         nfcAdapter.enableReaderMode(this, tag -> {
-            stopNfcReader();
+            handler.post(this::stopNfcReader);
             NfcPairingPlugin.readTag(tag, this);
         }, NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, null);
     }
