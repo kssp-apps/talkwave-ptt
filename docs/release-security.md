@@ -78,3 +78,9 @@ The npm audit requires access to the npm advisory service. A network failure mea
 - Channel invite codes are shareable join credentials for unlocked channels. Per-channel device keys strengthen membership recovery, but backups contain those keys and must be kept private.
 - TURN requests are limited per authenticated account. This does not provide a global service quota against many newly created accounts; monitor Cloudflare usage during closed testing.
 - Free-tier service limits can change. Review Supabase, Cloudflare, and Play Console usage before expanding the test audience.
+
+### 1.3.6 (code 11) — 28 November 2026
+
+- Internal testing: published and available to internal testers.
+- Closed testing – Alpha: promoted from internal testing at 100% rollout and sent for Google review.
+- Includes: NFC pairing removed, one-tap Google sign-in for returning accounts with auth warm-up, on/off slider switches, Help & legal links in Settings.
