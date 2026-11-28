@@ -37,6 +37,7 @@ Review the Android manifest and native services, client-side HTML construction a
 
 - `npm run sync` — passed; the web assets copied into Android match the reviewed `app.js` and `backend.js`.
 - `node --check app.js`, `npm run build`, and `npm run sync` — passed after adding the profile/account sign-in shortcut.
+- The account shortcut uses the shared browser/Capacitor UI. The generated `www/app.js` and Android `public/app.js` match the reviewed source; the generated HTML contains the profile and Account sign-in controls (with build cache stamps).
 - `node --check app.js`, `backend.js`, and `analytics.js` — passed.
 - `./gradlew testReleaseUnitTest bundleRelease` — passed. Gradle reports no Android unit-test sources, so this is a successful task run without app-specific unit tests.
 - `xcodebuild ... -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` — passed after updating the SwiftUI client's TURN request to send its signed-in token.
