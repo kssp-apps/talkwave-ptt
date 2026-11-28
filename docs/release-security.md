@@ -1,5 +1,9 @@
 # Release and security review
 
+## 1.3.8 (code 13) — 28 Nov 2026
+
+Published to internal testing and promoted to Closed testing – Alpha (100%), sent for review. Fixes: mic stays warm after quick taps and after returning to the app, beeps resume audio first and are louder, Google sign-in cannot hang, on-device diagnostics. Verified on the emulator; real-phone check pending.
+
 ## Current release
 
 - Version: **1.3.7 (code 12)**, package `app.talkwave.walkie`
