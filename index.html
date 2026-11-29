@@ -268,26 +268,29 @@
         </form>
       </dialog>
 
-      <dialog id="member-menu" class="name-setup-dialog member-menu" aria-labelledby="member-menu-title">
+      <dialog id="member-menu" class="name-setup-dialog member-menu mm" aria-labelledby="member-menu-title">
         <form method="dialog">
-          <div class="menu-head"><span class="menu-avatar" id="menu-avatar">?</span><div><h2 id="member-menu-title">Member</h2><small id="member-menu-sub"></small></div></div>
-          <div id="menu-self" class="menu-self">
-            <span class="menu-label">Your name in this channel</span>
-            <span class="menu-team"><input id="menu-my-name" maxlength="32" autocomplete="off" /><button type="button" id="menu-my-name-save" class="secondary">Save</button></span>
-            <small id="menu-my-name-hint"></small>
+          <div class="mm-head"><span class="mm-avatar" id="menu-avatar">?</span><div class="mm-who"><h2 id="member-menu-title" tabindex="-1">Member</h2><small id="member-menu-sub"></small></div><button type="button" id="menu-direct" class="mm-call" aria-label="Call"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8Z"/></svg></button></div>
+          <div id="menu-self" class="mm-group">
+            <span class="mm-title" id="menu-self-title">Your Name In This Channel</span>
+            <div class="mm-card"><div class="mm-row mm-field"><input id="menu-my-name" maxlength="32" autocomplete="off" /><button type="button" id="menu-my-name-save" class="mm-btn">Save</button></div></div>
+            <small id="menu-my-name-hint" class="mm-note"></small>
           </div>
-          <div id="menu-actions" class="menu-actions">
-            <button type="button" id="menu-direct">Call</button>
+          <div id="menu-nick-row" class="mm-group">
+            <span class="mm-title">Nickname</span>
+            <div class="mm-card"><div class="mm-row mm-field"><input id="menu-nick" maxlength="24" autocomplete="off" /><button type="button" id="menu-nick-save" class="mm-btn">Save</button></div></div>
+            <small class="mm-note">Only you see this name.</small>
           </div>
-          <label class="menu-row" id="menu-nick-row"><span>Nickname</span><span class="menu-team"><input id="menu-nick" maxlength="24" placeholder="Only you see it" /><button type="button" id="menu-nick-save" class="secondary">Save</button></span></label>
-          <div id="menu-manage" class="menu-manage">
-            <span class="menu-label">Manage</span>
-            <label class="menu-row"><span>Mute</span><span class="menu-switch"><span id="menu-mute-state">Can talk</span><input type="checkbox" id="menu-mute" role="switch" /></span></label>
-            <label class="menu-row" id="menu-role-row"><span>Role</span><select id="menu-role"><option value="member">Member</option><option value="cohost">Co-host</option><option value="listener">Listen only</option></select></label>
-            <label class="menu-row"><span>Team name</span><span class="menu-team"><input id="menu-team" maxlength="24" placeholder="Shown to all" /><button type="button" id="menu-team-save" class="secondary">Set</button></span></label>
-            <button type="button" id="menu-remove" class="danger">Remove from channel</button>
+          <div id="menu-manage" class="mm-group">
+            <span class="mm-title">Manage</span>
+            <div class="mm-card">
+              <div class="mm-row"><span class="mm-label">Voice</span><span class="mm-seg" role="radiogroup" aria-label="Voice"><button type="button" role="radio" data-mute="0">Can Talk</button><button type="button" role="radio" data-mute="1">Muted</button></span></div>
+              <label class="mm-row" id="menu-role-row"><span class="mm-label">Role</span><span class="mm-select"><select id="menu-role"><option value="member">Member</option><option value="cohost">Co-host</option><option value="listener">Listen Only</option></select><svg class="mm-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+              <div class="mm-row"><span class="mm-label">Team Name</span><span class="mm-inline"><input id="menu-team" maxlength="24" placeholder="Shown to all" /><button type="button" id="menu-team-save" class="mm-btn">Set</button></span></div>
+            </div>
+            <button type="button" id="menu-remove" class="mm-remove">Remove From Channel</button>
           </div>
-          <button type="button" class="ghost invite-close" id="menu-close">Close</button>
+          <button type="button" class="mm-close" id="menu-close">Close</button>
         </form>
       </dialog>
 

@@ -1646,23 +1646,26 @@ function openMemberMenu(id) {
   $("#menu-self").hidden = !m.self;
   $("#menu-nick-row").hidden = m.self;
   $("#menu-nick").value = nicknames[id] || "";
-  $("#menu-nick").placeholder = `Only you see it · ${String(m.name || "Guest")}`;
+  $("#menu-nick").placeholder = String(m.name || "Guest");
   if (m.self) {
+    const num = String(state.channels.findIndex((c) => c.code === state.current?.code) + 1).padStart(2, "0");
+    $("#menu-self-title").innerHTML = `Your Name In <b>CH ${num} · ${escapeHTML(state.current?.name || "This Channel")}</b>`;
     $("#menu-my-name").value = state.current?.myName || "";
     $("#menu-my-name").placeholder = state.name || "Guest";
     $("#menu-my-name-hint").textContent = `Everyone in ${state.current?.name || "this channel"} sees this. Leave it blank to use your account name (${state.name || "Guest"}).`;
   }
   const canCall = !m.self && m.mode !== "listen" && m.role !== "listener";
-  $("#menu-actions").hidden = !canCall;
-  $("#menu-direct").textContent = state.directTo === id ? "End call" : "Call";
+  $("#menu-direct").hidden = !canCall;
+  $("#menu-direct").setAttribute("aria-label", state.directTo === id ? "End call" : "Call");
+  $("#menu-direct").title = state.directTo === id ? "End call" : "Call";
   $("#menu-direct").classList.toggle("on", state.directTo === id);
   $("#menu-manage").hidden = !canManage;
   $("#menu-role-row").hidden = !state.roomHost;
-  $("#menu-mute").checked = Boolean(m.muted);
-  $("#menu-mute-state").textContent = m.muted ? "Muted" : "Can talk";
+  setMuteSeg(Boolean(m.muted));
   $("#menu-role").value = m.role === "cohost" || m.role === "listener" ? m.role : "member";
   $("#menu-team").value = m.teamName || "";
   $("#member-menu").showModal();
+  $("#member-menu-title").focus({ preventScroll: true }); // no focus ring on the call button when the menu opens
 }
 function saveMyChannelName() {
   const channel = state.current && state.channels.find((c) => c.code === state.current.code);
@@ -1692,11 +1695,20 @@ async function menuAction(work, done) {
   try { await work(id); if (done) notify(done); } catch (error) { notify(error.message || "Couldn't change that member."); }
 }
 $("#menu-direct")?.addEventListener("click", () => { $("#member-menu").close(); if (state.directTo === menuMemberId) endDirect(); else startDirect(menuMemberId); });
-$("#menu-mute")?.addEventListener("change", () => {
+function setMuteSeg(muted) {
+  document.querySelectorAll("#member-menu [data-mute]").forEach((b) => { const on = (b.dataset.mute === "1") === muted; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+}
+document.querySelectorAll("#member-menu [data-mute]").forEach((button) => button.addEventListener("click", () => {
   const m = state.members.find((x) => x.id === menuMemberId);
-  $("#menu-mute-state").textContent = $("#menu-mute").checked ? "Muted" : "Can talk";
-  menuAction((id) => backend.setMemberMuted(id, !m?.muted), m?.muted ? `${memberName(m)} can talk again.` : `${memberName(m)} is muted.`);
-});
+  const muted = button.dataset.mute === "1";
+  if (!m || Boolean(m.muted) === muted) return;
+  setMuteSeg(muted);
+  const sub = $("#member-menu-sub");
+  const parts = sub.textContent.split(" · ").filter((t) => t !== "Muted");
+  if (muted) parts.push("Muted");
+  sub.textContent = parts.join(" · ");
+  menuAction((id) => backend.setMemberMuted(id, muted), muted ? `${memberName(m)} is muted.` : `${memberName(m)} can talk again.`);
+}));
 $("#menu-role")?.addEventListener("change", (event) => menuAction((id) => backend.setMemberRole(id, event.target.value), "Role updated."));
 $("#menu-team-save")?.addEventListener("click", () => menuAction((id) => backend.setTeamName(id, $("#menu-team").value.trim()), $("#menu-team").value.trim() ? "Team name set for everyone." : "Team name cleared."));
 $("#menu-remove")?.addEventListener("click", () => {
