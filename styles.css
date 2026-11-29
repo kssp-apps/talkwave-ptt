@@ -308,9 +308,9 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
   .side-ptt{display:none}
   .device{zoom:1;isolation:isolate;width:min(100%,1180px);min-height:0;margin:0;justify-content:stretch;
     display:grid;gap:16px 20px;padding:18px 26px 22px;border-radius:26px;
-    grid-template-columns:minmax(170px,1fr) minmax(320px,2fr) minmax(170px,1fr);
+    grid-template-columns:minmax(170px,1fr) minmax(0,.6fr) minmax(200px,1.4fr) minmax(170px,1fr);
     grid-template-rows:auto 1fr auto;
-    grid-template-areas:"top top top" "grille lcd ptt" "nav fn fn";
+    grid-template-areas:"top top top top" "grille lcd lcd ptt" "nav nav fn fn";
     background:linear-gradient(180deg,#3a3f44 0,#2a2e32 9%,var(--body) 55%,#17191b);
     box-shadow:inset 0 2px 0 #ffffff1a,inset 0 -8px 18px #0009,0 34px 70px #000b,0 0 0 3px var(--trim)}
   .device:before{inset:7px;border-radius:20px}
@@ -345,7 +345,7 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 }
 /* tighter screens (iPad portrait, small laptops): drop the tray's keyboard panel first */
 @media (min-width:760px) and (max-width:1023px) and (min-height:480px){
-  .device{grid-template-columns:minmax(130px,.8fr) minmax(300px,2fr) minmax(130px,.8fr);padding:16px 18px 18px;gap:14px}
+  .device{grid-template-columns:minmax(130px,.8fr) minmax(0,.5fr) minmax(200px,1.5fr) minmax(130px,.8fr);padding:16px 18px 18px;gap:14px}
   .device:after{left:-26px;right:-26px}
   .console{grid-template-columns:1fr 1fr}
   .console .shortcuts{display:none}
@@ -639,3 +639,11 @@ body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
 /* Wide layout: grille and talk key run from the top line to the bottom line with the same gap at each end (the row gap: 16px, 14px on tighter screens) */
 @media (min-width:760px) and (min-height:480px){.device > .grille,.device > .ptt{align-self:stretch;height:auto;margin-bottom:16px}}
 @media (min-width:760px) and (max-width:1023px) and (min-height:480px){.device > .grille,.device > .ptt{margin-bottom:14px}}
+/* Wide layout key row: big channel keys, compact function keys (phones keep their own sizes) */
+@media (min-width:760px) and (min-height:480px){
+  .device .nav-keys{align-self:center}
+  .device .nav-keys .key{height:64px;font-size:19px;letter-spacing:1px}
+  .device .fn-keys{align-self:center;gap:8px}
+  .device .fn-keys .key,.device .fn-keys .settings-key{height:46px;font-size:11px;letter-spacing:.6px;border-radius:12px}
+  .device .fn-keys .settings-key svg{width:18px;height:18px}
+}
