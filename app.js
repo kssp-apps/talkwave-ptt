@@ -1891,13 +1891,6 @@ $("#channel-volumes").addEventListener("change", () => saveChannels());
 $("#settings-key")?.addEventListener("click", renderVolumes);
 document.querySelector("#channel-volumes")?.closest("details")?.addEventListener("toggle", renderVolumes);
 
-// Wide layout: keep the grille exactly as tall as the display (it stops above the volume bar).
-(() => {
-  const lcd = document.querySelector(".lcd"), device = document.querySelector(".device");
-  if (!lcd || !device || typeof ResizeObserver !== "function") return;
-  new ResizeObserver(() => device.style.setProperty("--lcd-h", `${lcd.offsetHeight}px`)).observe(lcd);
-})();
-
 /* ---------- volume bar under the display: the current channel's volume, 0–10 ---------- */
 var volRange = document.getElementById("vol-range"); // var: render() may run before this line
 function volLevel() { return Math.round(channelVolume(state.current?.code) / 10); }

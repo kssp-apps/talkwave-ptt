@@ -636,5 +636,5 @@ body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
 /* Wide layout: grille, display and talk key form one even row; the keys run full width below */
 @media (min-width:760px) and (min-height:480px){.device > .ptt{margin-top:0;align-self:stretch;min-height:0}.device > .grille{align-self:stretch}}
 /* Wide layout: the grille matches the display's height and stops short of the bottom line */
-@media (min-width:760px) and (min-height:480px){.device > .grille{align-self:start;height:var(--lcd-h,auto)}}
-@media (min-width:760px) and (min-height:480px){.device > .ptt{align-self:start;height:var(--lcd-h,auto)}}
+/* Wide layout: grille and talk key run from the top line to the bottom line with the same 14px gap at each end */
+@media (min-width:760px) and (min-height:480px){.device > .grille,.device > .ptt{align-self:stretch;height:auto;margin-bottom:14px}}
