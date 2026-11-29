@@ -427,6 +427,10 @@ const makeTalkwaveBackend = (options = {}) => {
       if (!/minptime=/.test(out)) out += ";minptime=10";
       else out = out.replace(/minptime=\d+/, "minptime=10");
       if (!/useinbandfec=/.test(out)) out += ";useinbandfec=1";
+      // Silence suppression: a muted (idle) mic sends ~2 packets/s instead of 100, which keeps Wi-Fi and
+      // the CPU asleep between transmissions. Speech still goes out at once in 10 ms packets.
+      if (!/usedtx=/.test(out)) out += ";usedtx=1";
+      else out = out.replace(/usedtx=\d/, "usedtx=1");
       return out;
     });
     sdp = sdp.replace(/a=ptime:\d+\r\n/g, "").replace(/a=maxptime:\d+\r\n/g, "");

@@ -1,7 +1,7 @@
-Talkwave 2.0.3
+Talkwave 2.0.4
+Battery: far less Wi-Fi and CPU use while nobody talks (silence is no longer sent as 100 packets a second). No added delay.
+Fixed: direct calls could be silent after a link reconnected.
 New: set your own name for each channel (⋯ on your row in USERS).
-New: redesigned user menu with a call button, nickname, mute switch, role and team name.
-Fixed: Save backup file now replaces talkwave-backup.json instead of making a new copy, and automatic backups keep it up to date.
+New: redesigned user menu: call button, nickname, mute switch, role and team name.
+Fixed: Save backup file replaces talkwave-backup.json and stays up to date.
 Fixed: restoring a backup keeps your channel names.
-Fixed: direct calls could be silent after a link reconnected ("Voice link setup failed … stable").
-Scan to join: square viewfinder inside Join With Code.
