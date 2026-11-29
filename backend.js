@@ -108,8 +108,14 @@ const makeTalkwaveBackend = (options = {}) => {
     return { entries, ownerId: roomOwnerId, locked: roomLocked };
   }
 
+  // Your name here: the name you set for this channel, else your account display name.
+  let nameRoom = null;
+  function myName() {
+    const own = typeof window.TALKWAVE_NAME_FOR === "function" ? window.TALKWAVE_NAME_FOR(nameRoom) : "";
+    return String(own || window.TALKWAVE_DISPLAY_NAME || "Guest").slice(0, 32);
+  }
   function presencePayload() {
-    return { name: String(window.TALKWAVE_DISPLAY_NAME || "Guest").slice(0, 32), online_at: ownOnlineAt, mode: presenceMode };
+    return { name: myName(), online_at: ownOnlineAt, mode: presenceMode };
   }
 
   async function denyJoin(channel, message) {
@@ -396,7 +402,7 @@ const makeTalkwaveBackend = (options = {}) => {
   // Emergency call to everyone in this channel. Location is included only when the sender allowed it.
   async function sendSos({ lat = null, lon = null, cancel = false } = {}) {
     if (!activeChannel || !roomConnected) throw new Error("Not connected");
-    const payload = { senderId: clientId, name: window.TALKWAVE_DISPLAY_NAME || "Guest", cancel };
+    const payload = { senderId: clientId, name: myName(), cancel };
     if (Number.isFinite(lat) && Number.isFinite(lon)) Object.assign(payload, { lat, lon });
     return activeChannel.send({ type: "broadcast", event: "sos", payload });
   }
@@ -632,6 +638,7 @@ const makeTalkwaveBackend = (options = {}) => {
   let connectGen = 0;
   async function connect(roomId, roomName, listeners = {}, memberKey = null) {
     callbacks = listeners;
+    nameRoom = roomId;
     if (!configured()) {
       callbacks.onStatus?.("demo");
       return false;
@@ -833,7 +840,7 @@ const makeTalkwaveBackend = (options = {}) => {
   function sendTalking(on, heartbeat = false) {
     if (!activeChannel || !roomConnected) return Promise.resolve();
     if (on && !heartbeat) talkStartedAt = Date.now();
-    const payload = { senderId: clientId, name: window.TALKWAVE_DISPLAY_NAME || "Guest", on, at: talkStartedAt };
+    const payload = { senderId: clientId, name: myName(), on, at: talkStartedAt };
     if (privateTo) payload.to = privateTo;
     return activeChannel.send({ type: "broadcast", event: "talking", payload });
   }
@@ -841,7 +848,7 @@ const makeTalkwaveBackend = (options = {}) => {
   // Direct call start / hang-up, sent only to tell the other member (voice still flows only while talking).
   function sendDirect(to, on) {
     if (!activeChannel || !roomConnected || !to) return Promise.resolve();
-    return activeChannel.send({ type: "broadcast", event: "direct", payload: { senderId: clientId, name: window.TALKWAVE_DISPLAY_NAME || "Guest", to, on } });
+    return activeChannel.send({ type: "broadcast", event: "direct", payload: { senderId: clientId, name: myName(), to, on } });
   }
 
   // Instant: no renegotiation, just unmute the already-attached track.
@@ -925,7 +932,13 @@ const makeTalkwaveBackend = (options = {}) => {
     return [...peers.entries()].map(([id, peer]) => ({ id, state: peer.pc.connectionState }));
   }
 
+  // Re-announce presence after you change your name in this channel.
+  async function refreshName() {
+    try { if (activeChannel) await activeChannel.track(presencePayload()); } catch {}
+  }
+
   return {
+    refreshName,
     auth,
     configured,
     connect,

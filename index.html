@@ -270,13 +270,21 @@
 
       <dialog id="member-menu" class="name-setup-dialog member-menu" aria-labelledby="member-menu-title">
         <form method="dialog">
-          <div><h2 id="member-menu-title">Member</h2><small id="member-menu-sub"></small></div>
-          <button type="button" id="menu-direct">Talk directly</button>
+          <div class="menu-head"><span class="menu-avatar" id="menu-avatar">?</span><div><h2 id="member-menu-title">Member</h2><small id="member-menu-sub"></small></div></div>
+          <div id="menu-self" class="menu-self">
+            <span class="menu-label">Your name in this channel</span>
+            <span class="menu-team"><input id="menu-my-name" maxlength="32" autocomplete="off" /><button type="button" id="menu-my-name-save" class="secondary">Save</button></span>
+            <small id="menu-my-name-hint"></small>
+          </div>
+          <div id="menu-actions" class="menu-actions">
+            <button type="button" id="menu-direct">Call</button>
+          </div>
+          <label class="menu-row" id="menu-nick-row"><span>Nickname</span><span class="menu-team"><input id="menu-nick" maxlength="24" placeholder="Only you see it" /><button type="button" id="menu-nick-save" class="secondary">Save</button></span></label>
           <div id="menu-manage" class="menu-manage">
-            <h3>Manage</h3>
-            <button type="button" id="menu-mute" class="secondary">Mute</button>
+            <span class="menu-label">Manage</span>
+            <label class="menu-row"><span>Mute</span><span class="menu-switch"><span id="menu-mute-state">Can talk</span><input type="checkbox" id="menu-mute" role="switch" /></span></label>
             <label class="menu-row" id="menu-role-row"><span>Role</span><select id="menu-role"><option value="member">Member</option><option value="cohost">Co-host</option><option value="listener">Listen only</option></select></label>
-            <label class="menu-row"><span>Team name</span><span class="menu-team"><input id="menu-team" maxlength="24" placeholder="Shown to everyone" /><button type="button" id="menu-team-save" class="secondary">Set</button></span></label>
+            <label class="menu-row"><span>Team name</span><span class="menu-team"><input id="menu-team" maxlength="24" placeholder="Shown to all" /><button type="button" id="menu-team-save" class="secondary">Set</button></span></label>
             <button type="button" id="menu-remove" class="danger">Remove from channel</button>
           </div>
           <button type="button" class="ghost invite-close" id="menu-close">Close</button>

@@ -112,6 +112,7 @@ function loadChannels() {
 // Each channel keeps a private device key (in the backup file) so membership and host rights survive a reinstall.
 function newKey() { return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
 function withKey(channel) { if (!channel.key || String(channel.key).length < 16) channel.key = newKey(); return channel; }
+window.TALKWAVE_NAME_FOR = (code) => state.channels.find((c) => c.code === code)?.myName || "";
 function saveChannels() { localStorage.setItem("talkwave-channels", JSON.stringify(state.channels)); scheduleBackup(); }
 
 function renderChannels() {
@@ -851,11 +852,11 @@ function render() {
       const speaking = talkingIds.has(m.id) || (m.self && state.mode === "talking");
       const name = memberName(m);
       const real = String(m.name || "Guest");
-      const removeButton = !m.self && !state.offlineMode ? `<button type="button" class="member-more" data-member-menu="${escapeHTML(m.id)}" aria-label="More for ${escapeHTML(name)}">⋯</button>` : "";
+      const removeButton = !state.offlineMode ? `<button type="button" class="member-more" data-member-menu="${escapeHTML(m.id)}" aria-label="${m.self ? "Your name in this channel" : `More for ${escapeHTML(name)}`}">⋯</button>` : "";
       const mode = speaking ? ["tx", "TX NOW"] : m.muted ? ["muted", "MUTED"] : m.role === "listener" ? ["listen", "LISTEN ONLY"] : m.mode === "listen" ? ["listen", "LISTEN"] : ["talk", "TALK"];
       const roleTag = m.role === "host" || m.admin ? "HOST" : m.role === "cohost" ? "CO-HOST" : "";
       const sub = [name !== real ? real : "", roleTag, state.directTo === m.id ? "DIRECT" : "", linkTag(m)].filter(Boolean).join(" · ");
-      const pencil = m.self ? "" : `<button type="button" class="nick-edit" data-nick-id="${escapeHTML(m.id)}" aria-label="Nickname for ${escapeHTML(real)}" title="Nickname">${PENCIL_SVG}</button>`;
+      const pencil = "";
       const body = editingNick === m.id
         ? `<span class="member-name"><input class="nick-input" data-nick-input="${escapeHTML(m.id)}" maxlength="24" value="${escapeHTML(nicknames[m.id] || "")}" placeholder="${escapeHTML(real)}" aria-label="Nickname for ${escapeHTML(real)}"></span><button type="button" class="nick-edit save" data-nick-save="${escapeHTML(m.id)}" aria-label="Save nickname">✓</button>`
         : `<span class="member-name">${escapeHTML(name)}${m.self ? " (you)" : ""}<small>${escapeHTML(sub)}</small></span>${pencil}`;
@@ -1636,25 +1637,64 @@ function openMemberMenu(id) {
   const m = state.members.find((x) => x.id === id);
   if (!m) return;
   menuMemberId = id;
-  const canManage = state.roomAdmin && !state.offlineMode && m.role !== "host" && !(m.role === "cohost" && !state.roomHost);
-  $("#member-menu-title").textContent = memberName(m);
-  $("#member-menu-sub").textContent = [String(m.name || "Guest") !== memberName(m) ? m.name : "", m.role === "host" ? "Host" : m.role === "cohost" ? "Co-host" : m.role === "listener" ? "Listen only" : "Member", m.muted ? "Muted" : ""].filter(Boolean).join(" · ");
-  $("#menu-direct").textContent = state.directTo === id ? "End direct call" : "Talk directly";
+  const canManage = !m.self && state.roomAdmin && !state.offlineMode && m.role !== "host" && !(m.role === "cohost" && !state.roomHost);
+  const role = m.role === "host" || m.admin ? "Host" : m.role === "cohost" ? "Co-host" : m.role === "listener" ? "Listen only" : "Member";
+  const shown = m.self ? (state.current?.myName || state.name || "Guest") : memberName(m);
+  $("#menu-avatar").textContent = initial(shown);
+  $("#member-menu-title").textContent = m.self ? "You" : shown;
+  $("#member-menu-sub").textContent = (m.self ? [role, state.current?.name || ""] : [String(m.name || "Guest") !== shown ? m.name : "", role, m.muted ? "Muted" : ""]).filter(Boolean).join(" · ");
+  $("#menu-self").hidden = !m.self;
+  $("#menu-nick-row").hidden = m.self;
+  $("#menu-nick").value = nicknames[id] || "";
+  $("#menu-nick").placeholder = `Only you see it · ${String(m.name || "Guest")}`;
+  if (m.self) {
+    $("#menu-my-name").value = state.current?.myName || "";
+    $("#menu-my-name").placeholder = state.name || "Guest";
+    $("#menu-my-name-hint").textContent = `Everyone in ${state.current?.name || "this channel"} sees this. Leave it blank to use your account name (${state.name || "Guest"}).`;
+  }
+  const canCall = !m.self && m.mode !== "listen" && m.role !== "listener";
+  $("#menu-actions").hidden = !canCall;
+  $("#menu-direct").textContent = state.directTo === id ? "End call" : "Call";
+  $("#menu-direct").classList.toggle("on", state.directTo === id);
   $("#menu-manage").hidden = !canManage;
   $("#menu-role-row").hidden = !state.roomHost;
-  $("#menu-mute").textContent = m.muted ? "Unmute" : "Mute";
+  $("#menu-mute").checked = Boolean(m.muted);
+  $("#menu-mute-state").textContent = m.muted ? "Muted" : "Can talk";
   $("#menu-role").value = m.role === "cohost" || m.role === "listener" ? m.role : "member";
   $("#menu-team").value = m.teamName || "";
   $("#member-menu").showModal();
 }
+function saveMyChannelName() {
+  const channel = state.current && state.channels.find((c) => c.code === state.current.code);
+  if (!channel) return;
+  const next = String($("#menu-my-name").value || "").trim().replace(/\s+/g, " ").slice(0, 32);
+  if (next) channel.myName = next; else delete channel.myName;
+  state.current.myName = channel.myName;
+  saveChannels();
+  backend?.refreshName?.();
+  $("#member-menu").close();
+  render();
+  notify(next ? `You're ${next} in ${channel.name}.` : `You're ${state.name} in ${channel.name} again.`);
+}
+$("#menu-my-name-save")?.addEventListener("click", saveMyChannelName);
+$("#menu-my-name")?.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); saveMyChannelName(); } });
+function saveNickFromMenu() {
+  setNickname(menuMemberId, $("#menu-nick").value);
+  const m = state.members.find((x) => x.id === menuMemberId);
+  $("#member-menu").close();
+  render();
+  notify($("#menu-nick").value.trim() ? `Only you see ${m ? String(m.name || "Guest") : "them"} as ${$("#menu-nick").value.trim()}.` : "Nickname cleared.");
+}
+$("#menu-nick-save")?.addEventListener("click", saveNickFromMenu);
+$("#menu-nick")?.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); saveNickFromMenu(); } });
 async function menuAction(work, done) {
   const id = menuMemberId;
   try { await work(id); if (done) notify(done); } catch (error) { notify(error.message || "Couldn't change that member."); }
 }
 $("#menu-direct")?.addEventListener("click", () => { $("#member-menu").close(); if (state.directTo === menuMemberId) endDirect(); else startDirect(menuMemberId); });
-$("#menu-mute")?.addEventListener("click", () => {
+$("#menu-mute")?.addEventListener("change", () => {
   const m = state.members.find((x) => x.id === menuMemberId);
-  $("#member-menu").close();
+  $("#menu-mute-state").textContent = $("#menu-mute").checked ? "Muted" : "Can talk";
   menuAction((id) => backend.setMemberMuted(id, !m?.muted), m?.muted ? `${memberName(m)} can talk again.` : `${memberName(m)} is muted.`);
 });
 $("#menu-role")?.addEventListener("change", (event) => menuAction((id) => backend.setMemberRole(id, event.target.value), "Role updated."));
