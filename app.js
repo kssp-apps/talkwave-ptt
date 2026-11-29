@@ -70,7 +70,7 @@ function initial(name) { return escapeHTML((String(name).trim()[0] || "G").toUpp
 const nicknames = (() => { try { return JSON.parse(localStorage.getItem("talkwave-nicknames") || "{}") || {}; } catch { return {}; } })();
 let editingNick = null;
 function teamNameOf(id) { return (id && state.members?.find?.((m) => m.id === id)?.teamName) || ""; }
-function nickFor(id, fallback) { return (id && nicknames[id]) || teamNameOf(id) || String(fallback || "Guest"); }
+function nickFor(id, fallback) { return (id && nicknames[id]) || teamNameOf(id) || String(fallback || state.members?.find((m) => m.id === id)?.name || "Guest"); }
 function setNickname(id, value) {
   const nick = String(value || "").trim().slice(0, 24);
   if (nick) nicknames[id] = nick; else delete nicknames[id];
@@ -191,7 +191,8 @@ function renderChannelManager() {
     const current = channel.code === state.current?.code;
     const listen = `<button type="button" class="saved-channel-listen${current ? " is-talk" : ""}" data-listen="${escapeHTML(channel.code)}" aria-pressed="${current || Boolean(channel.listen)}" ${current ? "disabled" : ""} aria-label="${current ? "You talk on this channel" : `Listen to ${escapeHTML(channel.name)} too`}">${current ? "TALK" : channel.listen ? "LISTEN ✓" : "LISTEN"}</button>`;
     const edit = `<span class="saved-channel-edit" data-edit="${escapeHTML(channel.code)}" role="button" tabindex="0" aria-label="Rename or change the code of ${escapeHTML(channel.name)}" title="Edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25Zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z"/></svg></span>`;
-    return `<li class="${channel.code === editingCode ? "editing" : ""}"><button type="button" class="saved-channel" data-select="${escapeHTML(channel.code)}" aria-current="${current}" aria-label="Talk on ${escapeHTML(channel.name)}"><span class="ch-no">${String(index + 1).padStart(2, "0")}</span><span class="ch-text"><b>${escapeHTML(channel.name)}</b><small>${escapeHTML(channel.code)}</small></span>${edit}</button>${listen}<button type="button" class="saved-channel-delete" data-delete="${escapeHTML(channel.code)}" aria-label="Delete ${escapeHTML(channel.name)}">×</button></li>`;
+    const grip = state.channels.length > 1 ? `<span class="channel-grip" data-grip role="button" tabindex="0" aria-label="Drag to move ${escapeHTML(channel.name)} (arrow keys also move it)" title="Drag to reorder">⠿</span>` : "";
+    return `<li data-order="${escapeHTML(channel.code)}" class="${channel.code === editingCode ? "editing" : ""}">${grip}<button type="button" class="saved-channel" data-select="${escapeHTML(channel.code)}" aria-current="${current}" aria-label="Talk on ${escapeHTML(channel.name)}"><span class="ch-no">${String(index + 1).padStart(2, "0")}</span><span class="ch-text"><b>${escapeHTML(channel.name)}</b><small>${escapeHTML(channel.code)}</small></span>${edit}</button>${listen}<button type="button" class="saved-channel-delete" data-delete="${escapeHTML(channel.code)}" aria-label="Delete ${escapeHTML(channel.name)}">×</button></li>`;
   }).join("");
   list.querySelectorAll("[data-edit]").forEach((pencil) => {
     const edit = (event) => { event.preventDefault(); event.stopPropagation(); startEditChannel(pencil.dataset.edit); };
@@ -204,6 +205,56 @@ function renderChannelManager() {
     if (dialog.open) dialog.close("selected");
   }));
   list.querySelectorAll("[data-delete]").forEach((button) => button.addEventListener("click", () => deleteChannel(button.dataset.delete)));
+  enableReorder(list);
+}
+
+// Drag the grip (mouse or finger) to change the channel order; arrow keys on the grip do the same.
+function applyOrder(codes) {
+  const byCode = new Map(state.channels.map((c) => [c.code, c]));
+  const next = codes.map((code) => byCode.get(code)).filter(Boolean);
+  if (next.length !== state.channels.length || next.every((c, i) => c === state.channels[i])) return false;
+  state.channels = next;
+  saveChannels();
+  renderChannels();
+  return true;
+}
+function enableReorder(list) {
+  list.querySelectorAll("[data-grip]").forEach((grip) => {
+    const item = grip.closest("li");
+    grip.addEventListener("keydown", (event) => {
+      const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      const codes = state.channels.map((c) => c.code);
+      const from = codes.indexOf(item.dataset.order), to = from + step;
+      if (to < 0 || to >= codes.length) return;
+      codes.splice(to, 0, codes.splice(from, 1)[0]);
+      if (applyOrder(codes)) list.querySelector(`li[data-order="${CSS.escape(item.dataset.order)}"] [data-grip]`)?.focus();
+    });
+    grip.addEventListener("pointerdown", (event) => {
+      if (event.button > 0) return;
+      event.preventDefault();
+      item.classList.add("dragging");
+      document.body.classList.add("reordering");
+      const move = (e) => {
+        const over = [...list.children].find((li) => li !== item && (() => { const r = li.getBoundingClientRect(); return e.clientY >= r.top && e.clientY <= r.bottom; })());
+        if (!over) return;
+        const r = over.getBoundingClientRect();
+        list.insertBefore(item, e.clientY < r.top + r.height / 2 ? over : over.nextSibling);
+      };
+      const end = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", end);
+        window.removeEventListener("pointercancel", end);
+        item.classList.remove("dragging");
+        document.body.classList.remove("reordering");
+        if (!applyOrder([...list.children].map((li) => li.dataset.order))) renderChannels();
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", end);
+      window.addEventListener("pointercancel", end);
+    });
+  });
 }
 
 function deleteChannel(code) {
@@ -331,6 +382,10 @@ function connect() {
       setStatus("warn", "Removed");
       render();
       notify("The channel host removed you from this channel.");
+    },
+    onDirect: ({ senderId, on }) => {
+      if (on) startDirect(senderId, true);
+      else if (state.directTo === senderId) endDirect("ended by the other member", false);
     },
     onTalking: ({ senderId, name, on, at, direct }) => {
       if (on && direct) startDirect(senderId, true);
@@ -804,7 +859,9 @@ function render() {
       const body = editingNick === m.id
         ? `<span class="member-name"><input class="nick-input" data-nick-input="${escapeHTML(m.id)}" maxlength="24" value="${escapeHTML(nicknames[m.id] || "")}" placeholder="${escapeHTML(real)}" aria-label="Nickname for ${escapeHTML(real)}"></span><button type="button" class="nick-edit save" data-nick-save="${escapeHTML(m.id)}" aria-label="Save nickname">✓</button>`
         : `<span class="member-name">${escapeHTML(name)}${m.self ? " (you)" : ""}<small>${escapeHTML(sub)}</small></span>${pencil}`;
-      return `<li class="${speaking ? "speaking" : ""}"><span class="avatar">${initial(name)}</span>${body}${removeButton}<span class="mode-pill ${mode[0]}">${mode[1]}</span></li>`;
+      const inCall = state.directTo === m.id;
+      const callButton = !m.self && !state.offlineMode && m.mode !== "listen" && m.role !== "listener" ? `<button type="button" class="member-call${inCall ? " on" : ""}" data-call="${escapeHTML(m.id)}" aria-label="${inCall ? `End direct call with ${escapeHTML(name)}` : `Call ${escapeHTML(name)} directly`}" title="${inCall ? "End call" : "Direct call"}">${PHONE_SVG}</button>` : "";
+      return `<li class="${speaking ? "speaking" : ""}"><span class="avatar">${initial(name)}</span>${body}${callButton}${removeButton}<span class="mode-pill ${mode[0]}">${mode[1]}</span></li>`;
     }).join("")
     : '<li class="empty">Nobody else is here yet. Share the invite code.</li>';
   if (!typing) {
@@ -832,6 +889,8 @@ function render() {
   $("#me-avatar").textContent = (state.name[0] || "G").toUpperCase();
   renderChannels();
   syncNotificationTalk();
+  renderVolBar();
+  syncCarVoice();
   renderActivity();
 }
 
@@ -955,7 +1014,7 @@ const MIC_IDLE_MS = 120000;
 let micIdleTimer = null;
 function releaseMicLater() {
   clearTimeout(micIdleTimer);
-  micIdleTimer = setTimeout(() => { if (state.mode === "idle") releaseMic("idle 2 min"); }, MIC_IDLE_MS);
+  micIdleTimer = setTimeout(() => { if (state.mode === "idle") releaseMic(inCar ? "car idle 20 s" : "idle 2 min"); }, inCar ? 20000 : MIC_IDLE_MS);
 }
 function releaseMic(reason = "") {
   if (state.stream) dlog(`mic closed: ${reason}`);
@@ -1414,6 +1473,65 @@ function setAddMode(join) {
   $("#channel-ok").textContent = join ? "Join channel" : "Create channel";
   if (!join) $("#new-channel-code").value = "";
 }
+/* ---------- scan an INVITE QR code to join ---------- */
+// Uses the browser's built-in barcode reader (Android, Chrome). The camera is used only while scanning; nothing is saved.
+let scanStream = null;
+let scanTimer = null;
+const canScan = "BarcodeDetector" in window && Boolean(navigator.mediaDevices?.getUserMedia);
+if (canScan) $("#scan-join").hidden = false;
+function stopScan() {
+  clearTimeout(scanTimer);
+  scanTimer = null;
+  scanStream?.getTracks().forEach((t) => t.stop());
+  scanStream = null;
+  $("#scan-video").srcObject = null;
+  $("#scan-box").hidden = true;
+  $("#scan-join").hidden = !canScan;
+}
+function joinFromScan(text) {
+  let code = "", name = "";
+  try {
+    const url = new URL(text);
+    code = url.searchParams.get("join") || "";
+    name = url.searchParams.get("name") || "";
+  } catch { code = text; }
+  code = cleanCode(code);
+  if (code.replace(/-/g, "").length < 6) { $("#scan-note").textContent = "That QR code is not a TALKWAVE-PTT invite."; return false; }
+  stopScan();
+  setAddMode(true);
+  $("#new-channel-code").value = code;
+  if (name && !$("#new-channel-name").value.trim()) $("#new-channel-name").value = name.slice(0, 28);
+  $("#channel-ok").click();
+  return true;
+}
+async function startScan() {
+  try {
+    const detector = new BarcodeDetector({ formats: ["qr_code"] });
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    const video = $("#scan-video");
+    video.srcObject = scanStream;
+    await video.play();
+    $("#scan-note").textContent = "Point the camera at the INVITE QR code.";
+    $("#scan-box").hidden = false;
+    $("#scan-join").hidden = true;
+    const look = async () => {
+      if (!scanStream) return;
+      try {
+        const codes = await detector.detect(video);
+        if (codes.length && joinFromScan(codes[0].rawValue)) return;
+      } catch { /* frame not ready */ }
+      scanTimer = setTimeout(look, 250);
+    };
+    look();
+  } catch {
+    stopScan();
+    notify("Allow the camera for TALKWAVE-PTT to scan an invite, or type the code.");
+  }
+}
+$("#scan-join").addEventListener("click", startScan);
+$("#scan-stop").addEventListener("click", stopScan);
+dialog.addEventListener("close", stopScan);
+
 function startEditChannel(code) {
   const channel = state.channels.find((c) => c.code === code);
   if (!channel) return;
@@ -1533,32 +1651,39 @@ $("#menu-remove")?.addEventListener("click", () => {
 });
 $("#menu-close")?.addEventListener("click", () => $("#member-menu").close());
 
-// Direct call: your talk key reaches one member only. Ends by tapping the display, or after 30 s of quiet.
-let directTimer = null;
+// Direct call: your talk key reaches one member only, until either of you presses END (or one leaves).
 function startDirect(id, incoming = false) {
   const m = state.members.find((x) => x.id === id);
   if (!m || m.self) return;
   const fresh = state.directTo !== id;
+  if (fresh && state.directTo && !incoming) backend?.sendDirect?.(state.directTo, false).catch?.(() => {});
   state.directTo = id;
-  touchDirect();
   if (fresh) {
-    logActivity(incoming ? `${nickFor(id, m.name)} started a direct call` : `Direct call with ${nickFor(id, m.name)}`);
-    if (!incoming) notify(`Direct call: only ${memberName(m)} hears you. Tap the display to end.`);
+    logActivity(incoming ? `${nickFor(id, m.name)} called you directly` : `Direct call with ${nickFor(id, m.name)}`);
+    if (incoming) { notify(`${memberName(m)} called you directly. Only they hear you. Press the orange phone in USERS to hang up.`); buzz([40, 60, 40]); }
+    else { notify(`Direct call: only ${memberName(m)} hears you. Press the orange phone in USERS to hang up.`); backend?.sendDirect?.(id, true).catch?.(() => {}); }
   }
   render();
 }
-function touchDirect() {
-  clearTimeout(directTimer);
-  directTimer = setTimeout(() => { if (state.mode === "idle" && !state.talkers.size) endDirect("ended"); else touchDirect(); }, 30000);
-}
-function endDirect(reason = "") {
+function touchDirect() { /* calls stay open until END */ }
+function endDirect(reason = "", tell = true) {
   if (!state.directTo) return;
-  const who = nickFor(state.directTo);
-  clearTimeout(directTimer);
+  const id = state.directTo;
+  const who = nickFor(id);
   state.directTo = null;
+  if (tell) backend?.sendDirect?.(id, false).catch?.(() => {});
   logActivity(`Direct call with ${who} ${reason || "ended"}`);
+  if (reason.startsWith("ended by")) notify(`${who} ended the direct call.`);
   render();
 }
+const PHONE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8Z"/></svg>';
+// Green phone beside each member: call them directly; orange while in a call with them: hang up.
+document.addEventListener("click", (event) => {
+  const key = event.target.closest("[data-call]");
+  if (!key) return;
+  event.stopPropagation();
+  if (state.directTo === key.dataset.call) endDirect(); else startDirect(key.dataset.call);
+});
 
 /* ---------- activity: what happened on each channel this session (memory only, never sent) ---------- */
 const activity = new Map(); // channel code -> [{ at, text }]
@@ -1667,6 +1792,18 @@ window.addEventListener("notiftalk", () => {
   if (state.mode === "idle") beginTalking();
   else stopTalking();
 });
+/* ---------- Android Auto: call audio only while voice flows ---------- */
+let inCar = false;
+let lastCarVoice = false;
+window.addEventListener("caron", () => { inCar = true; dlog("Android Auto connected"); if (state.mode === "idle") releaseMicLater(); });
+window.addEventListener("caroff", () => { inCar = false; dlog("Android Auto disconnected"); });
+function syncCarVoice() {
+  const on = state.mode !== "idle" || state.talkers.size > 0;
+  if (on === lastCarVoice) return;
+  lastCarVoice = on;
+  if (!inCar) return; // phone only: audio path untouched, no extra work per press
+  audioRoute?.voiceActive?.({ on }).catch?.(() => {});
+}
 let lastNotifTalk = null;
 function syncNotificationTalk() {
   const on = state.mode === "talking";
@@ -1686,7 +1823,6 @@ function showBlock(main, sub, fix = null) {
 }
 document.querySelector(".lcd")?.addEventListener("click", () => {
   const fix = state.block && Date.now() < state.block.until ? state.block.fix : null;
-  if (!fix && state.directTo && state.mode === "idle") { endDirect(); return; }
   if (!fix) return;
   state.block = null;
   render();
@@ -1749,10 +1885,54 @@ $("#channel-volumes").addEventListener("input", (event) => {
   channel.volume = Number(input.value);
   input.nextElementSibling.textContent = `${input.value}%`;
   applyVolumes();
+  renderVolBar();
 });
 $("#channel-volumes").addEventListener("change", () => saveChannels());
 $("#settings-key")?.addEventListener("click", renderVolumes);
 document.querySelector("#channel-volumes")?.closest("details")?.addEventListener("toggle", renderVolumes);
+
+// Wide layout: keep the grille exactly as tall as the display (it stops above the volume bar).
+(() => {
+  const lcd = document.querySelector(".lcd"), device = document.querySelector(".device");
+  if (!lcd || !device || typeof ResizeObserver !== "function") return;
+  new ResizeObserver(() => device.style.setProperty("--lcd-h", `${lcd.offsetHeight}px`)).observe(lcd);
+})();
+
+/* ---------- volume bar under the display: the current channel's volume, 0–10 ---------- */
+var volRange = document.getElementById("vol-range"); // var: render() may run before this line
+function volLevel() { return Math.round(channelVolume(state.current?.code) / 10); }
+function renderVolBar() {
+  if (!volRange) return;
+  const level = volLevel();
+  if (document.activeElement !== volRange || Number(volRange.value) !== level) volRange.value = level;
+  volRange.style.setProperty("--v", level / 10);
+  volRange.setAttribute("aria-valuetext", level ? `Volume ${level} of 10` : "Muted");
+  const spk = document.getElementById("vol-spk");
+  if (spk) {
+    spk.dataset.level = level ? (level <= 3 ? 1 : level <= 7 ? 2 : 3) : 0;
+    if (spk.dataset.last && spk.dataset.last !== String(level)) {
+      spk.classList.remove("up", "down");
+      void spk.getBoundingClientRect(); // restart the pulse
+      spk.classList.add(level > Number(spk.dataset.last) ? "up" : "down");
+    }
+    spk.dataset.last = level;
+  }
+  const read = document.getElementById("vol-read");
+  read.textContent = level ? String(level) : "MUTE";
+  read.classList.toggle("muted", !level);
+}
+if (volRange) {
+  volRange.addEventListener("input", () => {
+    const channel = state.channels.find((c) => c.code === state.current?.code);
+    if (!channel) return;
+    channel.volume = Number(volRange.value) * 10;
+    applyVolumes();
+    buzz(8);
+    renderVolBar();
+  });
+  volRange.addEventListener("change", () => saveChannels());
+  volRange.addEventListener("keydown", (event) => event.stopPropagation()); // arrows move the bar, not channels
+}
 
 /* ---------- first-run walkthrough ---------- */
 const TOUR = [

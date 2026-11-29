@@ -1,5 +1,6 @@
-Talkwave 2.0
-New: member map. Choose to share your location with your channel and see who is where.
-New: link quality for every member (good, fair or poor, with delay).
-New: a simple step-by-step guide in Settings.
-Fixed: SOS key and header layout on phones with large text; phone sound returns to normal when the radio is off.
+Talkwave 2.0.1
+New: direct calls from USERS. Tap the green phone next to a person; tap the orange phone to hang up.
+New: volume bar under the display.
+New: drag channels to change their order.
+New: scan an invite QR code to join a channel.
+Android Auto: the car no longer shows a call while the channel is quiet; steering-wheel buttons talk.

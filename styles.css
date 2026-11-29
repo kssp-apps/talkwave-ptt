@@ -308,9 +308,9 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
   .side-ptt{display:none}
   .device{zoom:1;isolation:isolate;width:min(100%,1180px);min-height:0;margin:0;justify-content:stretch;
     display:grid;gap:16px 20px;padding:18px 26px 22px;border-radius:26px;
-    grid-template-columns:minmax(150px,.85fr) minmax(320px,2fr) minmax(170px,1fr);
+    grid-template-columns:minmax(170px,1fr) minmax(320px,2fr) minmax(170px,1fr);
     grid-template-rows:auto 1fr auto;
-    grid-template-areas:"top top top" "grille lcd ptt" "nav fn ptt";
+    grid-template-areas:"top top top" "grille lcd ptt" "nav fn fn";
     background:linear-gradient(180deg,#3a3f44 0,#2a2e32 9%,var(--body) 55%,#17191b);
     box-shadow:inset 0 2px 0 #ffffff1a,inset 0 -8px 18px #0009,0 34px 70px #000b,0 0 0 3px var(--trim)}
   .device:before{inset:7px;border-radius:20px}
@@ -345,7 +345,7 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 }
 /* tighter screens (iPad portrait, small laptops): drop the tray's keyboard panel first */
 @media (min-width:760px) and (max-width:1023px) and (min-height:480px){
-  .device{grid-template-columns:minmax(110px,.6fr) minmax(300px,2fr) minmax(150px,.9fr);padding:16px 18px 18px;gap:14px}
+  .device{grid-template-columns:minmax(130px,.8fr) minmax(300px,2fr) minmax(130px,.8fr);padding:16px 18px 18px;gap:14px}
   .device:after{left:-26px;right:-26px}
   .console{grid-template-columns:1fr 1fr}
   .console .shortcuts{display:none}
@@ -532,7 +532,7 @@ html.high-contrast small,html.high-contrast .member-name small,html.high-contras
 @media(max-width:350px){.device-top{gap:5px}.device-top .led{display:none}.brand{font-size:11px}.sos-key{padding:4px 7px;letter-spacing:.6px}}
 /* Brand always in capitals; headings in title case (descriptions stay as written) */
 .brand{text-transform:uppercase}
-h1,h2,h3,summary,button.settings-link,.switch-row>span,dialog button:not(.close):not(.nick-edit):not(.member-more),.panel-button{text-transform:capitalize}
+h1,h2,h3,summary,button.settings-link,.switch-row>span,dialog button:not(.close):not(.nick-edit):not(.member-more):not(.member-call),.panel-button{text-transform:capitalize}
 @media(max-width:430px){.device-top .led{display:none}.brand{font-size:clamp(10.5px,3.2vw,13px);letter-spacing:.2px}.device-top{gap:6px}}
 .console #console-map,.members #map-button{margin:12px 0 4px}
 .panel h2.activity-head,.members h3.activity-head{margin-top:18px}
@@ -569,3 +569,72 @@ h1,h2,h3,summary,button.settings-link,.switch-row>span,dialog button:not(.close)
   .console-stack>.panel{padding-bottom:34px}
   .console-wrap{height:var(--tray)}
 }
+
+/* Scan QR to join (CHNL) */
+.scan-join{width:100%;margin:8px 0 4px;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:0;border-radius:12px;background:#2c3034;color:var(--key-ink,#e6e8ea);box-shadow:inset 0 0 0 1px #44494e;font-weight:800;font-size:14px;cursor:pointer}
+.scan-join svg{width:18px;height:18px;color:var(--lcd)}
+.scan-join:active{filter:brightness(1.15)}
+.scan-join[hidden]{display:none}
+#scan-stop{min-height:40px;padding:0 16px;border:0;border-radius:10px;background:#2c3034;color:var(--key-ink,#e6e8ea);box-shadow:inset 0 0 0 1px #44494e;font-weight:700}
+.scan-box{display:flex;flex-direction:column;align-items:center;gap:6px;margin:8px 0}
+.scan-box video{width:100%;max-width:280px;aspect-ratio:1/1;object-fit:cover;border-radius:12px;background:#000}
+.scan-box small{color:#9aa3a8;text-align:center}
+/* Drag to reorder channels */
+.channel-manager li:has(.channel-grip){grid-template-columns:28px 1fr 92px 44px}
+.channel-grip{display:grid;place-items:center;width:28px;min-height:44px;color:var(--muted,#8a948d);font-size:20px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:8px}
+.channel-grip:focus-visible{outline:2px solid var(--lcd)}
+.channel-manager li.dragging{opacity:.85;transform:scale(1.02);box-shadow:0 6px 18px rgba(0,0,0,.45);position:relative;z-index:2}
+.channel-manager li.dragging .channel-grip{cursor:grabbing;color:var(--lcd)}
+body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
+.scan-box[hidden]{display:none}
+/* Direct call phone beside each member: green call, orange hang up */
+.member-list .member-call{flex:none;width:34px;height:34px;border:0;border-radius:50%;padding:0;display:grid;place-items:center;background:#25b85a;color:#062a12;box-shadow:0 2px 0 #0b4d23}
+.member-list .member-call svg{width:18px;height:18px}
+.member-list .member-call.on{background:#f07a1a;color:#2a1405;box-shadow:0 2px 0 #6e310a,0 0 12px #f07a1a88;animation:callpulse 1.6s ease-in-out infinite}
+.member-list .member-call.on svg{transform:rotate(135deg)}
+@keyframes callpulse{50%{box-shadow:0 2px 0 #6e310a,0 0 2px #f07a1a33}}
+@media(prefers-reduced-motion:reduce){.member-list .member-call.on{animation:none}}
+/* Slim analog fader under the display: recessed slot, printed scale, ridged metal cap */
+.lcd-stack{display:flex;flex-direction:column;gap:6px}
+.vol-slim{display:flex;align-items:center;gap:9px;padding:2px 4px 0;color:#8a948d}
+.vol-slim svg{width:15px;height:15px;flex:none}
+.vol-fader{position:relative;flex:1;display:flex;flex-direction:column}
+#vol-range{--v:1;-webkit-appearance:none;appearance:none;width:100%;height:24px;margin:0;background:transparent;cursor:pointer;touch-action:pan-y}
+#vol-range::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#7fcf5a,var(--lcd) calc(var(--v) * 100%),#090a0b 0);box-shadow:inset 0 2px 2px #000d,0 1px 0 #ffffff1a}
+#vol-range::-moz-range-track{height:6px;border-radius:3px;background:#090a0b;box-shadow:inset 0 2px 2px #000d}
+#vol-range::-moz-range-progress{height:6px;border-radius:3px;background:linear-gradient(90deg,#7fcf5a,var(--lcd))}
+#vol-range::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:22px;margin-top:-8px;border:0;border-radius:3px;background:linear-gradient(#0000 9px,#222 9px 10px,#0000 10px 12px,#222 12px 13px,#0000 13px),linear-gradient(90deg,#8e959b,#eef0f1 40%,#c4c9cd 60%,#80878d);box-shadow:0 2px 3px #000c,inset 0 1px 0 #fff8,inset 0 -1px 0 #0006}
+#vol-range::-moz-range-thumb{width:14px;height:22px;border:0;border-radius:3px;background:linear-gradient(#0000 9px,#222 9px 10px,#0000 10px 12px,#222 12px 13px,#0000 13px),linear-gradient(90deg,#8e959b,#eef0f1 40%,#c4c9cd 60%,#80878d);box-shadow:0 2px 3px #000c}
+#vol-range:active::-webkit-slider-thumb{filter:brightness(1.1)}
+#vol-range:focus-visible{outline:2px solid var(--lcd);outline-offset:2px;border-radius:4px}
+#vol-read{flex:none;min-width:34px;text-align:center;font:700 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.5px;color:#bfe3a6;background:#0d1410;border:1px solid #2c3a30;border-radius:4px;padding:3px 2px}
+#vol-read.muted{color:#ff8a7a}
+.powered-off .vol-slim{opacity:.4}
+@media (min-width:760px) and (min-height:480px){.lcd-stack{grid-area:lcd;min-height:0}.lcd-stack .lcd{flex:1}}
+/* Symmetry: grille as wide as the display with its holes centred; volume slot centred between equal end boxes */
+@media (min-width:760px) and (min-height:480px){.grille{background-position:center,0 0}}
+.vol-slim{padding:0}
+.vol-slim svg{box-sizing:border-box;width:34px;height:21px;padding:3px 9px;border:1px solid #2c3a30;border-radius:4px;background:#0d1410;color:#bfe3a6}
+#vol-read{box-sizing:border-box;width:34px;height:21px;display:grid;place-items:center;padding:0}
+/* Speaker icon on the volume bar: waves follow the level, mute cross at 0, pulse on change */
+.vol-spk path:not(.cone){fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;opacity:.12;transition:opacity .15s}
+.vol-spk .x{opacity:0;stroke:#ff8a7a}
+.vol-spk[data-level="1"] .w1,.vol-spk[data-level="2"] .w1,.vol-spk[data-level="2"] .w2,.vol-spk[data-level="3"] .w1,.vol-spk[data-level="3"] .w2,.vol-spk[data-level="3"] .w3{opacity:1}
+.vol-spk[data-level="0"] .w1,.vol-spk[data-level="0"] .w2,.vol-spk[data-level="0"] .w3{opacity:0}
+.vol-spk[data-level="0"] .x{opacity:1}
+.vol-spk[data-level="0"] .cone{color:#ff8a7a}
+.vol-spk.up .cone,.vol-spk.down .cone{transform-origin:7px 12px;animation:spkpump .28s ease-out}
+.vol-spk.up path:not(.cone):not(.x){animation:spkwave-out .45s ease-out}
+.vol-spk.down path:not(.cone):not(.x){animation:spkwave-in .45s ease-out}
+@keyframes spkpump{40%{transform:scale(1.18)}}
+@keyframes spkwave-out{0%{transform:translateX(-2px)}60%{transform:translateX(1.5px);filter:drop-shadow(0 0 3px #bfe3a6)}100%{transform:none}}
+@keyframes spkwave-in{0%{transform:translateX(1.5px)}60%{transform:translateX(-1.5px)}100%{transform:none}}
+@media(prefers-reduced-motion:reduce){.vol-spk *{animation:none!important}}
+.vol-slim svg.vol-spk{padding:2px 6px}
+/* walkie-talkie icon centred on the TALKWAVE-PTT capitals, about their height */
+.brand{align-items:center}.brand .walkie{width:1.25em!important;height:1.25em!important;position:relative;top:var(--walkie-nudge,0px)}
+/* Wide layout: grille, display and talk key form one even row; the keys run full width below */
+@media (min-width:760px) and (min-height:480px){.device > .ptt{margin-top:0;align-self:stretch;min-height:0}.device > .grille{align-self:stretch}}
+/* Wide layout: the grille matches the display's height and stops short of the bottom line */
+@media (min-width:760px) and (min-height:480px){.device > .grille{align-self:start;height:var(--lcd-h,auto)}}
+@media (min-width:760px) and (min-height:480px){.device > .ptt{align-self:start;height:var(--lcd-h,auto)}}

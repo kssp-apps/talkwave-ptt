@@ -28,7 +28,7 @@ Talkwave works like a walkie-talkie. Everyone on the same channel hears you live
 1. **USERS** (or the side panel on a wide screen) lists everyone.
 2. Each person shows **TALK**, **LISTEN**, **TX NOW**, **MUTED** or **LISTEN ONLY**, plus link health: **GOOD / FAIR / POOR**, delay in ms, packet loss, and **RELAY** when voice goes through the relay server.
 3. The pencil sets a private nickname (only you see it).
-4. **⋯** starts a direct call (only that person hears you). Tap the display to end it.
+4. The green phone next to a person in **USERS** starts a direct call (only that person hears you, and they can answer). The orange phone hangs up.
 5. **Activity** lists joins, leaves and talks for this session only.
 
 ## 5. Host and co-host controls
@@ -57,7 +57,7 @@ Talkwave works like a walkie-talkie. Everyone on the same channel hears you live
 | Problem | What to do |
 | --- | --- |
 | Nobody hears me | Display says **READY**? Signal bars full? Person's link says **GOOD**? |
-| I hear nothing | Tap the display if it says **TAP SCREEN FOR SOUND**; check phone and channel volume. |
+| I hear nothing | Tap the display if it says **TAP SCREEN FOR SOUND**; check phone volume and the volume bar under the display (fully left is mute). |
 | **NOT CONNECTED** | Check the internet; the app reconnects by itself. |
 | **LINKING…** for a long time | Ask the person to turn their radio off and on. |
 | Still stuck | Settings → **Copy diagnostics**, send to support. |

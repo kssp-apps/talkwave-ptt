@@ -32,6 +32,7 @@
 
         <div class="grille" aria-hidden="true"></div>
 
+        <div class="lcd-stack">
         <section class="lcd" aria-live="polite">
           <div class="lcd-off" aria-hidden="true">OFF</div>
           <div class="lcd-row lcd-top">
@@ -52,6 +53,12 @@
           <div class="lcd-meter" aria-hidden="true"><span id="level-bar"></span></div>
           <div class="lcd-row lcd-foot"><span id="online-count">0 ON</span><span>CODE <b id="channel-code">—</b></span></div>
         </section>
+        <div class="vol-slim" id="vol-bar">
+          <svg class="vol-spk" id="vol-spk" viewBox="0 0 24 24" aria-hidden="true"><path class="cone" fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3Z"/><path class="w1" d="M15 9.5a3.5 3.5 0 0 1 0 5"/><path class="w2" d="M17.5 7a7 7 0 0 1 0 10"/><path class="w3" d="M20 4.5a10.5 10.5 0 0 1 0 15"/><path class="x" d="M15.5 9.5l5 5m0-5-5 5"/></svg>
+          <span class="vol-fader"><input type="range" id="vol-range" min="0" max="10" step="1" value="10" aria-label="Volume" aria-valuetext="Volume 10 of 10"></span>
+          <output id="vol-read" for="vol-range">10</output>
+        </div>
+        </div>
 
         <div class="nav-keys">
           <button class="key key-nav" id="ch-down" aria-label="Previous channel">◀ CH</button>
@@ -179,7 +186,7 @@
             <li>Tap <b>USERS</b> (or look at the side panel on a wide screen) to see who is in the channel.</li>
             <li>Each person shows <b>TALK</b>, <b>LISTEN</b>, <b>TX NOW</b>, <b>MUTED</b> or <b>LISTEN ONLY</b>, and how good their link is (<b>GOOD</b>, <b>FAIR</b>, <b>POOR</b>, with the delay in ms).</li>
             <li>Tap the pencil to give someone a nickname. Only you see it.</li>
-            <li>Tap <b>⋯</b> next to a person to call them directly (only they hear you). Tap the display to end the direct call.</li>
+            <li>In <b>USERS</b>, press the green phone next to a person to call them directly (only they hear you, and they can answer). Press the orange phone to hang up.</li>
             <li><b>Activity</b> lists who joined, left and talked during this session. It is not saved.</li>
           </ol></details>
           <details class="settings-section"><summary>5. Host and co-host controls</summary><ol>
@@ -206,7 +213,7 @@
           </ol></details>
           <details class="settings-section"><summary>9. Fixing problems</summary><ol>
             <li><b>Nobody hears me</b>: check the display says <b>READY</b> and the signal bars are full. Check the person's link says <b>GOOD</b>.</li>
-            <li><b>I hear nothing</b>: tap the display if it says <b>TAP SCREEN FOR SOUND</b>, and check your phone volume and channel volume.</li>
+            <li><b>I hear nothing</b>: tap the display if it says <b>TAP SCREEN FOR SOUND</b>, and check your phone volume and the volume bar under the display (fully left is mute).</li>
             <li><b>NOT CONNECTED</b>: check your internet; the app reconnects by itself.</li>
             <li><b>LINKING…</b> next to a person for a long time: ask them to turn their radio off and on.</li>
             <li>Still stuck: Settings → <b>Copy diagnostics</b> and send it to support.</li>
@@ -306,6 +313,12 @@
           <div class="segmented" role="tablist" id="add-mode-tabs">
             <button type="button" role="tab" id="add-mode-create" aria-selected="true">Create new</button>
             <button type="button" role="tab" id="add-mode-join" aria-selected="false">Join with code</button>
+          </div>
+          <button type="button" class="scan-join" id="scan-join" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 3h7v7H3V3Zm2 2v3h3V5H5Zm9-2h7v7h-7V3Zm2 2v3h3V5h-3ZM3 14h7v7H3v-7Zm2 2v3h3v-3H5Zm9-2h2v2h-2v-2Zm2 2h2v2h-2v-2Zm2-2h3v2h-3v-2Zm-4 4h2v3h-2v-3Zm4 0h3v3h-3v-3Z"/></svg>Scan QR To Join</button>
+          <div class="scan-box" id="scan-box" hidden>
+            <video id="scan-video" playsinline muted></video>
+            <small id="scan-note">Point the camera at the INVITE QR code.</small>
+            <button type="button" class="ghost" id="scan-stop">Stop scanning</button>
           </div>
           <label>Channel name<input id="new-channel-name" maxlength="28" placeholder="Family group" autocomplete="off" /></label>
           <label id="new-channel-code-label" hidden><span id="new-channel-code-caption">Invite code</span><input id="new-channel-code" maxlength="24" placeholder="e.g. k7p2-x9qa" autocomplete="off" autocapitalize="off" /></label>

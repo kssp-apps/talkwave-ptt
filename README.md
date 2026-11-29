@@ -3,7 +3,7 @@
 Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, iPad and Mac. Hold the on-screen button, a volume key, a headset button or Space to talk to everyone in the same channel. Voice is live only: there is no recording, text chat or message history.
 
 - Website: <https://kssp-apps.github.io/talkwave-ptt/>
-- Android: Google Play (internal and closed testing), current version **2.0 (code 17)**
+- Android: Google Play (internal and closed testing), current version **2.0.1 (code 18)**
 - iPhone, iPad and Mac: SwiftUI app in `native/` (and a Capacitor wrapper in `ios/`)
 
 ## Features
@@ -22,6 +22,9 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, 
 - **Link health:** every member shows GOOD / FAIR / POOR with round-trip delay, packet loss and RELAY when voice uses TURN.
 - **Member map (opt-in):** live location shared with your current channel while the radio is on, shown as a north-up radar with distance and direction. Broadcast only, never stored.
 - **Desk console:** on screens 1024 px and wider with a mouse, the panels under the radio fill the screen height; swipe (or click the dots) to switch In channel ⇄ Member map and Activity ⇄ Keyboard.
+- **Volume bar:** the slim bar under the display sets the current channel's volume from 0 (mute) to 10. Same setting as Settings → volume per channel.
+- **Direct call:** in USERS, the green phone next to a person calls them directly (only they hear you and can answer); the orange phone hangs up on both sides.
+- **Reorder channels:** drag the ⠿ grip on the Channels screen (or use the arrow keys on it).
 - **Dispatcher keys:** on a computer, hold 1–9 to talk on that channel.
 - **Beginner guide:** Settings → Help & legal → How to use Talkwave ([docs/user-guide.md](docs/user-guide.md)).
 - **Layouts:** phone, foldable, tablet, desktop console and car console. On desktop, the Channels, In channel and Keyboard panels sit evenly under the radio.

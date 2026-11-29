@@ -48,6 +48,7 @@ public class AudioRoutePlugin extends Plugin {
     static String apply(Context context) {
         AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         if (audio == null) return "speaker";
+        if (CarVoice.idleInCar()) return "car"; // call audio only while voice is flowing
         audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             AudioDeviceInfo bluetooth = null, wired = null, speakerDevice = null, earpiece = null;
@@ -122,6 +123,15 @@ public class AudioRoutePlugin extends Plugin {
     public void setTalking(PluginCall call) {
         TalkwaveService.setTalking(getContext(), Boolean.TRUE.equals(call.getBoolean("on", false)));
         call.resolve();
+    }
+
+    // Android Auto: someone started or stopped talking.
+    @PluginMethod
+    public void voiceActive(PluginCall call) {
+        CarVoice.voiceActive(getContext(), Boolean.TRUE.equals(call.getBoolean("on", false)));
+        JSObject result = new JSObject();
+        result.put("car", CarVoice.car());
+        call.resolve(result);
     }
 
     @PluginMethod

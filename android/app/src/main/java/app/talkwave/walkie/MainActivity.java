@@ -50,6 +50,7 @@ public class MainActivity extends BridgeActivity {
         audioManager.registerAudioDeviceCallback(deviceCallback, handler);
         setUpBluetoothButton();
         instance = this;
+        handler.post(carPoll);
         handleAuthIntent(getIntent());
         // Android 13+: allow the "Talkwave-PTT is on" notification.
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -150,6 +151,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         if (audioManager != null) audioManager.unregisterAudioDeviceCallback(deviceCallback);
+        handler.removeCallbacks(carPoll);
         if (mediaSession != null) mediaSession.release();
         if (instance == this) instance = null;
         super.onDestroy();
@@ -161,6 +163,15 @@ public class MainActivity extends BridgeActivity {
         public void onAudioDevicesAdded(AudioDeviceInfo[] added) { handler.postDelayed(MainActivity.this::applyRoute, 600); }
         @Override
         public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) { handler.postDelayed(MainActivity.this::applyRoute, 300); }
+    };
+
+    // Android Auto: check the car connection every few seconds (works while the app is in the background).
+    private final Runnable carPoll = new Runnable() {
+        @Override
+        public void run() {
+            CarVoice.poll(MainActivity.this);
+            handler.postDelayed(this, 4000);
+        }
     };
 
     private void applyRoute() {
@@ -177,17 +188,31 @@ public class MainActivity extends BridgeActivity {
                 KeyEvent event = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
                 return event != null && handleHeadsetKey(event);
             }
+            // Car steering-wheel and Android Auto media buttons arrive as play / pause / next / previous:
+            // one press starts talking, the next press stops.
+            @Override public void onPlay() { tapTalk(); }
+            @Override public void onPause() { tapTalk(); }
+            @Override public void onSkipToNext() { tapTalk(); }
+            @Override public void onSkipToPrevious() { tapTalk(); }
         });
         mediaSession.setPlaybackState(new PlaybackState.Builder()
-                .setActions(PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE)
+                .setActions(PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
+                        | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS)
                 .setState(PlaybackState.STATE_PLAYING, 0, 1f)
                 .build());
         mediaSession.setActive(true);
     }
 
+    private void tapTalk() {
+        if (getBridge() == null) return;
+        getBridge().triggerWindowJSEvent("btpttdown");
+        getBridge().triggerWindowJSEvent("btpttup");
+    }
+
     private static boolean isHeadsetKey(int code) {
         return code == KeyEvent.KEYCODE_HEADSETHOOK || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-                || code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE;
+                || code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE
+                || code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_MEDIA_PREVIOUS;
     }
 
     private boolean handleHeadsetKey(KeyEvent event) {

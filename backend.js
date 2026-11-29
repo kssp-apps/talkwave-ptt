@@ -677,6 +677,11 @@ const makeTalkwaveBackend = (options = {}) => {
             at: Number.isFinite(at) && Math.abs(now - at) < 10000 ? at : now,
           });
         })
+        .on("broadcast", { event: "direct" }, ({ payload }) => {
+          if (!payload || typeof payload.senderId !== "string" || payload.senderId === clientId || payload.to !== clientId) return;
+          if (payload.on && !isPresent(payload.senderId)) return;
+          callbacks.onDirect?.({ senderId: payload.senderId, name: String(payload.name || "Guest").slice(0, 32), on: Boolean(payload.on) });
+        })
         .on("broadcast", { event: "rtc-signal" }, ({ payload }) => receiveSignal(payload))
         .on("broadcast", { event: "member-update" }, () => { if (channel === activeChannel) refreshRosterSoon(); })
         .on("broadcast", { event: "sos" }, ({ payload }) => {
@@ -833,6 +838,12 @@ const makeTalkwaveBackend = (options = {}) => {
     return activeChannel.send({ type: "broadcast", event: "talking", payload });
   }
 
+  // Direct call start / hang-up, sent only to tell the other member (voice still flows only while talking).
+  function sendDirect(to, on) {
+    if (!activeChannel || !roomConnected || !to) return Promise.resolve();
+    return activeChannel.send({ type: "broadcast", event: "direct", payload: { senderId: clientId, name: window.TALKWAVE_DISPLAY_NAME || "Guest", to, on } });
+  }
+
   // Instant: no renegotiation, just unmute the already-attached track.
   // While talking, repeat the "talking" signal so a lost start or stop message heals within seconds
   // (listeners drop a speaker they haven't heard from for 4 s).
@@ -926,6 +937,7 @@ const makeTalkwaveBackend = (options = {}) => {
     setTeamName,
     setMic,
     transmit,
+    sendDirect,
     setAudible,
     links,
     linkStats,

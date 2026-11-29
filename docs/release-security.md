@@ -1,5 +1,15 @@
 # Release and security review
 
+## 2.0.1 (code 18) — 28 Nov 2026
+
+Built and signed; ready to upload to Closed testing – Alpha. Direct calls from USERS (green phone to call, orange to hang up on both sides, calls stay open until END), slim volume bar under the display, drag-to-reorder channels, scan an invite QR to join, Android Auto (normal audio mode while the channel is quiet, call audio only while voice flows, steering-wheel buttons talk), wide layout with grille, display and talk key in one even row, styled scan button.
+
+- **Permissions:** adds CAMERA (optional feature, used only while scanning an invite; frames never leave the phone) and a `<queries>` entry for the Android Auto connection provider. Play Data safety needs no change: camera images are not collected.
+- **Direct calls:** a new `direct` broadcast tells the other member a call started or ended; receivers accept it only when addressed to them and, for a start, only from a present member. Voice still goes only to the called member (others' senders carry no track).
+- **Checks:** security tests 44/44 and the private-channel test pass; npm audit 0 vulnerabilities; ESLint no real errors (only the browser speech API globals); Android lint 0 errors.
+- **End to end (local backend, Android emulator + 2 web clients):** channel talk reached both web clients; Android → Bravo direct call: Bravo received audio, Charlie 0 bytes, both phones showed END; Bravo's reply reached Android only; hang-up from either side ended both; incoming direct call from Charlie showed "DIRECT · ONLY YOU HEAR"; volume bar set 40 % and back; reorder saved; presses live in 139 ms cold, 22–26 ms warm.
+- **Not yet tested:** a real Android Auto car, and scanning a QR code with a real camera.
+
 ## 2.0 (code 17) — 28 Nov 2026
 
 Sent to Closed testing – Alpha (100%) for Google review on 28 Nov 2026. Phase 4 and visual polish: TALKWAVE-PTT in capitals, title-case headings, header fits phones from 320 px and large system fonts. Link health per member, opt-in member map, dispatcher keys 1–9, in-app beginner guide. Fix: Android now returns the phone's audio to normal mode (clears the communication device) when the radio is turned off, and re-applies voice routing when it is turned on.
