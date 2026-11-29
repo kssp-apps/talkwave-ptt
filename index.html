@@ -314,14 +314,18 @@
             <button type="button" role="tab" id="add-mode-create" aria-selected="true">Create new</button>
             <button type="button" role="tab" id="add-mode-join" aria-selected="false">Join with code</button>
           </div>
-          <button type="button" class="scan-join" id="scan-join" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 3h7v7H3V3Zm2 2v3h3V5H5Zm9-2h7v7h-7V3Zm2 2v3h3V5h-3ZM3 14h7v7H3v-7Zm2 2v3h3v-3H5Zm9-2h2v2h-2v-2Zm2 2h2v2h-2v-2Zm2-2h3v2h-3v-2Zm-4 4h2v3h-2v-3Zm4 0h3v3h-3v-3Z"/></svg>Scan QR To Join</button>
-          <div class="scan-box" id="scan-box" hidden>
-            <video id="scan-video" playsinline muted></video>
-            <small id="scan-note">Point the camera at the INVITE QR code.</small>
-            <button type="button" class="ghost" id="scan-stop">Stop scanning</button>
+          <div class="code-block" id="new-channel-code-label" hidden>
+            <label class="code-row" id="code-row"><span id="new-channel-code-caption">Invite code</span><span class="code-field"><input id="new-channel-code" maxlength="24" placeholder="e.g. k7p2-x9qa" autocomplete="off" autocapitalize="off" /><button type="button" class="code-scan" id="scan-join" hidden aria-label="Scan an invite QR code" title="Scan an invite QR code"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 3h7v7H3V3Zm2 2v3h3V5H5Zm9-2h7v7h-7V3Zm2 2v3h3V5h-3ZM3 14h7v7H3v-7Zm2 2v3h3v-3H5Zm9-2h2v2h-2v-2Zm2 2h2v2h-2v-2Zm2-2h3v2h-3v-2Zm-4 4h2v3h-2v-3Zm4 0h3v3h-3v-3Z"/></svg></button></span></label>
+            <div class="scan-view" id="scan-box" hidden>
+              <video id="scan-video" playsinline muted></video>
+              <i class="sc sc1"></i><i class="sc sc2"></i><i class="sc sc3"></i><i class="sc sc4"></i><i class="scan-line"></i>
+              <button type="button" class="scan-close" id="scan-stop" aria-label="Stop scanning">✕</button>
+              <small id="scan-note">Point at the INVITE QR code</small>
+            </div>
+            <small class="code-hint" id="code-hint" hidden>Type the code, or tap the QR icon to scan an INVITE code.</small>
+            <small class="scan-found" id="scan-found" hidden></small>
           </div>
           <label>Channel name<input id="new-channel-name" maxlength="28" placeholder="Family group" autocomplete="off" /></label>
-          <label id="new-channel-code-label" hidden><span id="new-channel-code-caption">Invite code</span><input id="new-channel-code" maxlength="24" placeholder="e.g. k7p2-x9qa" autocomplete="off" autocapitalize="off" /></label>
           <p class="edit-note" id="edit-note" hidden>Changing the code moves you to a different channel: share the new code so others can join it.</p>
         </section>
         <div class="dialog-actions even"><button type="button" value="cancel" class="ghost" id="channel-cancel">Close</button><button type="submit" value="ok" id="channel-ok">Create channel</button></div>

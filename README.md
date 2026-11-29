@@ -24,6 +24,7 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, 
 - **Desk console:** on screens 1024 px and wider with a mouse, the panels under the radio fill the screen height; swipe (or click the dots) to switch In channel ⇄ Member map and Activity ⇄ Keyboard.
 - **Volume bar:** the slim bar under the display sets the current channel's volume from 0 (mute) to 10. Same setting as Settings → volume per channel.
 - **Direct call:** in USERS, the green phone next to a person calls them directly (only they hear you and can answer); the orange phone hangs up on both sides.
+- **Scan to join:** in CHNL → Join With Code, the QR icon inside the code field opens a camera viewfinder in place; an INVITE QR code fills in the code and joins. The camera runs only while the viewfinder is open.
 - **Reorder channels:** drag the ⠿ grip on the Channels screen (or use the arrow keys on it).
 - **Dispatcher keys:** on a computer, hold 1–9 to talk on that channel.
 - **Beginner guide:** Settings → Help & legal → How to use Talkwave ([docs/user-guide.md](docs/user-guide.md)).

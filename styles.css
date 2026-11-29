@@ -571,14 +571,7 @@ h1,h2,h3,summary,button.settings-link,.switch-row>span,dialog button:not(.close)
 }
 
 /* Scan QR to join (CHNL) */
-.scan-join{width:100%;margin:8px 0 4px;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:0;border-radius:12px;background:#2c3034;color:var(--key-ink,#e6e8ea);box-shadow:inset 0 0 0 1px #44494e;font-weight:800;font-size:14px;cursor:pointer}
-.scan-join svg{width:18px;height:18px;color:var(--lcd)}
-.scan-join:active{filter:brightness(1.15)}
-.scan-join[hidden]{display:none}
-#scan-stop{min-height:40px;padding:0 16px;border:0;border-radius:10px;background:#2c3034;color:var(--key-ink,#e6e8ea);box-shadow:inset 0 0 0 1px #44494e;font-weight:700}
-.scan-box{display:flex;flex-direction:column;align-items:center;gap:6px;margin:8px 0}
-.scan-box video{width:100%;max-width:280px;aspect-ratio:1/1;object-fit:cover;border-radius:12px;background:#000}
-.scan-box small{color:#9aa3a8;text-align:center}
+
 /* Drag to reorder channels */
 .channel-manager li:has(.channel-grip){grid-template-columns:28px 1fr 92px 44px}
 .channel-grip{display:grid;place-items:center;width:28px;min-height:44px;color:var(--muted,#8a948d);font-size:20px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:8px}
@@ -586,7 +579,6 @@ h1,h2,h3,summary,button.settings-link,.switch-row>span,dialog button:not(.close)
 .channel-manager li.dragging{opacity:.85;transform:scale(1.02);box-shadow:0 6px 18px rgba(0,0,0,.45);position:relative;z-index:2}
 .channel-manager li.dragging .channel-grip{cursor:grabbing;color:var(--lcd)}
 body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
-.scan-box[hidden]{display:none}
 /* Direct call phone beside each member: green call, orange hang up */
 .member-list .member-call{flex:none;width:34px;height:34px;border:0;border-radius:50%;padding:0;display:grid;place-items:center;background:#25b85a;color:#062a12;box-shadow:0 2px 0 #0b4d23}
 .member-list .member-call svg{width:18px;height:18px}
@@ -646,4 +638,34 @@ body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
   .device .fn-keys{align-self:center;gap:8px}
   .device .fn-keys .key,.device .fn-keys .settings-key{height:46px;font-size:11px;letter-spacing:.6px;border-radius:12px}
   .device .fn-keys .settings-key svg{width:18px;height:18px}
+}
+/* Join with code: QR icon inside the code field, inline viewfinder */
+.code-block{display:flex;flex-direction:column;gap:6px}
+.code-block[hidden],.code-row[hidden],.scan-view[hidden],.code-hint[hidden],.scan-found[hidden],.code-scan[hidden]{display:none}
+.code-field{position:relative;display:flex;align-items:center}
+.code-field input{flex:1;padding-right:52px}
+.code-scan{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:36px;height:36px;padding:0;border:0;border-radius:8px;display:grid;place-items:center;background:#2c3034;color:var(--lcd);box-shadow:inset 0 0 0 1px #44494e;cursor:pointer}
+.code-scan svg{width:20px;height:20px}
+.code-scan:active{filter:brightness(1.2)}
+.code-row.found input{border-color:var(--lcd);box-shadow:0 0 0 1px var(--lcd)}
+.scan-view{position:relative;height:220px;border-radius:12px;overflow:hidden;background:#0b0d0e}
+.scan-view video{width:100%;height:100%;object-fit:cover;display:block}
+.scan-view .sc{position:absolute;width:34px;height:34px;border:3px solid var(--lcd);pointer-events:none}
+.scan-view .sc1{left:18%;top:12%;border-right:0;border-bottom:0;border-radius:8px 0 0 0}
+.scan-view .sc2{right:18%;top:12%;border-left:0;border-bottom:0;border-radius:0 8px 0 0}
+.scan-view .sc3{left:18%;bottom:12%;border-right:0;border-top:0;border-radius:0 0 0 8px}
+.scan-view .sc4{right:18%;bottom:12%;border-left:0;border-top:0;border-radius:0 0 8px 0}
+.scan-view .scan-line{position:absolute;left:21%;right:21%;height:2px;top:16%;background:var(--lcd);box-shadow:0 0 8px var(--lcd);animation:scanline 1.6s ease-in-out infinite alternate;pointer-events:none}
+@keyframes scanline{to{top:84%}}
+@media(prefers-reduced-motion:reduce){.scan-view .scan-line{animation:none;top:50%}}
+.scan-close{position:absolute;right:8px;top:8px;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:#000a;color:#e6e8ea;font-size:15px;display:grid;place-items:center;cursor:pointer}
+.scan-view small{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:12px;color:#cfd6cf;text-shadow:0 1px 2px #000}
+.code-hint{font-size:12px;color:#9aa3a8}
+.scan-found{font-size:13px;font-weight:700;color:var(--lcd)}
+/* Phones: keep channel names readable next to the drag grip */
+@media(max-width:480px){
+  .channel-manager li:has(.channel-grip){grid-template-columns:18px minmax(0,1fr) 68px 38px;gap:5px}
+  .channel-manager .channel-grip{width:18px;font-size:17px}
+  .channel-manager .saved-channel{grid-template-columns:22px minmax(0,1fr) 24px;gap:5px;padding:0 4px 0 8px}
+  .channel-manager .saved-channel-listen{font-size:11px;letter-spacing:.3px;padding:0 4px}
 }

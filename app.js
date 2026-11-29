@@ -1472,13 +1472,18 @@ function setAddMode(join) {
   $("#new-channel-name").placeholder = join ? "Optional · shown on your radio" : "Family group";
   $("#channel-ok").textContent = join ? "Join channel" : "Create channel";
   if (!join) $("#new-channel-code").value = "";
+  if (typeof stopScan === "function") stopScan();
 }
-/* ---------- scan an INVITE QR code to join ---------- */
-// Uses the browser's built-in barcode reader (Android, Chrome). The camera is used only while scanning; nothing is saved.
+/* ---------- scan an INVITE QR code to join (QR icon in the code field) ---------- */
+// Uses the browser's built-in barcode reader (Android, Chrome). The camera is used only while the viewfinder is open; nothing is saved.
 let scanStream = null;
 let scanTimer = null;
 const canScan = "BarcodeDetector" in window && Boolean(navigator.mediaDevices?.getUserMedia);
-if (canScan) $("#scan-join").hidden = false;
+function syncScanUi() {
+  const show = canScan && addJoining && !editingCode;
+  $("#scan-join").hidden = !show;
+  $("#code-hint").hidden = !show || !$("#scan-box").hidden;
+}
 function stopScan() {
   clearTimeout(scanTimer);
   scanTimer = null;
@@ -1486,7 +1491,8 @@ function stopScan() {
   scanStream = null;
   $("#scan-video").srcObject = null;
   $("#scan-box").hidden = true;
-  $("#scan-join").hidden = !canScan;
+  $("#code-row").hidden = false;
+  syncScanUi();
 }
 function joinFromScan(text) {
   let code = "", name = "";
@@ -1496,12 +1502,18 @@ function joinFromScan(text) {
     name = url.searchParams.get("name") || "";
   } catch { code = text; }
   code = cleanCode(code);
-  if (code.replace(/-/g, "").length < 6) { $("#scan-note").textContent = "That QR code is not a TALKWAVE-PTT invite."; return false; }
+  if (code.replace(/-/g, "").length < 6) { $("#scan-note").textContent = "That QR code is not a TALKWAVE-PTT invite"; return false; }
   stopScan();
   setAddMode(true);
   $("#new-channel-code").value = code;
   if (name && !$("#new-channel-name").value.trim()) $("#new-channel-name").value = name.slice(0, 28);
-  $("#channel-ok").click();
+  const label = name || code;
+  $("#code-row").classList.add("found");
+  $("#code-hint").hidden = true;
+  $("#scan-found").textContent = `✓ Found “${label.slice(0, 28)}” · joining…`;
+  $("#scan-found").hidden = false;
+  buzz(30);
+  setTimeout(() => { if (dialog.open) $("#channel-ok").click(); }, 700);
   return true;
 }
 async function startScan() {
@@ -1511,9 +1523,11 @@ async function startScan() {
     const video = $("#scan-video");
     video.srcObject = scanStream;
     await video.play();
-    $("#scan-note").textContent = "Point the camera at the INVITE QR code.";
+    $("#scan-note").textContent = "Point at the INVITE QR code";
+    $("#code-row").hidden = true;
     $("#scan-box").hidden = false;
-    $("#scan-join").hidden = true;
+    $("#scan-found").hidden = true;
+    syncScanUi();
     const look = async () => {
       if (!scanStream) return;
       try {
@@ -1528,9 +1542,10 @@ async function startScan() {
     notify("Allow the camera for TALKWAVE-PTT to scan an invite, or type the code.");
   }
 }
-$("#scan-join").addEventListener("click", startScan);
+$("#scan-join").addEventListener("click", (event) => { event.preventDefault(); startScan(); });
 $("#scan-stop").addEventListener("click", stopScan);
-dialog.addEventListener("close", stopScan);
+$("#new-channel-code").addEventListener("input", () => { $("#code-row").classList.remove("found"); $("#scan-found").hidden = true; syncScanUi(); });
+dialog.addEventListener("close", () => { stopScan(); $("#code-row").classList.remove("found"); $("#scan-found").hidden = true; });
 
 function startEditChannel(code) {
   const channel = state.channels.find((c) => c.code === code);
@@ -1547,6 +1562,7 @@ function startEditChannel(code) {
   $("#new-channel-name").value = channel.name;
   $("#new-channel-code").value = channel.code;
   $("#channel-ok").textContent = "Save changes";
+  syncScanUi();
   $("#channel-cancel").textContent = "Cancel edit";
   renderChannelManager();
   $("#new-channel-name").focus();
