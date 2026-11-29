@@ -81,7 +81,7 @@ function setNickname(id, value) {
   if (nick) nicknames[id] = nick; else delete nicknames[id];
   localStorage.setItem("talkwave-nicknames", JSON.stringify(nicknames));
 }
-function memberName(member) { return member?.self ? String(member?.teamName || member?.name || "Guest") : nickFor(member?.id, member?.name); }
+function memberName(member) { return member?.self ? String(state.current?.myName || member?.teamName || member?.name || "Guest") : nickFor(member?.id, member?.name); }
 function notify(message) {
   const toast = $("#toast");
   toast.textContent = message;
