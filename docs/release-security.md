@@ -2,7 +2,7 @@
 
 ## 2.0.2 (code 19) — 28 Nov 2026
 
-Replaces 2.0.1 in Alpha review. Same features as 2.0.1, plus the tablet/unfolded (and web) console layout: grille, display and talk key in one even row with equal gaps at every size, big ◀ CH / CH ▶ keys and compact function keys. Phones unchanged. Checks: security tests 44/44, Android lint 0 errors; layout measured at 760–2560 px wide and at the unfolded foldable size.
+Sent to Closed testing – Alpha (100%) for Google review on 28 Nov 2026, replacing 2.0.1 (review restarted). Same features as 2.0.1, plus the tablet/unfolded (and web) console layout: grille, display and talk key in one even row with equal gaps at every size, big ◀ CH / CH ▶ keys and compact function keys. Phones unchanged. Checks: security tests 44/44, Android lint 0 errors; layout measured at 760–2560 px wide and at the unfolded foldable size.
 
 ## 2.0.1 (code 18) — 28 Nov 2026
 
