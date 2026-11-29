@@ -472,7 +472,7 @@ html.high-contrast small,html.high-contrast .member-name small,html.high-contras
 #tour-never-row[hidden],#speak-row[hidden],#tour-skip[hidden],.invite-qr[hidden]{display:none}
 
 /* ---------- emergency SOS ---------- */
-.sos-key{margin-left:auto;margin-right:10px;height:30px;padding:0 10px;border-radius:15px;border:1px solid #7a2a24;background:#3a1d1a;color:#ff8a7e;font:800 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.2px;touch-action:none;-webkit-user-select:none;user-select:none;position:relative;overflow:hidden}
+.sos-key{flex:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;box-sizing:border-box;min-width:max-content;margin-left:auto;margin-right:10px;min-height:30px;height:auto;padding:4px 10px 4px 11px;line-height:1;border-radius:15px;border:1px solid #7a2a24;background:#3a1d1a;color:#ff8a7e;font:800 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.2px;touch-action:none;-webkit-user-select:none;user-select:none;position:relative;overflow:hidden}
 .sos-key::after{content:"";position:absolute;inset:0;background:#ff3b2f55;transform:scaleX(0);transform-origin:left}
 .sos-key.arming{color:#fff;border-color:var(--tx)}.sos-key.arming::after{transform:scaleX(1);transition:transform 2s linear}
 .sos-dialog{border:2px solid var(--tx)}
@@ -524,3 +524,6 @@ html.high-contrast small,html.high-contrast .member-name small,html.high-contras
 .guide-dialog ol{margin:6px 0 10px;padding-left:20px;font-size:14px;line-height:1.55;color:#d7dcdf}
 .guide-dialog li{margin:4px 0}
 .guide-dialog kbd{border:1px solid #4a4f55;border-radius:4px;padding:0 4px;font-size:12px}
+
+.brand{min-width:0}
+.brand span,.brand b{overflow:hidden;text-overflow:ellipsis}
