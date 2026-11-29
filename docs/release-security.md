@@ -1,5 +1,9 @@
 # Release and security review
 
+## 2.0.2 (code 19) — 28 Nov 2026
+
+Replaces 2.0.1 in Alpha review. Same features as 2.0.1, plus the tablet/unfolded (and web) console layout: grille, display and talk key in one even row with equal gaps at every size, big ◀ CH / CH ▶ keys and compact function keys. Phones unchanged. Checks: security tests 44/44, Android lint 0 errors; layout measured at 760–2560 px wide and at the unfolded foldable size.
+
 ## 2.0.1 (code 18) — 28 Nov 2026
 
 Sent to Closed testing – Alpha (100%) for Google review on 28 Nov 2026 (2.0 had been approved and published on Alpha the same day). Direct calls from USERS (green phone to call, orange to hang up on both sides, calls stay open until END), slim volume bar under the display, drag-to-reorder channels, scan an invite QR to join, Android Auto (normal audio mode while the channel is quiet, call audio only while voice flows, steering-wheel buttons talk), wide layout with grille, display and talk key in one even row, styled scan button.
