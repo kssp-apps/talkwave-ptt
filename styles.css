@@ -240,7 +240,7 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .power-key{width:38px;height:38px}.power-key svg{width:19px;height:19px}
 @media(min-width:760px){
   .console{width:var(--device-w,380px);height:var(--device-h,auto);max-height:none;overflow:auto}
-  .console .panel:nth-child(2){flex:1;overflow:auto}
+  .console>.panel:nth-child(2){flex:1;overflow:auto}
 }
 
 /* radio sounds picker */
@@ -341,7 +341,7 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
   /* the channel console becomes the desk tray in front of the radio */
   .console{display:grid;grid-template-columns:repeat(3,1fr);align-items:stretch;gap:16px;width:min(100%,1180px);height:auto;max-height:min(280px,34dvh);overflow:visible}
   .console .panel{overflow:auto;max-height:min(280px,34dvh);height:100%;box-sizing:border-box;align-self:stretch}
-  .console .panel:nth-child(2){flex:none}
+  .console>.panel:nth-child(2){flex:none}
 }
 /* tighter screens (iPad portrait, small laptops): drop the tray's keyboard panel first */
 @media (min-width:760px) and (max-width:1023px) and (min-height:480px){
@@ -508,13 +508,13 @@ html.high-contrast small,html.high-contrast .member-name small,html.high-contras
 
 /* Member map */
 .map-dialog #map-view{width:100%;max-width:320px;display:block;margin:8px auto;background:#0d1a12;border-radius:50%;aspect-ratio:1}
-#map-view .ring{fill:none;stroke:#2f5a3c;stroke-dasharray:3 4}
-#map-view .map-n,#map-view .map-scale{fill:#7fae8c;font-size:11px;font-family:inherit}
-#map-view .map-empty{fill:#7fae8c;font-size:12px}
-#map-view .pin circle{fill:#8fd19e;stroke:#0d1a12;stroke-width:2}
-#map-view .pin.self circle{fill:#5ab0ff}
-#map-view .pin.tx circle{fill:#ff6b5a}
-#map-view .pin text{fill:#e6efe8;font-size:11px;font-family:inherit}
+#map-view .ring,#desk-map-view .ring{fill:none;stroke:#2f5a3c;stroke-dasharray:3 4}
+#map-view .map-n,#map-view .map-scale,#desk-map-view .map-n,#desk-map-view .map-scale{fill:#7fae8c;font-size:11px;font-family:inherit}
+#map-view .map-empty,#desk-map-view .map-empty{fill:#7fae8c;font-size:12px}
+#map-view .pin circle,#desk-map-view .pin circle{fill:#8fd19e;stroke:#0d1a12;stroke-width:2}
+#map-view .pin.self circle,#desk-map-view .pin.self circle{fill:#5ab0ff}
+#map-view .pin.tx circle,#desk-map-view .pin.tx circle{fill:#ff6b5a}
+#map-view .pin text,#desk-map-view .pin text{fill:#e6efe8;font-size:11px;font-family:inherit}
 .map-note{font-size:12px;color:#9aa3a8;margin:4px 0 8px}
 .map-note button.settings-link{display:inline;width:auto;padding:0;margin-left:4px;border:0;color:#ffb27a;font-size:12px}
 .members .panel-button,.console #console-map{width:100%;margin:10px 0 0;border:1px dashed #4a4f55;background:none;border-radius:12px;padding:10px;font-weight:700;color:#ffb27a;cursor:pointer}
@@ -536,3 +536,36 @@ h1,h2,h3,summary,button.settings-link,.switch-row>span,dialog button:not(.close)
 @media(max-width:430px){.device-top .led{display:none}.brand{font-size:clamp(10.5px,3.2vw,13px);letter-spacing:.2px}.device-top{gap:6px}}
 .console #console-map,.members #map-button{margin:12px 0 4px}
 .panel h2.activity-head,.members h3.activity-head{margin-top:18px}
+/* Desk console (keyboard and mouse): swipe between pages — In channel ⇄ Member map, Activity ⇄ Keyboard */
+.console-stack,.desk-map{display:none}
+.console-wrap{display:contents}
+.pager-dots{display:none}
+@media (min-width:1024px) and (min-height:480px) and (hover:hover){
+  .console{--tray:clamp(280px,calc(100dvh - 560px),520px);max-height:none;height:var(--tray)}
+  .console>.panel{max-height:var(--tray);height:var(--tray)}
+  .pager{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;gap:0}
+  .pager::-webkit-scrollbar{display:none}
+  .pager>*{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;min-width:0;box-sizing:border-box;overflow-y:auto}
+  .console>.panel:nth-child(2){display:flex;flex-direction:column;overflow:hidden}
+  #people-pager{flex:1;min-height:0}
+  #people-pager .activity-head,#console-activity{display:none}
+  .desk-map{display:flex;flex-direction:column;align-items:center;gap:8px}
+  .desk-map h2{align-self:flex-start}
+  .desk-map svg{flex:1 1 0;min-height:0;height:100%;width:auto;max-width:100%;aspect-ratio:1/1;background:#0d1a12;border-radius:50%}
+  .desk-map small{font-size:11px;color:#9aa3a8;text-align:center}
+  .console-wrap{height:var(--tray)}
+  .console-stack{display:flex;flex:1;min-height:0;gap:0}
+  .console-stack>.panel{height:100%;max-height:none;display:block}
+  .console-stack .desk-activity{display:flex;flex-direction:column}
+  .console-stack .desk-activity #desk-activity{flex:1;overflow:auto}
+  .console-wrap{position:relative;display:flex;flex-direction:column;min-height:0}
+  .pager-dots{display:flex;justify-content:center;gap:8px;padding:8px 0 0}
+  .pager-dots button{width:8px;height:8px;padding:0;border:0;border-radius:50%;background:#4a4f55;cursor:pointer}
+  .pager-dots button[aria-current="true"]{background:var(--ptt);width:20px;border-radius:4px}
+}
+@media (min-width:1024px) and (min-height:480px) and (hover:hover){
+  .console-wrap .pager-dots{position:absolute;left:0;right:0;bottom:12px;padding:0;pointer-events:none}
+  .console-wrap .pager-dots button{pointer-events:auto}
+  .console-stack>.panel{padding-bottom:34px}
+  .console-wrap{height:var(--tray)}
+}

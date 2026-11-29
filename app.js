@@ -646,6 +646,7 @@ setInterval(() => { if (locationWatch != null && state.myLocation && backend?.is
 function receiveLocation({ senderId, lat, lon, acc, stop }) {
   if (stop) state.locations.delete(senderId); else state.locations.set(senderId, { lat, lon, acc, at: Date.now() });
   if ($("#map-dialog")?.open) renderMap();
+  renderDeskMap();
 }
 function distanceM(a, b) {
   const R = 6371000, rad = Math.PI / 180;
@@ -687,6 +688,55 @@ function renderMap() {
   }).join("") : '<li class="empty">Nobody else is sharing a location.</li>';
 }
 function openMap() { renderMap(); $("#map-dialog").showModal(); }
+// Desk console pages: swipe (trackpad or touch), drag with the mouse, or tap the dots.
+function setUpPager(pager) {
+  if (!pager || pager.dataset.ready) return;
+  pager.dataset.ready = "1";
+  const dots = document.createElement("div");
+  dots.className = "pager-dots";
+  const pages = [...pager.children];
+  pages.forEach((page, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("aria-label", `Page ${i + 1}`);
+    b.addEventListener("click", () => pager.scrollTo({ left: i * pager.clientWidth, behavior: "smooth" }));
+    dots.append(b);
+  });
+  if (pager.parentElement.classList.contains("console")) {
+    const wrap = document.createElement("div");
+    wrap.className = "console-wrap";
+    pager.before(wrap);
+    wrap.append(pager);
+  }
+  pager.after(dots);
+  const mark = () => {
+    const i = Math.round(pager.scrollLeft / Math.max(1, pager.clientWidth));
+    [...dots.children].forEach((d, n) => d.setAttribute("aria-current", String(n === i)));
+    if (pages[i]?.classList.contains("desk-map")) renderDeskMap();
+  };
+  pager.addEventListener("scroll", () => requestAnimationFrame(mark), { passive: true });
+  // Mouse drag to swipe.
+  let startX = null, startLeft = 0;
+  pager.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse" || e.target.closest("button,input,a")) return; startX = e.clientX; startLeft = pager.scrollLeft; });
+  window.addEventListener("pointerup", (e) => {
+    if (startX == null) return;
+    const dx = e.clientX - startX; startX = null;
+    if (Math.abs(dx) < 40) return;
+    const i = Math.round(startLeft / pager.clientWidth) + (dx < 0 ? 1 : -1);
+    pager.scrollTo({ left: Math.max(0, Math.min(pages.length - 1, i)) * pager.clientWidth, behavior: "smooth" });
+  });
+  mark();
+}
+document.querySelectorAll(".pager").forEach(setUpPager);
+// Wide desks show the same radar on the people column's second page.
+function renderDeskMap() {
+  const desk = $("#desk-map-view");
+  if (!desk || !desk.getClientRects().length) return;
+  renderMap();
+  desk.innerHTML = $("#map-view").innerHTML;
+  $("#desk-map-note").textContent = $("#map-note").textContent;
+}
+setInterval(renderDeskMap, 4000);
 function render() {
   backend?.setAudible?.([...state.talkers.keys()]);
   applyMonitorAudio();
@@ -1531,7 +1581,7 @@ function renderActivity() {
   const html = list.length
     ? list.slice(0, 20).map((a) => `<li><time>${new Date(a.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time><span>${escapeHTML(a.text)}</span></li>`).join("")
     : '<li class="empty">Who talks, joins and leaves shows up here.</li>';
-  for (const id of ["#activity-list", "#console-activity"]) { const el = $(id); if (el) el.innerHTML = html; }
+  for (const id of ["#activity-list", "#console-activity", "#desk-activity"]) { const el = $(id); if (el) el.innerHTML = html; }
 }
 
 /* ---------- emergency: hold SOS to alert every channel you are on ---------- */

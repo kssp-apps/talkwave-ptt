@@ -120,13 +120,27 @@
           <button class="panel-button" id="console-new">＋ New or join channel</button>
         </section>
         <section class="panel">
-          <h2>In channel <span id="console-count"></span></h2>
-          <ul class="member-list" id="console-members"></ul>
-          <button type="button" class="panel-button" id="console-map">Member map</button>
-          <h2 class="activity-head">Activity</h2>
-          <ul class="activity-list" id="console-activity"></ul>
+          <div class="pager" id="people-pager">
+            <div class="page">
+              <h2>In channel <span id="console-count"></span></h2>
+              <ul class="member-list" id="console-members"></ul>
+              <button type="button" class="panel-button" id="console-map">Member map</button>
+              <h2 class="activity-head">Activity</h2>
+              <ul class="activity-list" id="console-activity"></ul>
+            </div>
+            <div class="page desk-map">
+              <h2>Member map</h2>
+              <svg id="desk-map-view" viewBox="0 0 300 300" role="img" aria-label="Where members are, north up"></svg>
+              <small id="desk-map-note"></small>
+            </div>
+          </div>
         </section>
-        <section class="panel shortcuts">
+        <div class="console-stack pager" id="desk-pager">
+        <section class="panel desk-activity">
+          <h2>Activity</h2>
+          <ul class="activity-list" id="desk-activity"></ul>
+        </section>
+          <section class="panel shortcuts">
           <h2>Keyboard</h2>
           <p><kbd>Space</kbd> hold to talk</p>
           <p><kbd>←</kbd> <kbd>→</kbd> change channel</p>
@@ -134,6 +148,7 @@
           <p><kbd>N</kbd> channels · <kbd>I</kbd> invite · <kbd>B</kbd> sound effects</p>
           <p class="site-links"><a href="download/">Get the apps</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a></p>
         </section>
+        </div>
       </aside>
 
       <dialog id="guide-dialog" class="settings-dialog guide-dialog" aria-labelledby="guide-title">

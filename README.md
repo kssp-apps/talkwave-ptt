@@ -21,6 +21,7 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, 
 - **Teams (1.3.11–2.0):** nicknames and host-set team names, co-hosts, mute and listen-only members, private direct calls, session activity, emergency SOS, Talk from the notification, QR invites, first-run walkthrough, vibration, volume per channel, large text and high contrast.
 - **Link health:** every member shows GOOD / FAIR / POOR with round-trip delay, packet loss and RELAY when voice uses TURN.
 - **Member map (opt-in):** live location shared with your current channel while the radio is on, shown as a north-up radar with distance and direction. Broadcast only, never stored.
+- **Desk console:** on screens 1024 px and wider with a mouse, the panels under the radio fill the screen height; swipe (or click the dots) to switch In channel ⇄ Member map and Activity ⇄ Keyboard.
 - **Dispatcher keys:** on a computer, hold 1–9 to talk on that channel.
 - **Beginner guide:** Settings → Help & legal → How to use Talkwave ([docs/user-guide.md](docs/user-guide.md)).
 - **Layouts:** phone, foldable, tablet, desktop console and car console. On desktop, the Channels, In channel and Keyboard panels sit evenly under the radio.
