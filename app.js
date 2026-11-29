@@ -855,7 +855,7 @@ function render() {
       const removeButton = !state.offlineMode ? `<button type="button" class="member-more" data-member-menu="${escapeHTML(m.id)}" aria-label="${m.self ? "Your name in this channel" : `More for ${escapeHTML(name)}`}">⋯</button>` : "";
       const mode = speaking ? ["tx", "TX NOW"] : m.muted ? ["muted", "MUTED"] : m.role === "listener" ? ["listen", "LISTEN ONLY"] : m.mode === "listen" ? ["listen", "LISTEN"] : ["talk", "TALK"];
       const roleTag = m.role === "host" || m.admin ? "HOST" : m.role === "cohost" ? "CO-HOST" : "";
-      const sub = [name !== real ? real : "", roleTag, state.directTo === m.id ? "DIRECT" : "", linkTag(m)].filter(Boolean).join(" · ");
+      const sub = [m.self ? (state.current?.myName && state.current.myName !== state.name ? state.name : "") : name !== real ? real : "", roleTag, state.directTo === m.id ? "DIRECT" : "", linkTag(m)].filter(Boolean).join(" · ");
       const pencil = "";
       const body = editingNick === m.id
         ? `<span class="member-name"><input class="nick-input" data-nick-input="${escapeHTML(m.id)}" maxlength="24" value="${escapeHTML(nicknames[m.id] || "")}" placeholder="${escapeHTML(real)}" aria-label="Nickname for ${escapeHTML(real)}"></span><button type="button" class="nick-edit save" data-nick-save="${escapeHTML(m.id)}" aria-label="Save nickname">✓</button>`
