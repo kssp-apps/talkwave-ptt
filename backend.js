@@ -474,7 +474,7 @@ const makeTalkwaveBackend = (options = {}) => {
       attachMic(pc);
     }
     pc.onicecandidate = ({ candidate }) => {
-      if (candidate) sendSignal(peerId, { type: "ice", candidate: candidate.toJSON() }).catch(() => {});
+      if (candidate) sendSignal(peerId, { type: "ice", candidate: candidate.toJSON(), id: peer.linkId }).catch(() => {});
     };
     pc.ontrack = (event) => {
       // Play incoming voice as soon as it arrives: no extra jitter buffering.
@@ -510,8 +510,11 @@ const makeTalkwaveBackend = (options = {}) => {
     if (peer.pc.signalingState !== "stable" || peer.offering) return;
     peer.offering = true;
     try {
+      // Each offer gets an id; only the answer to this offer is used (a reply to an older offer would
+      // connect to a link the other side already closed: "connected" but no voice).
+      peer.linkId = Math.random().toString(36).slice(2, 10);
       await peer.pc.setLocalDescription(lowLatency(await peer.pc.createOffer()));
-      await sendSignal(peerId, { type: "offer", description: peer.pc.localDescription });
+      await sendSignal(peerId, { type: "offer", description: peer.pc.localDescription, id: peer.linkId });
     } catch (error) {
       callbacks.onError?.(`Couldn’t start voice link: ${error.message}`);
     } finally {
@@ -553,20 +556,23 @@ const makeTalkwaveBackend = (options = {}) => {
         const existing = peers.get(from);
         if (existing && (existing.pc.signalingState !== "stable" || existing.pc.remoteDescription)) dropPeer(from);
         const peer = createPeer(from);
+        peer.linkId = signal.id || null;
         await peer.pc.setRemoteDescription(lowLatency(signal.description));
         peer.pc.getTransceivers().forEach((t) => { t.direction = "sendrecv"; });
         await attachMic(peer.pc);
         await flushCandidates(peer);
         await peer.pc.setLocalDescription(lowLatency(await peer.pc.createAnswer()));
-        await sendSignal(from, { type: "answer", description: peer.pc.localDescription });
+        await sendSignal(from, { type: "answer", description: peer.pc.localDescription, id: signal.id });
       } else if (signal.type === "answer") {
         const peer = peers.get(from);
+        if (signal.id && peer?.linkId && signal.id !== peer.linkId) { console.warn("talkwave: ignored answer to an older offer"); return; }
         if (peer?.pc.signalingState === "have-local-offer") {
           await peer.pc.setRemoteDescription(lowLatency(signal.description));
           await flushCandidates(peer);
         }
       } else if (signal.type === "ice" && signal.candidate) {
         const peer = peers.get(from) || createPeer(from);
+        if (signal.id && peer.linkId && signal.id !== peer.linkId) return; // candidate of a closed link
         if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(signal.candidate).catch(() => {});
         else peer.candidates.push(signal.candidate);
       }

@@ -3,5 +3,5 @@ New: set your own name for each channel (⋯ on your row in USERS).
 New: redesigned user menu with a call button, nickname, mute switch, role and team name.
 Fixed: Save backup file now replaces talkwave-backup.json instead of making a new copy, and automatic backups keep it up to date.
 Fixed: restoring a backup keeps your channel names.
-Fixed: "Voice link setup failed … wrong state: stable" message when links reconnect.
+Fixed: direct calls could be silent after a link reconnected ("Voice link setup failed … stable").
 Scan to join: square viewfinder inside Join With Code.
