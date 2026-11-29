@@ -18,6 +18,11 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, 
 - **Settings** (full-screen, in this order): Account (manage account, edit display name), Audio (sound effects and custom tones), Push to talk (volume key Down / Up / Off), Startup (restore radio power), Channels & backup, Nearby voice (Android), Help & legal (privacy, terms, support).
 - **Backup:** channels, member keys and preferences save to `Documents/Talkwave/talkwave-backup.json`; restoring it on a new install keeps membership and can restore host control. Keep the file private: it contains channel access keys.
 - **Android extras:** volume-key and headset push-to-talk, speaker/earpiece/Bluetooth routing, experimental **Nearby voice** without internet ([design](docs/offline-radio.md)).
+- **Teams (1.3.11–1.3.12):** nicknames and host-set team names, co-hosts, mute and listen-only members, private direct calls, session activity, emergency SOS, Talk from the notification, QR invites, first-run walkthrough, vibration, volume per channel, large text and high contrast.
+- **Link health:** every member shows GOOD / FAIR / POOR with round-trip delay, packet loss and RELAY when voice uses TURN.
+- **Member map (opt-in):** live location shared with your current channel while the radio is on, shown as a north-up radar with distance and direction. Broadcast only, never stored.
+- **Dispatcher keys:** on a computer, hold 1–9 to talk on that channel.
+- **Beginner guide:** Settings → Help & legal → How to use Talkwave ([docs/user-guide.md](docs/user-guide.md)).
 - **Layouts:** phone, foldable, tablet, desktop console and car console. On desktop, the Channels, In channel and Keyboard panels sit evenly under the radio.
 
 ## How it works
@@ -80,6 +85,7 @@ End-to-end, background and pre-release checks: [docs/testing.md](docs/testing.md
 
 | File | Contents |
 | --- | --- |
+| [docs/user-guide.md](docs/user-guide.md) | Beginner guide / SOP (same as the in-app guide) |
 | [docs/voice-and-background.md](docs/voice-and-background.md) | Push-to-talk path, latency settings, screen-off listening |
 | [docs/testing.md](docs/testing.md) | Security tests, end-to-end and background tests, release checklist |
 | [docs/local-testing.md](docs/local-testing.md) | Running the backend locally with the emulator and web |

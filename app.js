@@ -30,6 +30,9 @@ const state = {
   current: null,
   members: [],
   talkers: new Map(), // senderId -> { name, at, timer }
+  health: new Map(), // peerId -> { quality, rtt, loss, relay }
+  locations: new Map(), // senderId -> { lat, lon, acc, at } (members who share their location)
+  myLocation: null,
   mode: "idle", // idle | connecting | talking
   offlineMode: false,
   offlineStarting: false,
@@ -238,6 +241,9 @@ function selectChannel(code) {
   state.talkers.forEach((t) => clearTimeout(t.timer));
   state.talkers.clear();
   state.members = [];
+  state.locations.clear();
+  state.health = new Map();
+  lastSent = null;
   $("#channel-name").textContent = channel.name.toUpperCase();
   $("#channel-code").textContent = channel.code;
   renderChannels();
@@ -286,7 +292,7 @@ function connect() {
   setStatus("", "Connecting…");
   backend.connect(state.current.code, state.current.name, {
     onStatus: (status) => {
-      if (status === "connected") setStatus("live", "Live");
+      if (status === "connected") { setStatus("live", "Live"); lastSent = null; if (state.myLocation) locationFix({ coords: { latitude: state.myLocation.lat, longitude: state.myLocation.lon, accuracy: state.myLocation.acc } }); }
       else if (status === "locked") setStatus("warn", "Locked");
       else if (status === "error") setStatus("warn", "Reconnecting");
     },
@@ -336,6 +342,7 @@ function connect() {
     onError: (message) => notify(/key|jwt|token|socket|realtime|fetch|network|timed out|closed/i.test(String(message)) ? "Connection problem. Reconnecting…" : message),
     onVoicePlaybackBlocked: () => { state.audioBlocked = true; renderSoon(); },
     onSos: (sos) => receiveSos(sos, state.current),
+    onLocation: receiveLocation,
   }, state.current.key);
 }
 
@@ -590,9 +597,96 @@ function linkTag(member) {
   if (member.self || !backend?.isConnected()) return "ONLINE";
   const link = backend.links().find((l) => l.id === member.id);
   if (!link || link.state === "new" || link.state === "connecting") return "LINKING…";
-  if (link.state === "connected") return "ONLINE";
-  return "NO VOICE";
+  if (link.state !== "connected") return "NO VOICE";
+  const h = state.health.get(member.id);
+  if (!h?.quality) return "ONLINE";
+  const parts = [h.quality.toUpperCase()];
+  if (h.rtt != null) parts.push(`${h.rtt} MS`);
+  if (h.loss) parts.push(`${h.loss}% LOSS`);
+  if (h.relay) parts.push("RELAY");
+  return parts.join(" ");
 }
+// Link health: refreshed every few seconds while the channel is open and the app is on screen.
+async function pollHealth() {
+  if (document.hidden || state.offlineMode || !backend?.isConnected?.() || !backend.linkHealth) return;
+  try {
+    const list = await backend.linkHealth();
+    const next = new Map(list.map((h) => [h.id, h]));
+    const changed = list.some((h) => JSON.stringify(state.health.get(h.id)) !== JSON.stringify(h)) || next.size !== state.health.size;
+    state.health = next;
+    if (changed) renderSoon();
+  } catch {}
+}
+setInterval(() => { pollHealth(); syncLocationSharing(); }, 4000);
+
+/* ---------- Member map (opt-in live location, never stored) ---------- */
+const shareLocationOn = () => localStorage.getItem("talkwave-share-location") === "on";
+let locationWatch = null, lastSent = null;
+function locationFix(pos) {
+  const fix = { lat: Math.round(pos.coords.latitude * 1e5) / 1e5, lon: Math.round(pos.coords.longitude * 1e5) / 1e5, acc: pos.coords.accuracy, at: Date.now() };
+  state.myLocation = fix;
+  const moved = !lastSent || distanceM(lastSent, fix) > 20 || Date.now() - lastSent.at > 30000;
+  if (moved && backend?.isConnected?.()) { lastSent = fix; backend.sendLocation?.(fix).catch?.(() => {}); }
+  if ($("#map-dialog")?.open) renderMap();
+}
+function syncLocationSharing() {
+  const want = shareLocationOn() && state.power && !state.offlineMode && navigator.geolocation;
+  if (want && locationWatch == null) {
+    locationWatch = navigator.geolocation.watchPosition(locationFix, (error) => {
+      if (error.code === 1) { localStorage.setItem("talkwave-share-location", "off"); $("#share-location").checked = false; syncLocationSharing(); notify("Location permission is off, so the map can't show you."); }
+    }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+  } else if (!want && locationWatch != null) {
+    navigator.geolocation.clearWatch(locationWatch);
+    locationWatch = null; lastSent = null; state.myLocation = null;
+    backend?.sendLocation?.({ stop: true })?.catch?.(() => {});
+  }
+}
+// New members need our position too: repeat it every 30 s while sharing.
+setInterval(() => { if (locationWatch != null && state.myLocation && backend?.isConnected?.()) { lastSent = { ...state.myLocation, at: Date.now() }; backend.sendLocation?.(state.myLocation)?.catch?.(() => {}); } }, 30000);
+function receiveLocation({ senderId, lat, lon, acc, stop }) {
+  if (stop) state.locations.delete(senderId); else state.locations.set(senderId, { lat, lon, acc, at: Date.now() });
+  if ($("#map-dialog")?.open) renderMap();
+}
+function distanceM(a, b) {
+  const R = 6371000, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function formatDistance(m) { return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`; }
+function bearingName(a, b) {
+  const rad = Math.PI / 180, y = Math.sin((b.lon - a.lon) * rad) * Math.cos(b.lat * rad);
+  const x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos((b.lon - a.lon) * rad);
+  return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(((Math.atan2(y, x) / rad + 360) % 360) / 45) % 8];
+}
+// A plain radar view centred on you (or on the group when you don't share), with north up.
+function renderMap() {
+  const now = Date.now();
+  for (const [id, loc] of state.locations) if (now - loc.at > 180000 || !state.members.some((m) => m.id === id)) state.locations.delete(id);
+  const points = [...state.locations].map(([id, loc]) => ({ id, ...loc, name: nickFor(id, state.members.find((m) => m.id === id)?.name), talking: state.talkers.has(id) }));
+  const me = state.myLocation;
+  const all = me ? [...points, { ...me, self: true, name: "You" }] : points;
+  const svg = $("#map-view"), list = $("#map-list"), note = $("#map-note");
+  note.textContent = shareLocationOn() ? (me ? "You're sharing your location with this channel." : "Finding your location…") : "You're not sharing your location. Turn it on in Settings → Member map.";
+  if (!all.length) { svg.innerHTML = '<text x="150" y="150" text-anchor="middle" class="map-empty">Nobody is sharing a location</text>'; list.innerHTML = ""; return; }
+  const centre = me || { lat: all.reduce((t, p) => t + p.lat, 0) / all.length, lon: all.reduce((t, p) => t + p.lon, 0) / all.length };
+  const far = Math.max(50, ...all.map((p) => distanceM(centre, p)));
+  const scale = 120 / far, rad = Math.PI / 180;
+  const xy = (p) => [150 + (p.lon - centre.lon) * 111320 * Math.cos(centre.lat * rad) * scale, 150 - (p.lat - centre.lat) * 110540 * scale];
+  let html = '<circle cx="150" cy="150" r="120" class="ring"/><circle cx="150" cy="150" r="60" class="ring"/><text x="150" y="22" text-anchor="middle" class="map-n">N</text>';
+  html += `<text x="272" y="150" class="map-scale" text-anchor="end">${formatDistance(far)}</text>`;
+  for (const p of all) {
+    const [x, y] = xy(p);
+    html += `<g class="pin${p.self ? " self" : ""}${p.talking ? " tx" : ""}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.self ? 7 : 6}"/><text x="${x.toFixed(1)}" y="${(y - 10).toFixed(1)}" text-anchor="middle">${escapeHTML(p.name).slice(0, 14)}</text></g>`;
+  }
+  svg.innerHTML = html;
+  list.innerHTML = points.length ? points.sort((a, b) => distanceM(centre, a) - distanceM(centre, b)).map((p) => {
+    const where = me ? `${formatDistance(distanceM(me, p))} ${bearingName(me, p)}` : "";
+    const age = Math.round((now - p.at) / 1000);
+    return `<li><span class="member-name">${escapeHTML(p.name)}<small>${escapeHTML([where, age < 45 ? "just now" : `${Math.round(age / 60) || 1} min ago`].filter(Boolean).join(" · "))}</small></span></li>`;
+  }).join("") : '<li class="empty">Nobody else is sharing a location.</li>';
+}
+function openMap() { renderMap(); $("#map-dialog").showModal(); }
 function render() {
   backend?.setAudible?.([...state.talkers.keys()]);
   applyMonitorAudio();
@@ -1016,7 +1110,26 @@ document.addEventListener("keydown", (event) => {
   if (document.querySelector("dialog[open]") || ["INPUT", "TEXTAREA"].includes(event.target.tagName)) return;
   const actions = { ArrowRight: () => stepChannel(1), ArrowLeft: () => stepChannel(-1), n: () => $("#add-channel").click(), i: () => $("#invite-button").click(), b: () => { setBeeps(!state.beeps); if (state.beeps) beep("start"); } };
   const action = actions[event.key] || actions[event.key.toLowerCase?.()];
-  if (action) { event.preventDefault(); action(); }
+  if (action) { event.preventDefault(); action(); return; }
+  if (/^[1-9]$/.test(event.key)) { event.preventDefault(); dispatchDown(Number(event.key)); }
+});
+// Dispatcher: hold 1 to 9 to talk on that channel (switches to it first if needed).
+let dispatchKey = null;
+async function dispatchDown(n) {
+  const channel = state.channels[n - 1];
+  if (!channel || dispatchKey || state.spaceDown) return;
+  dispatchKey = n;
+  if (channel.code !== state.current?.code) {
+    selectChannel(channel.code);
+    const until = Date.now() + 5000;
+    while (dispatchKey === n && !backend?.isConnected?.() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+  }
+  if (dispatchKey === n) beginTalking();
+}
+document.addEventListener("keyup", (event) => {
+  if (dispatchKey == null || event.key !== String(dispatchKey)) return;
+  dispatchKey = null;
+  stopTalking();
 });
 $("#ch-down").addEventListener("click", () => stepChannel(-1));
 $("#members-key").addEventListener("click", () => { render(); $("#members-dialog").showModal(); });
@@ -1044,7 +1157,7 @@ document.addEventListener("keyup", (event) => {
   state.spaceDown = false;
   stopTalking();
 });
-window.addEventListener("blur", () => { dlog("window blur"); state.spaceDown = false; stopTalking(); });
+window.addEventListener("blur", () => { dlog("window blur"); state.spaceDown = false; dispatchKey = null; stopTalking(); });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) return;
   stopTalking();
@@ -1076,12 +1189,6 @@ document.addEventListener("pointerdown", () => {
 }, { capture: true });
 
 /* ---------- controls ---------- */
-function changeDisplayName() {
-  const next = window.prompt("Your name on the channel", state.name)?.trim().slice(0, 32);
-  if (!next || next === state.name) return false;
-  applyDisplayName(next);
-  return true;
-}
 function applyDisplayName(next) {
   next = String(next || "").trim().replace(/\s+/g, " ").slice(0, 32);
   if (!next) return false;
@@ -1495,6 +1602,14 @@ $("#sos-location")?.addEventListener("change", (event) => {
   localStorage.setItem("talkwave-sos-location", event.target.checked ? "on" : "off");
   if (event.target.checked) navigator.geolocation?.getCurrentPosition(() => notify("Location will be shared with SOS alerts."), () => { notify("Location isn't available here."); }, { timeout: 8000 });
 });
+$("#share-location")?.addEventListener("change", (event) => {
+  localStorage.setItem("talkwave-share-location", event.target.checked ? "on" : "off");
+  syncLocationSharing();
+  if ($("#map-dialog")?.open) renderMap();
+});
+if ($("#share-location")) $("#share-location").checked = shareLocationOn();
+for (const id of ["#map-button", "#console-map"]) $(id)?.addEventListener("click", openMap);
+$("#map-dialog")?.addEventListener("click", (event) => { if (event.target.id === "map-settings") { $("#map-dialog").close(); $("#settings-key")?.click(); } });
 if ($("#sos-location")) $("#sos-location").checked = localStorage.getItem("talkwave-sos-location") === "on";
 
 /* ---------- notification Talk button (Android) ---------- */
@@ -1621,6 +1736,8 @@ function closeTour(finished) {
 $("#tour-next").addEventListener("click", () => { if (tourIndex >= TOUR.length - 1) closeTour(true); else { tourIndex++; showTourStep(); } });
 $("#tour-skip").addEventListener("click", () => closeTour(false));
 $("#tour-dialog").addEventListener("cancel", () => { if ($("#tour-never").checked) localStorage.setItem("talkwave-tour-done", "1"); });
+$("#show-guide").addEventListener("click", () => { $("#settings-dialog").close(); $("#guide-dialog").showModal(); });
+$("#guide-dialog").addEventListener("close", () => $("#settings-dialog").showModal());
 $("#show-tour").addEventListener("click", () => { $("#settings-dialog").close(); openTour(); });
 
 /* ---------- start ---------- */

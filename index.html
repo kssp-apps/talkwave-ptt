@@ -122,6 +122,7 @@
         <section class="panel">
           <h2>In channel <span id="console-count"></span></h2>
           <ul class="member-list" id="console-members"></ul>
+          <button type="button" class="panel-button" id="console-map">Member map</button>
           <h2 class="activity-head">Activity</h2>
           <ul class="activity-list" id="console-activity"></ul>
         </section>
@@ -129,10 +130,83 @@
           <h2>Keyboard</h2>
           <p><kbd>Space</kbd> hold to talk</p>
           <p><kbd>←</kbd> <kbd>→</kbd> change channel</p>
+          <p><kbd>1</kbd>–<kbd>9</kbd> hold to talk on that channel</p>
           <p><kbd>N</kbd> channels · <kbd>I</kbd> invite · <kbd>B</kbd> sound effects</p>
           <p class="site-links"><a href="download/">Get the apps</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a></p>
         </section>
       </aside>
+
+      <dialog id="guide-dialog" class="settings-dialog guide-dialog" aria-labelledby="guide-title">
+        <form method="dialog">
+          <div class="settings-page-header"><button value="close" aria-label="Back to settings">‹</button><h2 id="guide-title">How to use Talkwave</h2><span aria-hidden="true"></span></div>
+          <p class="guide-intro">Talkwave works like a walkie-talkie. Everyone on the same channel hears you live while you hold the talk button. Nothing you say is recorded or saved.</p>
+          <details class="settings-section" open><summary>1. Get started</summary><ol>
+            <li>Sign in with Google or email.</li>
+            <li>Type the name other people will see, then tap <b>Continue</b>.</li>
+            <li>Allow the microphone when asked. Without it you can listen but not talk.</li>
+            <li>Turn the radio on with the green <b>power</b> key (top right). The display shows <b>READY</b> when you are connected.</li>
+          </ol></details>
+          <details class="settings-section"><summary>2. Talk and listen</summary><ol>
+            <li><b>Hold</b> the big orange <b>HOLD TO TALK</b> key and speak. The display shows <b>TX</b> (you are on air).</li>
+            <li><b>Let go</b> to listen. Only one person talks at a time; when someone else talks the display shows <b>RX</b> and their name, and the key says <b>BUSY</b>.</li>
+            <li>On a computer, hold <kbd>Space</kbd> to talk. On Android you can also hold a volume key or press a Bluetooth headset button (Settings → Push to talk).</li>
+            <li>Android: when the app is in the background, pull down the notification and tap <b>Talk</b>, then <b>Stop talking</b>.</li>
+            <li>If you can't talk, the display tells you why (for example <b>NO MIC ACCESS</b> or <b>CHANNEL LOCKED</b>). Tap the display to fix it when it says <b>TAP</b>.</li>
+          </ol></details>
+          <details class="settings-section"><summary>3. Channels</summary><ol>
+            <li>Tap <b>CHNL</b> to create a new channel or join one with a code.</li>
+            <li>Use <b>◀ CH</b> and <b>CH ▶</b> (or the <kbd>←</kbd> <kbd>→</kbd> keys) to switch channels.</li>
+            <li>In <b>CHNL</b>, tap <b>LISTEN</b> next to a channel to also hear it (up to 5) while you talk on your current one.</li>
+            <li>To invite people, tap <b>INVITE</b>. They can scan the QR code or open the link.</li>
+            <li>Computer: hold <kbd>1</kbd>–<kbd>9</kbd> to talk straight on channel 1 to 9 (dispatcher mode).</li>
+          </ol></details>
+          <details class="settings-section"><summary>4. People in the channel</summary><ol>
+            <li>Tap <b>USERS</b> (or look at the side panel on a wide screen) to see who is in the channel.</li>
+            <li>Each person shows <b>TALK</b>, <b>LISTEN</b>, <b>TX NOW</b>, <b>MUTED</b> or <b>LISTEN ONLY</b>, and how good their link is (<b>GOOD</b>, <b>FAIR</b>, <b>POOR</b>, with the delay in ms).</li>
+            <li>Tap the pencil to give someone a nickname. Only you see it.</li>
+            <li>Tap <b>⋯</b> next to a person to call them directly (only they hear you). Tap the display to end the direct call.</li>
+            <li><b>Activity</b> lists who joined, left and talked during this session. It is not saved.</li>
+          </ol></details>
+          <details class="settings-section"><summary>5. Host and co-host controls</summary><ol>
+            <li>The person who created the channel is the <b>host</b>.</li>
+            <li>The host or a co-host can <b>lock</b> the channel so nobody new can join.</li>
+            <li>From <b>⋯</b> next to a person they can: set a team name everyone sees, mute or unmute them, make them listen-only, or remove them.</li>
+            <li>Only the host can make someone a <b>co-host</b>.</li>
+          </ol></details>
+          <details class="settings-section"><summary>6. Emergency SOS</summary><ol>
+            <li><b>Hold</b> the red <b>SOS</b> key for 2 seconds.</li>
+            <li>Everyone on your channel and the channels you listen to gets a loud alarm, a vibration and a notification.</li>
+            <li>If you turned on <b>Share my location with SOS</b> (Settings → Emergency SOS), your location is included.</li>
+          </ol></details>
+          <details class="settings-section"><summary>7. Member map</summary><ol>
+            <li>Turn on <b>Settings → Member map → Share my location with my channel</b>. It is off until you turn it on.</li>
+            <li>Open <b>Member map</b> from the people list. You are the blue dot in the middle; north is up. A red dot is someone talking.</li>
+            <li>The list shows how far away each person is and in which direction. Locations are live only and never saved.</li>
+          </ol></details>
+          <details class="settings-section"><summary>8. Settings you may want</summary><ol>
+            <li><b>Audio</b>: radio beeps, custom tones and volume per channel.</li>
+            <li><b>Vibrate</b>: a buzz when the channel goes busy or free and when your mic opens.</li>
+            
+            <li><b>Display and accessibility</b>: large text, high contrast, and having names read out loud.</li>
+          </ol></details>
+          <details class="settings-section"><summary>9. Fixing problems</summary><ol>
+            <li><b>Nobody hears me</b>: check the display says <b>READY</b> and the signal bars are full. Check the person's link says <b>GOOD</b>.</li>
+            <li><b>I hear nothing</b>: tap the display if it says <b>TAP SCREEN FOR SOUND</b>, and check your phone volume and channel volume.</li>
+            <li><b>NOT CONNECTED</b>: check your internet; the app reconnects by itself.</li>
+            <li><b>LINKING…</b> next to a person for a long time: ask them to turn their radio off and on.</li>
+            <li>Still stuck: Settings → <b>Copy diagnostics</b> and send it to support.</li>
+          </ol></details>
+        </form>
+      </dialog>
+
+      <dialog id="map-dialog" class="members map-dialog">
+        <form method="dialog">
+          <div class="members-head"><span>MEMBER MAP</span><button value="close" class="close">✕</button></div>
+          <svg id="map-view" viewBox="0 0 300 300" role="img" aria-label="Where members are, north up"></svg>
+          <p class="map-note"><span id="map-note"></span> <button type="button" id="map-settings" class="settings-link">Settings</button></p>
+          <ul class="member-list" id="map-list"></ul>
+        </form>
+      </dialog>
 
       <dialog id="members-dialog" class="members">
         <form method="dialog">
@@ -142,6 +216,7 @@
             <button type="button" id="room-lock-toggle" disabled>LOCK</button>
           </div>
           <ul class="member-list" id="member-list"></ul>
+          <button type="button" class="panel-button" id="map-button">Member map</button>
           <h3 class="activity-head">Activity</h3>
           <ul class="activity-list" id="activity-list"></ul>
           <p class="site-links"><a href="download/">Get the apps</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a></p>
@@ -261,6 +336,11 @@
           <small>Your location is sent only when you send an SOS.</small>
         </details>
         <details class="settings-section">
+          <summary>Member map</summary>
+          <label class="switch-row"><span>Share my location with my channel</span><input type="checkbox" id="share-location" role="switch" /></label>
+          <small>While the radio is on, people in your current channel see where you are on the map. It's sent live and never saved. Turn it off at any time.</small>
+        </details>
+        <details class="settings-section">
           <summary>Startup</summary>
           <label class="switch-row"><span>Restore radio power on launch</span><input type="checkbox" id="restore-radio" role="switch" /></label>
           <small>When enabled, the app restores the radio’s last on or off state when it opens.</small>
@@ -280,6 +360,7 @@
           <a class="settings-link" href="https://kssp-apps.github.io/talkwave-ptt/privacy/" target="_blank" rel="noopener">Privacy policy <span aria-hidden="true">›</span></a>
           <a class="settings-link" href="https://kssp-apps.github.io/talkwave-ptt/terms/" target="_blank" rel="noopener">Terms of use <span aria-hidden="true">›</span></a>
           <a class="settings-link" href="mailto:kssp.apps@gmail.com?subject=Talkwave-PTT%20help">Contact support <span aria-hidden="true">›</span></a>
+          <button type="button" class="settings-link" id="show-guide">How to use Talkwave (full guide) <span aria-hidden="true">›</span></button>
           <button type="button" class="settings-link" id="show-tour">Show walkthrough <span aria-hidden="true">›</span></button>
           <button type="button" class="settings-link" id="copy-diagnostics">Copy diagnostics <span aria-hidden="true">›</span></button>
         </details>

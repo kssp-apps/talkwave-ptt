@@ -171,6 +171,7 @@ public class TalkwaveService extends Service {
         active = false;
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+        AudioRoutePlugin.release(this);
         super.onDestroy();
     }
 

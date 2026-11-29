@@ -44,6 +44,8 @@ Live-server spot checks (no accounts created): RPCs, `rooms` and the TURN functi
 - **Background test:** join a channel on the emulator, press Home, turn the screen off (`adb shell input keyevent 223`, check `dumpsys power` shows `Asleep`), transmit from a web user once a minute for 7+ minutes, and confirm every transmission arrived.
 - **Limits:** the emulator cannot open a WebRTC voice link to the Mac without TURN, and browser panes may block real microphones. Use a generated tone track for automated sends; test real voice on phones.
 
+- **Phase 4 checks:** link health — every connected member shows `GOOD n MS` (`backend.linkHealth()`); member map — `adb emu geo fix <lon> <lat>` on the emulator plus sharing on, then open Member map on the web and check distance and direction both ways; dispatcher — on the web, hold `2` and check the app switches to channel 2 and opens the mic; power cycle — `dumpsys audio` shows no mode owner after power off and voice flows after power on.
+
 ## 5. Before each release
 
 1. `npm run build` (not `build:local`) and confirm `www/config.js` points at the live project.

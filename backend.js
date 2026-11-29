@@ -125,7 +125,6 @@ const makeTalkwaveBackend = (options = {}) => {
   // Supabase Auth keeps the signed-in account identity used for channel membership and host checks.
   /* ---------- Google sign-in (required) ---------- */
   const isNative = () => Boolean(window.Capacitor?.isNativePlatform?.());
-  const NATIVE_REDIRECT = "app.talkwave.walkie://auth-callback";
   async function getClient() {
     if (client) return client;
     if (talkwaveShared.client) return (client = talkwaveShared.client);
@@ -692,6 +691,13 @@ const makeTalkwaveBackend = (options = {}) => {
             cancel: Boolean(payload.cancel),
           });
         })
+        .on("broadcast", { event: "location" }, ({ payload }) => {
+          if (!payload || typeof payload.senderId !== "string" || payload.senderId === clientId || !isPresent(payload.senderId)) return;
+          if (payload.stop) return callbacks.onLocation?.({ senderId: payload.senderId, stop: true });
+          const lat = Number(payload.lat), lon = Number(payload.lon), acc = Number(payload.acc);
+          if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+          callbacks.onLocation?.({ senderId: payload.senderId, lat, lon, acc: Number.isFinite(acc) ? acc : null });
+        })
         .on("broadcast", { event: "room-control" }, ({ payload }) => {
           if (!payload || channel !== activeChannel) return;
           refreshRosterSoon(); // the lock state is read back from the server
@@ -867,6 +873,43 @@ const makeTalkwaveBackend = (options = {}) => {
     return out;
   }
 
+  // Link health for each member: round-trip time, packet loss and whether voice goes through the relay.
+  const lossBase = new Map(); // peerId -> { lost, received } at the previous check
+  async function linkHealth() {
+    const out = [];
+    for (const [id, peer] of peers) {
+      if (peer.pc.connectionState !== "connected") { out.push({ id, state: peer.pc.connectionState }); continue; }
+      const report = await peer.pc.getStats();
+      let pair = null, lost = 0, received = 0;
+      const byId = new Map();
+      report.forEach((s) => {
+        byId.set(s.id, s);
+        if (s.type === "transport" && s.selectedCandidatePairId) pair = s.selectedCandidatePairId;
+        if (s.type === "inbound-rtp" && s.kind === "audio") { lost += s.packetsLost || 0; received += s.packetsReceived || 0; }
+      });
+      let selected = pair ? byId.get(pair) : null;
+      if (!selected) report.forEach((s) => { if (s.type === "candidate-pair" && s.nominated && s.state === "succeeded") selected = s; });
+      const rtt = Number.isFinite(selected?.currentRoundTripTime) ? Math.round(selected.currentRoundTripTime * 1000) : null;
+      const local = selected ? byId.get(selected.localCandidateId) : null;
+      const remote = selected ? byId.get(selected.remoteCandidateId) : null;
+      const relay = local?.candidateType === "relay" || remote?.candidateType === "relay";
+      const prev = lossBase.get(id) || { lost: 0, received: 0 };
+      lossBase.set(id, { lost, received });
+      const dLost = Math.max(0, lost - prev.lost), dRecv = Math.max(0, received - prev.received);
+      const loss = dLost + dRecv > 20 ? Math.round((dLost / (dLost + dRecv)) * 100) : null;
+      const quality = (rtt != null && rtt > 400) || (loss != null && loss > 8) ? "poor" : (rtt != null && rtt > 180) || (loss != null && loss > 2) ? "fair" : "good";
+      out.push({ id, state: "connected", rtt, loss, relay, quality });
+    }
+    return out;
+  }
+
+  // Opt-in live location for the member map. Sent only while sharing is on, never stored by the server.
+  async function sendLocation({ lat, lon, acc = null, stop = false }) {
+    if (!activeChannel || !roomConnected) return;
+    const payload = stop ? { senderId: clientId, stop: true } : { senderId: clientId, lat, lon, acc: Number.isFinite(acc) ? Math.round(acc) : null };
+    return activeChannel.send({ type: "broadcast", event: "location", payload });
+  }
+
   function links() {
     return [...peers.entries()].map(([id, peer]) => ({ id, state: peer.pc.connectionState }));
   }
@@ -886,6 +929,8 @@ const makeTalkwaveBackend = (options = {}) => {
     setAudible,
     links,
     linkStats,
+    linkHealth,
+    sendLocation,
     relayAvailable: () => relayAvailable,
     resumeAudio,
     setOutputMuted,

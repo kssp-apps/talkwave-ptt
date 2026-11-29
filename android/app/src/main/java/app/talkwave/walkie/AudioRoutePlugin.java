@@ -34,6 +34,15 @@ public class AudioRoutePlugin extends Plugin {
         return false;
     }
 
+    // Radio off: give the phone's audio back to normal so other apps sound as usual.
+    static void release(Context context) {
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audio.clearCommunicationDevice();
+        else { audio.setBluetoothScoOn(false); audio.stopBluetoothSco(); audio.setSpeakerphoneOn(false); }
+        audio.setMode(AudioManager.MODE_NORMAL);
+    }
+
     // Applies the saved choice. Returns the route in use: "bluetooth", "headset", "speaker" or "earpiece".
     // A Bluetooth headset is used for both voice out and its microphone whenever one is connected.
     static String apply(Context context) {
@@ -126,7 +135,10 @@ public class AudioRoutePlugin extends Plugin {
     public void keepAlive(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
         JSObject result = new JSObject();
-        if (on) result.put("running", TalkwaveService.start(getContext(), call.getString("channel", "your channel")));
+        if (on) {
+            result.put("running", TalkwaveService.start(getContext(), call.getString("channel", "your channel")));
+            result.put("route", apply(getContext())); // back to voice routing after a power cycle
+        }
         else { TalkwaveService.stop(getContext()); result.put("running", false); }
         call.resolve(result);
     }

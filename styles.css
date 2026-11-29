@@ -505,3 +505,22 @@ html.high-contrast small,html.high-contrast .member-name small,html.high-contras
 #menu-direct{background:var(--ptt);color:#1b1d1b}
 .menu-team button{height:38px}
 .member-menu .invite-close{height:auto;background:none}
+
+/* Member map */
+.map-dialog #map-view{width:100%;max-width:320px;display:block;margin:8px auto;background:#0d1a12;border-radius:50%;aspect-ratio:1}
+#map-view .ring{fill:none;stroke:#2f5a3c;stroke-dasharray:3 4}
+#map-view .map-n,#map-view .map-scale{fill:#7fae8c;font-size:11px;font-family:inherit}
+#map-view .map-empty{fill:#7fae8c;font-size:12px}
+#map-view .pin circle{fill:#8fd19e;stroke:#0d1a12;stroke-width:2}
+#map-view .pin.self circle{fill:#5ab0ff}
+#map-view .pin.tx circle{fill:#ff6b5a}
+#map-view .pin text{fill:#e6efe8;font-size:11px;font-family:inherit}
+.map-note{font-size:12px;color:#9aa3a8;margin:4px 0 8px}
+.map-note button.settings-link{display:inline;width:auto;padding:0;margin-left:4px;border:0;color:#ffb27a;font-size:12px}
+.members .panel-button,.console #console-map{width:100%;margin:10px 0 0;border:1px dashed #4a4f55;background:none;border-radius:12px;padding:10px;font-weight:700;color:#ffb27a;cursor:pointer}
+
+/* Beginner guide */
+.guide-dialog .guide-intro{font-size:14px;line-height:1.5;color:#c9cfd3;margin:4px 0 12px}
+.guide-dialog ol{margin:6px 0 10px;padding-left:20px;font-size:14px;line-height:1.55;color:#d7dcdf}
+.guide-dialog li{margin:4px 0}
+.guide-dialog kbd{border:1px solid #4a4f55;border-radius:4px;padding:0 4px;font-size:12px}

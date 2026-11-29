@@ -1,6 +1,4 @@
-New: Talk from the notification, even with another app open.
-New: hold SOS for 2 s to alert everyone on your channels.
-New: nicknames, team names, co-hosts, mute and listen-only members.
-New: talk directly to one person, and see who talks, listens or joins.
-New: QR invites, a quick walkthrough, vibration, volume per channel, large text and high contrast.
-Fixed: clearer messages when you can't talk.
+New: member map. Choose to share your location with your channel and see who is where.
+New: link quality for every member (good, fair or poor, with delay).
+New: a simple step-by-step guide in Settings.
+Fixed: your phone's sound returns to normal when you turn the radio off.

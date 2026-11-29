@@ -109,7 +109,7 @@ public class OfflineRadioPlugin extends Plugin {
             requestPermissionForAlias(nearbyPermission, call, "startPermissionResult");
             return;
         }
-        String code = call.getString("channelCode", "").trim().toLowerCase();
+        String code = call.getString("channelCode", "").trim().toLowerCase(java.util.Locale.ROOT);
         if (code.length() < 6) { call.reject("This channel code is too short for nearby mode."); return; }
         try {
             roomTag = hash(code).substring(0, 24);
