@@ -110,7 +110,7 @@ public class TalkwaveService extends Service {
                 ? new Notification.Builder(ctx, CHANNEL_ID) : new Notification.Builder(ctx);
         return builder
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(talking ? "Talking on " + channel : "Talkwave-PTT is on")
+                .setContentTitle(talking ? "Talking on " + channel : "TALKWAVE-PTT is on")
                 .setContentText(talking ? "Tap Stop talking when you're done" : "Listening to " + channel)
                 .setOngoing(true)
                 .setVisibility(Notification.VISIBILITY_PUBLIC) // Talk works from the lock screen

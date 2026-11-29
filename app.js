@@ -977,7 +977,7 @@ async function beginTalking() {
   }
   if (!navigator.mediaDevices?.getUserMedia) {
     showBlock("NO MICROPHONE", "USE HTTPS OR THE APP");
-    notify("This browser can't use the microphone. Use HTTPS or the Talkwave-PTT app.");
+    notify("This browser can't use the microphone. Use HTTPS or the TALKWAVE-PTT app.");
     return;
   }
   if (state.connectionBlockedCode === state.current?.code) { showBlock("CHANNEL LOCKED", "ASK THE HOST TO UNLOCK"); return; }
@@ -1013,7 +1013,7 @@ async function beginTalking() {
     state.holding = false;
     render();
     if (error.name === "NotAllowedError") {
-      showBlock("NO MIC ACCESS", "TAP HERE TO ALLOW", () => getMic().then(() => { releaseMicLater(); notify("Microphone allowed. Hold to talk."); }).catch(() => notify("Allow the microphone for Talkwave-PTT in your phone or browser settings.")));
+      showBlock("NO MIC ACCESS", "TAP HERE TO ALLOW", () => getMic().then(() => { releaseMicLater(); notify("Microphone allowed. Hold to talk."); }).catch(() => notify("Allow the microphone for TALKWAVE-PTT in your phone or browser settings.")));
       notify("Allow microphone access to talk.");
     } else {
       showBlock("MIC NOT AVAILABLE", "CLOSE OTHER APPS USING IT");
@@ -1281,7 +1281,7 @@ function inviteLink() {
 }
 function inviteText() {
   const link = inviteLink();
-  return `Join "${state.current.name}" on Talkwave-PTT — invite code: ${state.current.code}${link ? `\n${link}` : ""}`;
+  return `Join "${state.current.name}" on TALKWAVE-PTT — invite code: ${state.current.code}${link ? `\n${link}` : ""}`;
 }
 // QR code drawn as SVG (vendor/qrcode.js, MIT), so it stays sharp at any size and needs no images.
 function drawQr(text) {
@@ -1306,7 +1306,7 @@ $("#invite-button").addEventListener("click", () => {
 });
 $("#invite-share").addEventListener("click", async () => {
   try {
-    if (navigator.share) await navigator.share({ title: "Talkwave-PTT invite", text: inviteText() });
+    if (navigator.share) await navigator.share({ title: "TALKWAVE-PTT invite", text: inviteText() });
     else { await navigator.clipboard.writeText(inviteText()); notify("Invite copied."); }
   } catch (error) {
     if (error.name !== "AbortError") notify(`Invite code: ${state.current.code}`);

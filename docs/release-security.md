@@ -1,12 +1,12 @@
 # Release and security review
 
-## 1.3.12 (code 17) — 28 Nov 2026
+## 2.0 (code 17) — 28 Nov 2026
 
-Phase 4: link health per member, opt-in member map, dispatcher keys 1–9, in-app beginner guide. Fix: Android now returns the phone's audio to normal mode (clears the communication device) when the radio is turned off, and re-applies voice routing when it is turned on.
+Phase 4 and visual polish: TALKWAVE-PTT in capitals, title-case headings, header fits phones from 320 px and large system fonts. Link health per member, opt-in member map, dispatcher keys 1–9, in-app beginner guide. Fix: Android now returns the phone's audio to normal mode (clears the communication device) when the radio is turned off, and re-applies voice routing when it is turned on.
 
 - **Location:** the `location` broadcast is sent only while the user has turned on sharing and the radio is on. Receivers accept it only from present, non-removed members and drop it after 3 minutes; it is never written to the database. Android now declares ACCESS_FINE/COARSE_LOCATION for all versions (foreground only, no background location). Play Data safety must list Location (approximate and precise) as collected, shared with other users, optional, not stored.
 - **Checks:** security tests 44/44 and the realtime private-channel test pass; Android lint 0 errors (remaining warnings are icon/resource cosmetics, intended indefinite wakelock while the radio is on); ESLint shows no real errors (only the GIS `google` global).
-- **End to end (local backend, emulator → web):** talk signal reached the web 173 ms after the press on a cold mic; warm presses opened the mic in 11–13 ms; 19.7 KB of live Opus received in 4 s; link GOOD at 3 ms; voice flows again after a radio power cycle. Map positions exchanged both ways (simulated GPS).
+- **End to end (local backend, emulator → web):** talk signal reached the web 173 ms after the press on a cold mic; warm presses opened the mic in 11–13 ms; 19.7 KB of live Opus received in 4 s; link GOOD at 3 ms; voice flows again after a radio power cycle. Map positions exchanged both ways (simulated GPS). 2.0 recheck: 5 presses, talk start and stop reached the web within ~15 ms each, 49.5 KB of live audio, warm mic 6–8 ms.
 
 ## 1.3.10 (code 15) — 28 Nov 2026
 

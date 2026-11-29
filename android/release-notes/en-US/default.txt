@@ -1,4 +1,5 @@
+Talkwave 2.0
 New: member map. Choose to share your location with your channel and see who is where.
 New: link quality for every member (good, fair or poor, with delay).
 New: a simple step-by-step guide in Settings.
-Fixed: your phone's sound returns to normal when you turn the radio off.
+Fixed: SOS key and header layout on phones with large text; phone sound returns to normal when the radio is off.
