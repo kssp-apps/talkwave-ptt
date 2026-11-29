@@ -3,7 +3,7 @@
 Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, iPad and Mac. Hold the on-screen button, a volume key, a headset button or Space to talk to everyone in the same channel. Voice is live only: there is no recording, text chat or message history.
 
 - Website: <https://kssp-apps.github.io/talkwave-ptt/>
-- Android: Google Play (internal and closed testing), current version **1.3.10 (code 15)**
+- Android: Google Play (internal and closed testing), current version **2.0 (code 17)**
 - iPhone, iPad and Mac: SwiftUI app in `native/` (and a Capacitor wrapper in `ios/`)
 
 ## Features

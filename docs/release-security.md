@@ -2,7 +2,7 @@
 
 ## 2.0 (code 17) — 28 Nov 2026
 
-Phase 4 and visual polish: TALKWAVE-PTT in capitals, title-case headings, header fits phones from 320 px and large system fonts. Link health per member, opt-in member map, dispatcher keys 1–9, in-app beginner guide. Fix: Android now returns the phone's audio to normal mode (clears the communication device) when the radio is turned off, and re-applies voice routing when it is turned on.
+Sent to Closed testing – Alpha (100%) for Google review on 28 Nov 2026. Phase 4 and visual polish: TALKWAVE-PTT in capitals, title-case headings, header fits phones from 320 px and large system fonts. Link health per member, opt-in member map, dispatcher keys 1–9, in-app beginner guide. Fix: Android now returns the phone's audio to normal mode (clears the communication device) when the radio is turned off, and re-applies voice routing when it is turned on.
 
 - **Location:** the `location` broadcast is sent only while the user has turned on sharing and the radio is on. Receivers accept it only from present, non-removed members and drop it after 3 minutes; it is never written to the database. Android now declares ACCESS_FINE/COARSE_LOCATION for all versions (foreground only, no background location). Play Data safety must list Location (approximate and precise) as collected, shared with other users, optional, not stored.
 - **Checks:** security tests 44/44 and the realtime private-channel test pass; Android lint 0 errors (remaining warnings are icon/resource cosmetics, intended indefinite wakelock while the radio is on); ESLint shows no real errors (only the GIS `google` global).
