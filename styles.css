@@ -551,7 +551,7 @@ h1,h2,h3,summary,button.settings-link,.switch-row>span,dialog button:not(.close)
   #people-pager .activity-head,#console-activity{display:none}
   .desk-map{display:flex;flex-direction:column;align-items:center;gap:8px}
   .desk-map h2{align-self:flex-start}
-  .desk-map svg{flex:1 1 0;min-height:0;height:100%;width:auto;max-width:100%;aspect-ratio:1/1;background:#0d1a12;border-radius:50%}
+  .desk-map svg{flex:none;width:min(100%,calc(var(--tray) - 96px));height:auto;aspect-ratio:1/1;background:#0d1a12;border-radius:50%}
   .desk-map small{font-size:11px;color:#9aa3a8;text-align:center}
   .console-wrap{height:var(--tray)}
   .console-stack{display:flex;flex:1;min-height:0;gap:0}
