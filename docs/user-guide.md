@@ -28,7 +28,7 @@ Talkwave works like a walkie-talkie. Everyone on the same channel hears you live
 1. **USERS** (or the side panel on a wide screen) lists everyone.
 2. Each person shows **TALK**, **LISTEN**, **TX NOW**, **MUTED** or **LISTEN ONLY**, plus link health: **GOOD / FAIR / POOR**, delay in ms, packet loss, and **RELAY** when voice goes through the relay server.
 3. The pencil sets a private nickname (only you see it).
-4. The green phone next to a person in **USERS** starts a direct call (only that person hears you, and they can answer). The orange phone hangs up.
+4. Hold the orange mic button next to a person in **USERS** to talk only to them. Let go to return to the channel.
 5. **Activity** lists joins, leaves and talks for this session only.
 
 ## 5. Host and co-host controls

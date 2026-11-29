@@ -14,7 +14,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Talkwave-PTT" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="stylesheet" href="styles.css?v=3e9ae1b36b" />
+    <link rel="stylesheet" href="styles.css?v=e1ad372ac0" />
   </head>
   <body>
     <main class="radio" id="radio">
@@ -186,7 +186,7 @@
             <li>Tap <b>USERS</b> (or look at the side panel on a wide screen) to see who is in the channel.</li>
             <li>Each person shows <b>TALK</b>, <b>LISTEN</b>, <b>TX NOW</b>, <b>MUTED</b> or <b>LISTEN ONLY</b>, and how good their link is (<b>GOOD</b>, <b>FAIR</b>, <b>POOR</b>, with the delay in ms).</li>
             <li>Tap the pencil to give someone a nickname. Only you see it.</li>
-            <li>In <b>USERS</b>, press the green phone next to a person to call them directly (only they hear you, and they can answer). Press the orange phone to hang up.</li>
+            <li>In <b>USERS</b>, hold the orange mic button next to a person to talk only to them. Let go and you are back on the channel.</li>
             <li><b>Activity</b> lists who joined, left and talked during this session. It is not saved.</li>
           </ol></details>
           <details class="settings-section"><summary>5. Host and co-host controls</summary><ol>
@@ -270,7 +270,7 @@
 
       <dialog id="member-menu" class="name-setup-dialog member-menu mm" aria-labelledby="member-menu-title">
         <form method="dialog">
-          <div class="mm-head"><span class="mm-avatar" id="menu-avatar">?</span><div class="mm-who"><h2 id="member-menu-title" tabindex="-1">Member</h2><small id="member-menu-sub"></small></div><button type="button" id="menu-direct" class="mm-call" aria-label="Call"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8Z"/></svg></button></div>
+          <div class="mm-head"><span class="mm-avatar" id="menu-avatar">?</span><div class="mm-who"><h2 id="member-menu-title" tabindex="-1">Member</h2><small id="member-menu-sub"></small></div></div>
           <div id="menu-self" class="mm-group">
             <span class="mm-title" id="menu-self-title">Your Name In This Channel</span>
             <div class="mm-card"><div class="mm-row mm-field"><input id="menu-my-name" maxlength="32" autocomplete="off" /><button type="button" id="menu-my-name-save" class="mm-btn">Save</button></div></div>
@@ -432,10 +432,10 @@
     </dialog>
 
     <div id="toast" class="toast" role="status"></div>
-    <script src="config.js?v=3e9ae1b36b"></script>
+    <script src="config.js?v=e1ad372ac0"></script>
     <script src="vendor/qrcode.js"></script>
-    <script src="backend.js?v=3e9ae1b36b"></script>
-    <script src="app.js?v=3e9ae1b36b"></script>
+    <script src="backend.js?v=e1ad372ac0"></script>
+    <script src="app.js?v=e1ad372ac0"></script>
     <script src="analytics.js"></script>
   </body>
 </html>

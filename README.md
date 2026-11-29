@@ -3,7 +3,7 @@
 Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, iPad and Mac. Hold the on-screen button, a volume key, a headset button or Space to talk to everyone in the same channel. Voice is live only: there is no recording, text chat or message history.
 
 - Website: <https://kssp-apps.github.io/talkwave-ptt/>
-- Android: Google Play (internal and closed testing), current version **2.0.4 (code 21)**
+- Android: Google Play (internal and closed testing), current version **2.0.5 (code 22)**
 - iPhone, iPad and Mac: SwiftUI app in `native/` (and a Capacitor wrapper in `ios/`)
 
 ## Features
@@ -23,8 +23,8 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, 
 - **Member map (opt-in):** live location shared with your current channel while the radio is on, shown as a north-up radar with distance and direction. Broadcast only, never stored.
 - **Desk console:** on screens 1024 px and wider with a mouse, the panels under the radio fill the screen height; swipe (or click the dots) to switch In channel ⇄ Member map and Activity ⇄ Keyboard.
 - **Volume bar:** the slim bar under the display sets the current channel's volume from 0 (mute) to 10. Same setting as Settings → volume per channel.
-- **Direct call:** in USERS, the green phone next to a person calls them directly (only they hear you and can answer); the orange phone hangs up on both sides.
-- **User menu (⋯ in USERS):** on your own row, set your name for that channel (everyone there sees it). On others: Call, a private Nickname, and for hosts Mute, Role, Team Name and Remove.
+- **Direct PTT:** in USERS, hold the orange mic button next to a person to talk only to them; let go to return to the channel.
+- **User menu (⋯ in USERS):** on your own row, set your name for that channel (everyone there sees it). On others: a private Nickname, and for hosts Mute, Role, Team Name and Remove.
 - **Scan to join:** in CHNL → Join With Code, the QR icon inside the code field opens a camera viewfinder in place; an INVITE QR code fills in the code and joins. The camera runs only while the viewfinder is open.
 - **Reorder channels:** drag the ⠿ grip on the Channels screen (or use the arrow keys on it).
 - **Dispatcher keys:** on a computer, hold 1–9 to talk on that channel.

@@ -389,12 +389,8 @@ function connect() {
       render();
       notify("The channel host removed you from this channel.");
     },
-    onDirect: ({ senderId, on }) => {
-      if (on) startDirect(senderId, true);
-      else if (state.directTo === senderId) endDirect("ended by the other member", false);
-    },
+    onDirect: () => { /* direct PTT needs no call setup; older apps still send this */ },
     onTalking: ({ senderId, name, on, at, direct }) => {
-      if (on && direct) startDirect(senderId, true);
       return on ? addTalker(senderId, name, at, 4000, direct) : releaseTalker(senderId);
     },
     onSilenced: () => { stopTalking(); notify(state.selfMuted ? "The host muted you." : "You're listen-only on this channel."); },
@@ -865,8 +861,8 @@ function render() {
       const body = editingNick === m.id
         ? `<span class="member-name"><input class="nick-input" data-nick-input="${escapeHTML(m.id)}" maxlength="24" value="${escapeHTML(nicknames[m.id] || "")}" placeholder="${escapeHTML(real)}" aria-label="Nickname for ${escapeHTML(real)}"></span><button type="button" class="nick-edit save" data-nick-save="${escapeHTML(m.id)}" aria-label="Save nickname">✓</button>`
         : `<span class="member-name">${escapeHTML(name)}${m.self ? " (you)" : ""}<small>${escapeHTML(sub)}</small></span>${pencil}`;
-      const inCall = state.directTo === m.id;
-      const callButton = !m.self && !state.offlineMode && m.mode !== "listen" && m.role !== "listener" ? `<button type="button" class="member-call${inCall ? " on" : ""}" data-call="${escapeHTML(m.id)}" aria-label="${inCall ? `End direct call with ${escapeHTML(name)}` : `Call ${escapeHTML(name)} directly`}" title="${inCall ? "End call" : "Direct call"}">${PHONE_SVG}</button>` : "";
+      const txHere = state.mode === "talking" && state.directTo === m.id;
+      const callButton = !m.self && !state.offlineMode && m.mode !== "listen" ? `<button type="button" class="member-ptt${txHere ? " on" : ""}" data-dptt="${escapeHTML(m.id)}" aria-label="Hold to talk only to ${escapeHTML(name)}" title="Hold to talk only to ${escapeHTML(name)}">${MIC_SVG}<b>${txHere ? "TX" : "HOLD"}</b></button>` : '<span class="member-ptt-gap" aria-hidden="true"></span>';
       return `<li class="${speaking ? "speaking" : ""}"><span class="avatar">${initial(name)}</span>${body}${callButton}${removeButton}<span class="mode-pill ${mode[0]}">${mode[1]}</span></li>`;
     }).join("")
     : '<li class="empty">Nobody else is here yet. Share the invite code.</li>';
@@ -1659,11 +1655,6 @@ function openMemberMenu(id) {
     $("#menu-my-name").placeholder = state.name || "Guest";
     $("#menu-my-name-hint").textContent = `Everyone in ${state.current?.name || "this channel"} sees this. Leave it blank to use your account name (${state.name || "Guest"}).`;
   }
-  const canCall = !m.self && m.mode !== "listen" && m.role !== "listener";
-  $("#menu-direct").hidden = !canCall;
-  $("#menu-direct").setAttribute("aria-label", state.directTo === id ? "End call" : "Call");
-  $("#menu-direct").title = state.directTo === id ? "End call" : "Call";
-  $("#menu-direct").classList.toggle("on", state.directTo === id);
   $("#menu-manage").hidden = !canManage;
   $("#menu-role-row").hidden = !state.roomHost;
   setMuteSeg(Boolean(m.muted));
@@ -1699,7 +1690,6 @@ async function menuAction(work, done) {
   const id = menuMemberId;
   try { await work(id); if (done) notify(done); } catch (error) { notify(error.message || "Couldn't change that member."); }
 }
-$("#menu-direct")?.addEventListener("click", () => { $("#member-menu").close(); if (state.directTo === menuMemberId) endDirect(); else startDirect(menuMemberId); });
 function setMuteSeg(muted) {
   document.querySelectorAll("#member-menu [data-mute]").forEach((b) => { const on = (b.dataset.mute === "1") === muted; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
 }
@@ -1750,13 +1740,28 @@ function endDirect(reason = "", tell = true) {
   render();
 }
 const PHONE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8Z"/></svg>';
-// Green phone beside each member: call them directly; orange while in a call with them: hang up.
-document.addEventListener("click", (event) => {
-  const key = event.target.closest("[data-call]");
-  if (!key) return;
-  event.stopPropagation();
-  if (state.directTo === key.dataset.call) endDirect(); else startDirect(key.dataset.call);
+const MIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>';
+// Direct PTT: hold the mic button beside a person to talk only to them; release and you're back on the channel.
+let directHold = null;
+document.addEventListener("pointerdown", (event) => {
+  const key = event.target.closest("[data-dptt]");
+  if (!key || event.button !== 0 || directHold || state.mode !== "idle") return;
+  event.preventDefault();
+  directHold = { id: key.dataset.dptt, pointerId: event.pointerId };
+  state.directTo = directHold.id;
+  beginTalking();
 });
+function endDirectHold(event) {
+  if (!directHold || (event?.pointerId != null && event.pointerId !== directHold.pointerId)) return;
+  directHold = null;
+  stopTalking(event);
+  state.directTo = null;
+  render();
+}
+window.addEventListener("pointerup", endDirectHold);
+window.addEventListener("pointercancel", endDirectHold);
+window.addEventListener("blur", () => endDirectHold());
+document.addEventListener("contextmenu", (event) => { if (event.target.closest("[data-dptt]")) event.preventDefault(); });
 
 /* ---------- activity: what happened on each channel this session (memory only, never sent) ---------- */
 const activity = new Map(); // channel code -> [{ at, text }]

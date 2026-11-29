@@ -532,7 +532,7 @@ html.high-contrast small,html.high-contrast .member-name small,html.high-contras
 @media(max-width:350px){.device-top{gap:5px}.device-top .led{display:none}.brand{font-size:11px}.sos-key{padding:4px 7px;letter-spacing:.6px}}
 /* Brand always in capitals; headings in title case (descriptions stay as written) */
 .brand{text-transform:uppercase}
-h1,h2,h3,summary,button.settings-link,.switch-row>span,dialog button:not(.close):not(.nick-edit):not(.member-more):not(.member-call),.panel-button{text-transform:capitalize}
+h1,h2,h3,summary,button.settings-link,.switch-row>span,dialog button:not(.close):not(.nick-edit):not(.member-more):not(.member-call):not(.member-ptt),.panel-button{text-transform:capitalize}
 @media(max-width:430px){.device-top .led{display:none}.brand{font-size:clamp(10.5px,3.2vw,13px);letter-spacing:.2px}.device-top{gap:6px}}
 .console #console-map,.members #map-button{margin:12px 0 4px}
 .panel h2.activity-head,.members h3.activity-head{margin-top:18px}
@@ -751,3 +751,17 @@ body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
 #member-menu .mm-call:focus{outline:none}
 #member-menu .mm-call:focus-visible{outline:2px solid var(--ptt);outline-offset:3px}
 #member-menu .mm-who h2:focus{outline:none}
+/* Direct PTT: hold the mic button beside a person to talk only to them */
+.member-list .member-ptt{flex:none;width:54px;height:40px;border-radius:12px;border:1.5px solid #e8711d;background:#3a2a1c;color:#ffb27a;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.member-list .member-ptt svg{width:16px;height:16px;pointer-events:none}
+.member-list .member-ptt b{font:800 9px/1 inherit;letter-spacing:.08em;pointer-events:none}
+.member-list .member-ptt:active,.member-list .member-ptt.on{background:#e8711d;color:#1b1d1b;box-shadow:0 0 0 4px #e8711d40}
+/* Member rows: one grid so every control lines up; compact buttons */
+.member-list li:not(.empty){display:grid;grid-template-columns:32px minmax(0,1fr) 42px 30px 60px;align-items:center;column-gap:8px}
+.member-list li .avatar{width:32px;height:32px}
+.member-list .member-ptt,.member-list .member-ptt-gap{width:42px;height:32px}
+.member-list .member-ptt{border-radius:9px;border-width:1.5px;gap:0}
+.member-list .member-ptt svg{width:13px;height:13px}
+.member-list .member-ptt b{font-size:8px;font-weight:800;line-height:1;letter-spacing:.06em}
+.member-list .member-more{width:30px;height:30px;font-size:15px}
+.member-list .mode-pill{width:60px;box-sizing:border-box;text-align:center;padding:5px 0;font-size:10px;letter-spacing:.06em}
