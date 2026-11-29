@@ -531,7 +531,18 @@ const makeTalkwaveBackend = (options = {}) => {
     await activeChannel.send({ type: "broadcast", event: "rtc-signal", payload: { from: clientId, to, signal } });
   }
 
-  async function handleSignal({ from, signal }) {
+  // Signals from one peer are handled one at a time: two answers arriving together (after a repair and a
+  // presence refresh) would otherwise both pass the state check and the second would fail as "stable".
+  const signalQueues = new Map();
+  function handleSignal(message) {
+    const from = message?.from;
+    const next = (signalQueues.get(from) || Promise.resolve()).then(() => handleSignalNow(message));
+    signalQueues.set(from, next);
+    next.finally(() => { if (signalQueues.get(from) === next) signalQueues.delete(from); });
+    return next;
+  }
+
+  async function handleSignalNow({ from, signal }) {
     try {
       if (signal.type === "request-offer") {
         if (shouldOffer(from)) await restartPeer(from);
@@ -560,6 +571,8 @@ const makeTalkwaveBackend = (options = {}) => {
         else peer.candidates.push(signal.candidate);
       }
     } catch (error) {
+      // An out-of-date answer or offer that lost a race is harmless: the newer link is already set up.
+      if (/wrong state|stable/i.test(error?.message || "")) { console.warn("talkwave: ignored stale signal", error.message); return; }
       callbacks.onError?.(`Voice link setup failed: ${error.message}`);
     }
   }
