@@ -2083,6 +2083,12 @@ async function writeBackup() {
 }
 async function exportBackup() {
   try {
+    if (backupFile?.saveAs) {
+      // Android's save screen: pick Documents/Talkwave and replace talkwave-backup.json.
+      try { const { path } = await backupFile.saveAs({ data: JSON.stringify(backupData(), null, 2) }); notify(`Backup saved: ${path}`); }
+      catch (error) { if (!/cancel/i.test(error?.message || "")) throw error; }
+      return;
+    }
     if (backupFile) { const path = await writeBackup(); notify(`Saved to ${path}`); return; }
     const url = URL.createObjectURL(new Blob([JSON.stringify(backupData(), null, 2)], { type: "application/json" }));
     const a = Object.assign(document.createElement("a"), { href: url, download: "talkwave-backup.json" });
@@ -2095,10 +2101,10 @@ function restoreBackup(file) {
     const data = JSON.parse(text);
     if (data?.app !== "talkwave-ptt" || !Array.isArray(data.channels)) throw new Error("That isn't a Talkwave backup file.");
     const incoming = data.channels
-      .map((c) => withKey({ name: String(c?.name || "Channel").slice(0, 40), code: cleanCode(c?.code), key: typeof c?.key === "string" ? c.key : undefined }))
+      .map((c) => withKey({ name: String(c?.name || "Channel").slice(0, 40), code: cleanCode(c?.code), key: typeof c?.key === "string" ? c.key : undefined, ...(typeof c?.myName === "string" && c.myName.trim() ? { myName: c.myName.trim().slice(0, 32) } : {}), ...(typeof c?.volume === "number" ? { volume: c.volume } : {}) }))
       .filter((c) => c.code.replace(/-/g, "").length >= 6);
     // A restored key replaces this install's key so the server recognises the old membership.
-    for (const c of incoming) { const local = state.channels.find((x) => x.code === c.code); if (local) local.key = c.key; }
+    for (const c of incoming) { const local = state.channels.find((x) => x.code === c.code); if (local) { local.key = c.key; if (c.myName) local.myName = c.myName; } }
     const known = new Set(state.channels.map((c) => c.code));
     const added = incoming.filter((c) => !known.has(c.code));
     state.channels = [...state.channels.filter((c) => !(c.name === "My channel" && state.channels.length === 1 && added.length)), ...added];

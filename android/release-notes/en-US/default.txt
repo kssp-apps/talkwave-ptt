@@ -1,7 +1,6 @@
-Talkwave 2.0.2
-New: direct calls from USERS. Tap the green phone next to a person; tap the orange phone to hang up.
-New: volume bar under the display.
-New: drag channels to change their order.
-New: scan an invite QR code to join a channel.
-Android Auto: the car no longer shows a call while the channel is quiet; steering-wheel buttons talk.
-Tablets and unfolded phones: even console layout with bigger channel keys.
+Talkwave 2.0.3
+New: set your own name for each channel (⋯ on your row in USERS).
+New: redesigned user menu with a call button, nickname, mute switch, role and team name.
+Fixed: Save backup file now replaces talkwave-backup.json instead of making a new copy, and automatic backups keep it up to date.
+Fixed: restoring a backup keeps your channel names.
+Scan to join: square viewfinder inside Join With Code.
