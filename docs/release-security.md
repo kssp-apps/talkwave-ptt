@@ -2,7 +2,7 @@
 
 ## 2.0.1 (code 18) — 28 Nov 2026
 
-Built and signed; ready to upload to Closed testing – Alpha. Direct calls from USERS (green phone to call, orange to hang up on both sides, calls stay open until END), slim volume bar under the display, drag-to-reorder channels, scan an invite QR to join, Android Auto (normal audio mode while the channel is quiet, call audio only while voice flows, steering-wheel buttons talk), wide layout with grille, display and talk key in one even row, styled scan button.
+Sent to Closed testing – Alpha (100%) for Google review on 28 Nov 2026 (2.0 had been approved and published on Alpha the same day). Direct calls from USERS (green phone to call, orange to hang up on both sides, calls stay open until END), slim volume bar under the display, drag-to-reorder channels, scan an invite QR to join, Android Auto (normal audio mode while the channel is quiet, call audio only while voice flows, steering-wheel buttons talk), wide layout with grille, display and talk key in one even row, styled scan button.
 
 - **Permissions:** adds CAMERA (optional feature, used only while scanning an invite; frames never leave the phone) and a `<queries>` entry for the Android Auto connection provider. Play Data safety needs no change: camera images are not collected.
 - **Direct calls:** a new `direct` broadcast tells the other member a call started or ended; receivers accept it only when addressed to them and, for a start, only from a present member. Voice still goes only to the called member (others' senders carry no track).
