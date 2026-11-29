@@ -16,6 +16,11 @@ if (window.Capacitor?.isNativePlatform?.()) {
 const audioRoute = window.Capacitor?.Plugins?.AudioRoute;
 if (audioRoute) document.documentElement.classList.add("has-audio-route");
 const backend = window.talkwaveBackend;
+// A cached older backend.js next to this app.js would drop new features (like your name per channel): reload once with fresh files.
+if (backend && typeof backend.refreshName !== "function" && !sessionStorage.getItem("talkwave-reloaded")) {
+  sessionStorage.setItem("talkwave-reloaded", "1");
+  location.replace(location.pathname + "?fresh=" + Date.now() + location.hash);
+}
 const offlineRadio = window.Capacitor?.Plugins?.OfflineRadio;
 const $ = (selector) => document.querySelector(selector);
 const radio = $("#radio");
