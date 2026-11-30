@@ -4,7 +4,7 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, 
 
 - Website: <https://kssp-apps.github.io/talkwave-ptt/>
 - Android: Google Play (internal and closed testing), current version **2.0.7 (code 24)**
-- iPhone, iPad and Mac: SwiftUI app in `native/` (and a Capacitor wrapper in `ios/`)
+- Mac: a Mac window running this web app; iPhone and iPad: SwiftUI app (both in `native/`, plus a Capacitor wrapper in `ios/`)
 
 ## Features
 

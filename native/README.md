@@ -2,6 +2,10 @@
 
 This is the separate SwiftUI implementation for iPhone, iPad, and Mac. It shares channel codes and live voice with the web and Capacitor apps through the configured Supabase Realtime project, WebRTC, Google STUN, and the Cloudflare TURN credential function.
 
+The **Mac app** (`TalkwavePTT/MacApp.swift`) is a Mac window running the published web app, so it has the same screens, tabs and fixes; only microphone permission, Google sign-in (system sheet), links, files, dialogs and menus are native. The SwiftUI radio below is used on iPhone and iPad.
+
+Debug builds can test it: `TALKWAVE_PAGE` (page to load) and `TALKWAVE_SCRIPT` (`DebugHarness.swift`).
+
 ## Source map
 
 - `TalkwavePTT/RadioModel.swift` — channel list, power state, presence, talk state, and push-to-talk actions.

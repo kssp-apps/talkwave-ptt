@@ -30,6 +30,7 @@ final class VoiceEngine: NSObject {
         var lastRepair = Date.distantPast
         var pendingCandidates: [RTCIceCandidate] = []
         var offering = false
+        var linkId: String? // tags this link's offer, answer and candidates, so replies to an older link are ignored
         init(pc: RTCPeerConnection) { self.pc = pc }
     }
 
@@ -184,13 +185,16 @@ final class VoiceEngine: NSObject {
     private func sendOffer(_ id: String, _ peer: Peer) {
         guard peer.pc.signalingState == .stable, !peer.offering else { return }
         peer.offering = true
+        let linkId = String(UUID().uuidString.prefix(8)).lowercased()
+        peer.linkId = linkId
         let constraints = RTCMediaConstraints(mandatoryConstraints: ["OfferToReceiveAudio": "true"], optionalConstraints: nil)
         peer.pc.offer(for: constraints) { [weak self] sdp, _ in
-            guard let sdp else { Task { @MainActor in peer.offering = false }; return }
+            guard let raw = sdp else { Task { @MainActor in peer.offering = false }; return }
+            let sdp = RTCSessionDescription(type: .offer, sdp: VoiceEngine.lowLatency(raw.sdp))
             peer.pc.setLocalDescription(sdp) { _ in
                 Task { @MainActor in
                     peer.offering = false
-                    self?.sendSignal?(id, ["type": "offer", "description": ["type": "offer", "sdp": sdp.sdp]])
+                    self?.sendSignal?(id, ["type": "offer", "description": ["type": "offer", "sdp": sdp.sdp], "id": linkId])
                 }
             }
         }
@@ -201,6 +205,23 @@ final class VoiceEngine: NSObject {
         let peer = createPeer(id)
         peer.lastRepair = Date()
         sendOffer(id, peer)
+    }
+
+    /// Same voice settings as the web app: 10 ms Opus packets, error correction, and silence sent as almost nothing.
+    nonisolated static func lowLatency(_ sdp: String) -> String {
+        guard let map = sdp.range(of: "a=rtpmap:[0-9]+ opus/48000", options: [.regularExpression, .caseInsensitive]),
+              let type = sdp[map].split(separator: ":").last?.split(separator: " ").first else { return sdp }
+        var lines = sdp.components(separatedBy: "\r\n").filter { !$0.hasPrefix("a=ptime:") && !$0.hasPrefix("a=maxptime:") }
+        guard let i = lines.firstIndex(where: { $0.hasPrefix("a=fmtp:\(type) ") }) else { return sdp }
+        let head = "a=fmtp:\(type) "
+        var params = lines[i].dropFirst(head.count).split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+        for (key, value) in [("minptime", "10"), ("useinbandfec", "1"), ("usedtx", "1")] {
+            params.removeAll { $0.hasPrefix(key + "=") }
+            params.append("\(key)=\(value)")
+        }
+        lines[i] = head + params.joined(separator: ";")
+        lines.insert("a=ptime:10", at: i + 1)
+        return lines.joined(separator: "\r\n")
     }
 
     // MARK: Signalling
@@ -214,7 +235,9 @@ final class VoiceEngine: NSObject {
             guard let desc = signal["description"] as? [String: Any], let sdp = desc["sdp"] as? String else { return }
             if let existing = peers[from], existing.pc.signalingState != .stable || existing.pc.remoteDescription != nil { dropPeer(from) }
             let peer = createPeer(from)
-            peer.pc.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: sdp)) { [weak self] error in
+            let linkId = signal["id"] as? String
+            peer.linkId = linkId
+            peer.pc.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: VoiceEngine.lowLatency(sdp))) { [weak self] error in
                 Task { @MainActor in
                     guard let self, error == nil else { return }
                     for transceiver in peer.pc.transceivers where transceiver.mediaType == .audio {
@@ -225,10 +248,13 @@ final class VoiceEngine: NSObject {
                     self.flushCandidates(peer)
                     let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
                     peer.pc.answer(for: constraints) { answer, err in
-                        guard let answer else { return }
+                        guard let raw = answer else { return }
+                        let answer = RTCSessionDescription(type: .answer, sdp: VoiceEngine.lowLatency(raw.sdp))
                         peer.pc.setLocalDescription(answer) { _ in
                             Task { @MainActor in
-                                self.sendSignal?(from, ["type": "answer", "description": ["type": "answer", "sdp": answer.sdp]])
+                                var reply: [String: Any] = ["type": "answer", "description": ["type": "answer", "sdp": answer.sdp]]
+                                if let linkId { reply["id"] = linkId }
+                                self.sendSignal?(from, reply)
                             }
                         }
                     }
@@ -237,13 +263,15 @@ final class VoiceEngine: NSObject {
         case "answer":
             guard let peer = peers[from], peer.pc.signalingState == .haveLocalOffer,
                   let desc = signal["description"] as? [String: Any], let sdp = desc["sdp"] as? String else { return }
-            peer.pc.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: sdp)) { [weak self] _ in
+            if let id = signal["id"] as? String, let mine = peer.linkId, id != mine { return } // answer to an older offer
+            peer.pc.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: VoiceEngine.lowLatency(sdp))) { [weak self] _ in
                 Task { @MainActor in self?.flushCandidates(peer) }
             }
         case "ice":
             guard let c = signal["candidate"] as? [String: Any], let sdp = c["candidate"] as? String, !sdp.isEmpty else { return }
             let candidate = RTCIceCandidate(sdp: sdp, sdpMLineIndex: Int32((c["sdpMLineIndex"] as? Int) ?? 0), sdpMid: c["sdpMid"] as? String)
             let peer = peers[from] ?? createPeer(from)
+            if let id = signal["id"] as? String, let mine = peer.linkId, id != mine { return } // candidate of a closed link
             if peer.pc.remoteDescription != nil { peer.pc.add(candidate) { _ in } } else { peer.pendingCandidates.append(candidate) }
         default:
             break
@@ -257,7 +285,9 @@ final class VoiceEngine: NSObject {
     }
 
     fileprivate func localCandidate(_ candidate: RTCIceCandidate, for id: String) {
-        sendSignal?(id, ["type": "ice", "candidate": ["candidate": candidate.sdp, "sdpMid": candidate.sdpMid ?? "0", "sdpMLineIndex": Int(candidate.sdpMLineIndex)]])
+        var signal: [String: Any] = ["type": "ice", "candidate": ["candidate": candidate.sdp, "sdpMid": candidate.sdpMid ?? "0", "sdpMLineIndex": Int(candidate.sdpMLineIndex)]]
+        if let link = peers[id]?.linkId { signal["id"] = link }
+        sendSignal?(id, signal)
     }
 
     fileprivate func linkChanged() {

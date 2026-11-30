@@ -230,9 +230,9 @@ const makeTalkwaveBackend = (options = {}) => {
       return signInWithGoogleToken(res.idToken, nonce.raw);
     },
     /** Android fallback when Google's sheet doesn't answer: sign in in the phone's browser, which returns to the app. */
-    async googleBrowserUrl() {
+    async googleBrowserUrl(redirectTo = "app.talkwave.walkie://auth-callback") {
       const c = await getClient();
-      const { data, error } = await c.auth.signInWithOAuth({ provider: "google", options: { redirectTo: "app.talkwave.walkie://auth-callback", skipBrowserRedirect: true, queryParams: { prompt: "select_account" } } });
+      const { data, error } = await c.auth.signInWithOAuth({ provider: "google", options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } } });
       if (error) throw new Error(friendly(error));
       return data.url;
     },

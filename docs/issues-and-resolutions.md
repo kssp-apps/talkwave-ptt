@@ -160,3 +160,10 @@ Times are on one machine; real phones add audio hardware and network time.
 - **Symptom:** up to about a second of lag for several talks after direct talk, or after the mic closed and reopened.
 - **Cause:** a break under about 2 s in the packet stream is read as network delay by the listener's jitter buffer.
 - **Fix:** links carry a generated silent track (with a running source) instead of nothing; the idle mic is detached only after 2 quiet minutes.
+
+## Mac app: inner screens broken or blank (30 Nov 2026)
+
+- **Symptom:** inner screens blank, clipped or unpadded on Mac; far fewer features than the website.
+- **Cause:** iPhone-style NavigationStack, Form and List inside Mac sheets. Fully blank screens were reported but not reproduced.
+- **Fix:** the Mac app is now a WKWebView window on the published web app (`native/TalkwavePTT/TalkwavePTT/MacApp.swift`); Google sign-in uses the system sheet (`talkwave-ptt://auth-callback`). iPhone and iPad keep SwiftUI with rebuilt screens (`Screens.swift`), a talking heartbeat, link ids, member roles and direct-talk filtering (compiled, not yet run).
+- **Not yet verified:** a real Google sign-in, backup files, Intel Macs.

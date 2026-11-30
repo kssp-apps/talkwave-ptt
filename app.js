@@ -2295,6 +2295,8 @@ function continueAfterLogin(user, { googleSignIn = false } = {}) {
 const loginDialog = $("#login-dialog");
 const loginStatus = $("#login-status");
 const isNativeApp = Boolean(window.Capacitor?.isNativePlatform?.());
+// The Mac app is this same page in a Mac window; Google sign-in opens in the system's sign-in sheet (Google blocks embedded pages).
+const macShell = window.TALKWAVE_MAC ? window.webkit?.messageHandlers?.talkwave : null;
 let creatingAccount = false;
 loginDialog.addEventListener("cancel", (event) => event.preventDefault());
 function loginPanel(name) {
@@ -2332,7 +2334,7 @@ function showLogin(message = "") {
   setLoginMessage(message);
   loginPanel("choices");
   if (!loginDialog.open) loginDialog.showModal();
-  if (!isNativeApp) {
+  if (!isNativeApp && !macShell) {
     // Web: Google's own button opens its account popup.
     const holder = $("#google-web-button");
     $("#google-signin").hidden = true;
@@ -2357,6 +2359,12 @@ document.addEventListener("visibilitychange", () => {
   googleGiveUp?.arm(20000);
 });
 $("#google-signin").addEventListener("click", async () => {
+  if (macShell) {
+    setLoginMessage("Opening Google…", true);
+    try { macShell.postMessage({ type: "auth", url: await backend.auth.googleBrowserUrl("talkwave-ptt://auth-callback") }); }
+    catch (error) { setLoginMessage(error.message || "Google sign-in failed. Try again."); }
+    return;
+  }
   $("#google-signin").disabled = true;
   setLoginMessage("Opening Google…", true);
   dlog("google: tapped");
@@ -2390,6 +2398,7 @@ $("#google-browser").addEventListener("click", async () => {
   try { window.open(await backend.auth.googleBrowserUrl(), "_blank"); }
   catch (error) { setLoginMessage(error.message || "Couldn't open the browser."); }
 });
+window.addEventListener("authcancel", () => setLoginMessage(""));
 // The browser returns here: app.talkwave.walkie://auth-callback?code=…
 window.addEventListener("authcallback", async (event) => {
   if (state.setupComplete || !event.url) return;

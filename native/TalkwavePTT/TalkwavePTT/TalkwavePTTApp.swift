@@ -1,16 +1,18 @@
 import SwiftUI
 
+// iPhone and iPad. The Mac app is in MacApp.swift.
+#if os(iOS)
 @main
 struct TalkwavePTTApp: App {
     @StateObject private var radio = RadioModel()
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup { content }
+    }
+
+    private var content: some View {
             ContentView()
                 .environmentObject(radio)
-                #if os(macOS)
-                .frame(minWidth: 760, minHeight: 640)
-                #endif
                 .onOpenURL { url in
                     // talkwave invite links: ...?join=CODE&name=NAME
                     let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -18,10 +20,6 @@ struct TalkwavePTTApp: App {
                         radio.addChannel(name: items.first(where: { $0.name == "name" })?.value ?? "", code: code)
                     }
                 }
-        }
-        #if os(macOS)
-        .defaultSize(width: 1100, height: 780)
-        .windowResizability(.contentMinSize)
-        #endif
     }
 }
+#endif

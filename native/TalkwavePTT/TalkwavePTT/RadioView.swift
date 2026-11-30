@@ -23,7 +23,6 @@ extension Color {
 struct ContentView: View {
     @EnvironmentObject var radio: RadioModel
     @Environment(\.scenePhase) private var phase
-    @State private var showNewFromKeyboard = false
 
     var body: some View {
         GeometryReader { geo in
@@ -75,24 +74,38 @@ struct ContentView: View {
         .onChange(of: phase) { _, newPhase in
             if newPhase == .active { radio.ensureConnected() } else { radio.stopTalking() } // stop when the window/app loses focus
         }
+        #if os(macOS)
+        .background(KeyMonitor(radio: radio))
+        #else
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(.space, phases: [.down, .up]) { press in
+            guard radio.keysActive else { return .ignored }
             if press.phase == .down { radio.beginTalking() } else { radio.stopTalking() }
             return .handled
         }
-        .onKeyPress(.leftArrow) { radio.step(-1); return .handled }
-        .onKeyPress(.rightArrow) { radio.step(1); return .handled }
+        .onKeyPress(.leftArrow) { guard radio.keysActive else { return .ignored }; radio.step(-1); return .handled }
+        .onKeyPress(.rightArrow) { guard radio.keysActive else { return .ignored }; radio.step(1); return .handled }
         .onKeyPress(characters: CharacterSet(charactersIn: "nNbBpP")) { press in
+            guard radio.keysActive else { return .ignored }
             switch press.characters.lowercased() {
-            case "n": showNewFromKeyboard = true
+            case "n": radio.screen = .newChannel
             case "b": radio.toggleBeeps()
             case "p": radio.togglePower()
             default: return .ignored
             }
             return .handled
         }
-        .sheet(isPresented: $showNewFromKeyboard) { NewChannelSheet() }
+        #endif
+        .sheet(item: $radio.screen) { screen in
+            switch screen {
+            case .newChannel: NewChannelSheet()
+            case .users: MembersSheet()
+            case .sounds: SoundsSheet()
+            case .account: AccountSheet()
+            case .channel: ChannelSheet()
+            }
+        }
     }
 }
 
@@ -102,44 +115,10 @@ struct RadioView: View {
     @EnvironmentObject var radio: RadioModel
     let compact: Bool
     var station = false
-    @State private var showNew = false
-    @State private var showUsers = false
-    @State private var showName = false
-    @State private var showAccount = false
-    @Environment(\.openURL) private var openURL
-    @State private var showDeleteConfirm = false
-    @State private var showSounds = false
-    @State private var draftName = ""
 
     var body: some View {
         Group { if station { stationLayout } else { handheldLayout } }
         .saturation(radio.power ? 1 : 0.2)
-        .sheet(isPresented: $showNew) { NewChannelSheet() }
-        .sheet(isPresented: $showUsers) { MembersSheet() }
-        .sheet(isPresented: $showSounds) { SoundsSheet() }
-        .alert("Your name on the channel", isPresented: $showName) {
-            TextField("Name", text: $draftName)
-            Button("Save") { radio.setName(draftName) }
-            Button("Account…") { showAccount = true }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(radio.account.map { "Signed in as \($0)" } ?? "")
-        }
-        .confirmationDialog("Account", isPresented: $showAccount, titleVisibility: .visible) {
-            Button("Sign out") { Task { await radio.signOut() } }
-            Button("Delete account", role: .destructive) { showDeleteConfirm = true }
-            Button("Privacy policy") { openURL(URL(string: "https://kssp-apps.github.io/talkwave-ptt/privacy/")!) }
-            Button("Terms of use") { openURL(URL(string: "https://kssp-apps.github.io/talkwave-ptt/terms/")!) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(radio.account.map { "Signed in as \($0)" } ?? "")
-        }
-        .alert("Delete your Talkwave account?", isPresented: $showDeleteConfirm) {
-            Button("Delete", role: .destructive) { Task { await radio.deleteAccount() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This removes your Google sign-in and channel memberships from the server and can't be undone.")
-        }
     }
 
     /// Desktop base station, same grid as the web desktop layout:
@@ -164,10 +143,10 @@ struct RadioView: View {
                             }
                             .frame(width: unit * 0.85)
                             HStack(spacing: 10) {
-                                KeyButton(title: "NEW", tint: .accent, height: 56) { showNew = true }
-                                KeyButton(title: "USERS", tint: .accent, height: 56) { showUsers = true }
+                                KeyButton(title: "NEW", tint: .accent, height: 56) { radio.screen = .newChannel }
+                                KeyButton(title: "USERS", tint: .accent, height: 56) { radio.screen = .users }
                                 ShareLink(item: radio.inviteText()) { KeyLabel(title: "INVITE", height: 56) }.buttonStyle(.plain)
-                                KeyButton(title: "BEEP", tint: radio.beeps ? .keyInk : .gray, height: 56) { showSounds = true }
+                                KeyButton(title: "BEEP", tint: radio.beeps ? .keyInk : .gray, height: 56) { radio.screen = .sounds }
                                 KeyButton(title: radio.speakerOn ? "SPKR" : speakerOffLabel, tint: radio.speakerOn ? .keyInk : Color(red: 0.5, green: 0.83, blue: 1), height: 56) { radio.toggleSpeaker() }
                             }
                             .frame(width: unit * 2)
@@ -193,10 +172,10 @@ struct RadioView: View {
                 KeyButton(title: "CH ▶", height: compact ? 56 : 48, size: 16) { radio.step(1) }
             }
             HStack(spacing: 8) {
-                KeyButton(title: "NEW", tint: .accent, pill: true) { showNew = true }
-                if compact { KeyButton(title: "USERS", tint: .accent, pill: true) { showUsers = true } }
+                KeyButton(title: "NEW", tint: .accent, pill: true) { radio.screen = .newChannel }
+                if compact { KeyButton(title: "USERS", tint: .accent, pill: true) { radio.screen = .users } }
                 ShareLink(item: radio.inviteText()) { KeyLabel(title: "INVITE", pill: true) }.buttonStyle(.plain)
-                KeyButton(title: "BEEP", tint: radio.beeps ? .keyInk : .gray, pill: true) { showSounds = true }
+                KeyButton(title: "BEEP", tint: radio.beeps ? .keyInk : .gray, pill: true) { radio.screen = .sounds }
                 KeyButton(title: radio.speakerOn ? "SPKR" : speakerOffLabel, tint: radio.speakerOn ? .keyInk : Color(red: 0.5, green: 0.83, blue: 1), pill: true) { radio.toggleSpeaker() }
             }
             PTTBar().frame(maxHeight: compact ? .infinity : 150).frame(minHeight: 110)
@@ -235,7 +214,7 @@ struct RadioView: View {
                 .frame(width: 11, height: 11)
                 .shadow(color: radio.mode == .talking ? .tx : radio.busyName != nil ? .rx : .clear, radius: 6)
             PowerButton()
-            Button { draftName = radio.name; showName = true } label: {
+            Button { radio.screen = .account } label: {
                 Text(String(radio.name.prefix(1)).uppercased())
                     .font(.system(size: 13, weight: .heavy)).foregroundStyle(Color(white: 0.85))
                     .frame(width: 38, height: 38)
@@ -245,7 +224,7 @@ struct RadioView: View {
                     .shadow(color: .black.opacity(0.6), radius: 3, y: 3)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Change your name")
+            .accessibilityLabel("Account and your name").help("Account and your name")
         }
         .padding(.leading, station ? 0 : 50)
     }
@@ -349,7 +328,6 @@ struct LCDView: View {
         .frame(minHeight: 170)
         .padding(5)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.05)))
-        .id(radio.linkVersion)
     }
 
     private var statusLine: String {
@@ -512,72 +490,11 @@ struct SidePTT: View {
 
 // MARK: Sheets & console
 
-struct NewChannelSheet: View {
-    @EnvironmentObject var radio: RadioModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var code = ""
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("Channel name (e.g. Family group)", text: $name)
-                Section(footer: Text("Leave the code empty to create a new private channel.")) {
-                    TextField("Invite code (e.g. k7p2-x9qa)", text: $code)
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                        .autocorrectionDisabled()
-                }
-            }
-            .navigationTitle("New or join channel")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { if radio.addChannel(name: name, code: code) { dismiss() } } }
-            }
-        }
-        .frame(minWidth: 340, minHeight: 260)
-    }
-}
-
-struct MemberRows: View {
-    @EnvironmentObject var radio: RadioModel
-    var body: some View {
-        if radio.members.isEmpty {
-            Text(radio.power ? "Nobody else is here yet. Share the invite code." : "The radio is off.").foregroundStyle(.secondary).font(.callout)
-        }
-        ForEach(radio.members) { member in
-            let label = radio.linkLabel(for: member)
-            HStack(spacing: 10) {
-                Text(String(member.name.prefix(1)).uppercased()).font(.system(size: 12, weight: .heavy))
-                    .frame(width: 28, height: 28).background(Circle().fill(Color.keyHi))
-                    .foregroundStyle(label == "TALKING" ? Color.tx : Color.keyInk)
-                Text(member.name + (member.isSelf ? " (you)" : "")).font(.system(size: 14, weight: .semibold))
-                Spacer()
-                Text(label).font(.system(size: 10, weight: .heavy)).kerning(0.8)
-                    .foregroundStyle(label == "TALKING" ? Color.tx : label == "NO VOICE" ? Color.accent : .secondary)
-            }
-        }
-    }
-}
-
-struct MembersSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        NavigationStack {
-            List { MemberRows() }
-                .navigationTitle("In channel")
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
-        .frame(minWidth: 320, minHeight: 300)
-    }
-}
-
 /// Side panel on iPad landscape and Mac: channels, members, keyboard shortcuts.
 struct ConsoleView: View {
     @EnvironmentObject var radio: RadioModel
     var tray = false
     var threeColumns = true
-    @State private var showNew = false
     var body: some View {
         Group {
             if tray {
@@ -590,16 +507,15 @@ struct ConsoleView: View {
                 ScrollView { VStack(alignment: .leading, spacing: 16) { channelsPanel; membersPanel; keyboardPanel } }
             }
         }
-        .sheet(isPresented: $showNew) { NewChannelSheet() }
     }
 
     private var channelsPanel: some View {
                 panel("CHANNELS") {
                     ForEach(Array(radio.channels.enumerated()), id: \.element.code) { index, channel in
-                        Button { radio.select(channel.code) } label: {
+                        Button { if channel.code == radio.currentCode { radio.screen = .channel } else { radio.select(channel.code) } } label: {
                             HStack(spacing: 10) {
                                 Text(String(format: "%02d", index + 1)).font(.custom("Menlo", size: 13).bold()).foregroundStyle(Color.lcd)
-                                Text(channel.name).font(.system(size: 14, weight: .bold)).foregroundStyle(Color.keyInk)
+                                Text(channel.name).font(.system(size: 14, weight: .bold)).foregroundStyle(Color.keyInk).lineLimit(1)
                                 if channel.code == radio.currentCode && (radio.busyName != nil || radio.mode == .talking) {
                                     Circle().fill(Color.tx).frame(width: 8, height: 8).shadow(color: .tx, radius: 4)
                                 }
@@ -607,12 +523,13 @@ struct ConsoleView: View {
                                 Text(channel.code).font(.custom("Menlo", size: 11)).foregroundStyle(.secondary)
                             }
                             .padding(10)
+                            .contentShape(Rectangle())
                             .background(RoundedRectangle(cornerRadius: 12).fill(channel.code == radio.currentCode ? Color(red: 0.18, green: 0.14, blue: 0.11) : Color.bodyMid))
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(channel.code == radio.currentCode ? Color.ptt : Color.keyHi))
                         }
                         .buttonStyle(.plain)
                     }
-                    Button("＋ New or join channel") { showNew = true }
+                    Button("＋ New or join channel") { radio.screen = .newChannel }
                         .buttonStyle(.plain).foregroundStyle(Color.accent).font(.system(size: 14, weight: .bold))
                         .frame(maxWidth: .infinity).padding(10)
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(style: StrokeStyle(lineWidth: 1, dash: [4])).foregroundStyle(Color.keyHi))
@@ -624,6 +541,7 @@ struct ConsoleView: View {
             Text("Space — hold to talk").font(.callout)
             Text("← → — change channel").font(.callout)
             Text("N — new channel · B — beeps · P — power").font(.callout)
+            Text("Click the open channel again to rename or remove it").font(.callout).foregroundStyle(.secondary)
         }
     }
 
@@ -640,47 +558,6 @@ struct ConsoleView: View {
         .frame(maxWidth: .infinity, maxHeight: tray ? .infinity : nil, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 18).fill(Color(red: 0.11, green: 0.12, blue: 0.13).opacity(0.9)))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.keyHi))
-    }
-}
-
-
-/// BEEP key: pick the radio sound for each moment, any time.
-struct SoundsSheet: View {
-    @EnvironmentObject var radio: RadioModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var choices: [String: Int] = Dictionary(uniqueKeysWithValues: Tone.groups.map { ($0.key, Tone.choice($0.key)) })
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Toggle("Beeps on", isOn: Binding(get: { radio.beeps }, set: { if $0 != radio.beeps { radio.toggleBeeps() } }))
-                        .tint(.ptt)
-                } footer: { Text("Tap a sound to hear it and use it.") }
-                ForEach(Tone.groups, id: \.key) { group in
-                    Section(group.title) {
-                        ForEach(group.options.indices, id: \.self) { index in
-                            Button {
-                                choices[group.key] = index
-                                Tone.setChoice(group.key, index)
-                                Tone.play(group.kind, enabled: true)
-                            } label: {
-                                HStack {
-                                    Text(group.options[index].0).foregroundStyle(.primary)
-                                    Spacer()
-                                    if choices[group.key] == index { Image(systemName: "checkmark").foregroundStyle(Color.ptt) }
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-            .navigationTitle("Radio sounds")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
-        .frame(minWidth: 360, minHeight: 520)
     }
 }
 
@@ -762,3 +639,41 @@ struct LoginView: View {
         }
     }
 }
+
+#if os(macOS)
+/// Space to talk, arrows, N, B, P: works whatever has the focus in the window, except while typing or with a screen open.
+struct KeyMonitor: NSViewRepresentable {
+    let radio: RadioModel
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NSView {
+        let radio = radio
+        context.coordinator.monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+            MainActor.assumeIsolated {
+                if event.type == .keyUp { if event.keyCode == 49 { radio.stopTalking() }; return event }
+                guard radio.keysActive, !(event.window?.firstResponder is NSText),
+                      event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return event }
+                switch event.keyCode {
+                case 49: if !event.isARepeat { radio.beginTalking() }; return nil
+                case 123: radio.step(-1); return nil
+                case 124: radio.step(1); return nil
+                default: break
+                }
+                guard !event.isARepeat else { return event }
+                switch event.charactersIgnoringModifiers?.lowercased() {
+                case "n": radio.screen = .newChannel
+                case "b": radio.toggleBeeps()
+                case "p": radio.togglePower()
+                default: return event
+                }
+                return nil
+            }
+        }
+        return NSView()
+    }
+    func updateNSView(_ view: NSView, context: Context) {}
+    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
+        if let m = coordinator.monitor { NSEvent.removeMonitor(m) }
+    }
+    final class Coordinator { var monitor: Any? }
+}
+#endif
