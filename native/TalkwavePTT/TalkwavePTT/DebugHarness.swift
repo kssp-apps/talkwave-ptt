@@ -16,6 +16,7 @@ enum DebugHarness {
             for line in text.split(separator: "\n") {
                 let part = line.split(separator: "|", maxSplits: 2).map(String.init)
                 guard part.count == 3 else { continue }
+                if part[0] == "_testsignin", let u = URL(string: part[2]) { shell.testSignIn(u); try? await Task.sleep(for: .seconds(Double(part[1]) ?? 1)); continue }
                 do {
                     let r = try await shell.web.callAsyncJavaScript(part[2], arguments: [:], in: nil, contentWorld: .page)
                     print("HARNESS", part[0], r.map { "\($0)" } ?? "-")

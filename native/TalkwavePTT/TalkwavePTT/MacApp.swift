@@ -146,6 +146,20 @@ final class MacShell: NSObject, ObservableObject {
         if !session.start() { finishSignIn(nil) }
     }
 
+    #if DEBUG
+    /// Harness: the same callback path, with a page that returns at once (no Google account needed).
+    func testSignIn(_ url: URL) {
+        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "talkwave-ptt") { @Sendable [weak self] callback, _ in
+            print("HARNESS callback on main thread:", Thread.isMainThread, callback?.absoluteString ?? "none")
+            Task { @MainActor in self?.finishSignIn(callback) }
+        }
+        session.presentationContextProvider = self
+        session.prefersEphemeralWebBrowserSession = true
+        signIn = session
+        print("HARNESS started", session.start())
+    }
+    #endif
+
     private func finishSignIn(_ callback: URL?) {
         signIn = nil
         guard let callback else { web.evaluateJavaScript("window.dispatchEvent(new Event('authcancel'))"); return }
