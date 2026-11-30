@@ -765,3 +765,41 @@ body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .member-list .member-ptt b{font-size:8px;font-weight:800;line-height:1;letter-spacing:.06em}
 .member-list .member-more{width:30px;height:30px;font-size:15px}
 .member-list .mode-pill{width:60px;box-sizing:border-box;text-align:center;padding:5px 0;font-size:10px;letter-spacing:.06em}
+.no-direct-ptt .member-list li:not(.empty){grid-template-columns:32px minmax(0,1fr) 30px 60px}
+
+/* settings: roomier rows, full-width tap targets */
+#settings-dialog form{gap:10px}
+#settings-dialog .settings-section{padding:0 16px;gap:0;border-radius:14px;flex:none}
+#settings-dialog .settings-section[open]{padding-bottom:14px}
+#settings-dialog .settings-section>summary{display:flex;align-items:center;justify-content:space-between;min-height:48px;margin:0 -16px;padding:0 16px;font-size:12px;letter-spacing:.8px}
+#settings-dialog .settings-section>summary:after{float:none;font-size:16px;line-height:1}
+#settings-dialog .settings-section>small{display:block;font-size:13px;line-height:1.5}
+#settings-dialog .settings-section>summary+small{margin:2px 0 0}
+#settings-dialog .switch-row{min-height:48px;gap:14px;padding:5px 0}
+#settings-dialog .switch-row+small{margin:0 0 11px}
+#settings-dialog small+.switch-row{border-top:1px solid #2c3034}
+#settings-dialog .settings-section>.settings-actions,#settings-dialog #offline-radio-toggle{margin-top:12px}
+#settings-dialog .settings-actions{gap:9px}
+#settings-dialog .settings-actions button,#settings-dialog #offline-radio-toggle{min-height:44px;padding:9px 12px;font-size:13px;line-height:1.25}
+#settings-dialog .tone-options{padding:0}
+#settings-dialog .tone-options>summary{display:flex;align-items:center;min-height:46px;font-size:13px}
+#settings-dialog .tone-options[open]{padding-bottom:12px}
+#settings-dialog .settings-link{min-height:48px;padding:11px 0;box-sizing:border-box}
+#settings-account-email{overflow-wrap:anywhere}
+#settings-dialog #settings-account-email{font-size:14px;color:var(--key-ink)}
+#account-dialog{width:min(340px,calc(100vw - 40px));height:fit-content}
+#account-dialog form{gap:10px;padding:16px}
+#account-dialog h2{font-size:17px}
+#account-dialog small{font-size:12px;line-height:1.4}
+#account-dialog .account-name-row,#account-dialog .account-name-editor{padding:8px 12px;gap:10px}
+#account-dialog .account-name-copy{gap:1px}
+#account-dialog .account-name-copy strong{font-size:15px}
+#account-dialog .account-edit-button{width:36px;height:36px;border-radius:10px}
+#account-dialog .settings-actions{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+#account-dialog .settings-actions button{min-height:40px;padding:6px 10px;font-size:13px}
+#account-dialog .dialog-actions{margin:0}
+#account-dialog .dialog-actions button{width:100%;min-height:40px;padding:6px 14px;font-size:14px}
+#settings-dialog .opacity-row{display:grid;grid-template-columns:auto 1fr 48px;align-items:center;gap:14px;min-height:48px;font-size:15px}
+#settings-dialog .opacity-row input{width:100%;margin:0;accent-color:var(--ptt)}
+#settings-dialog .opacity-row output{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;color:#ffb27a}
+#settings-dialog .opacity-row+small{display:block;margin:2px 0 0}

@@ -34,6 +34,15 @@ public class AudioRoutePlugin extends Plugin {
         return false;
     }
 
+    /** True while the radio is switched on. Call audio mode is only ever used while it is. */
+    static volatile boolean radioOn = false;
+
+    static void setRadioOn(Context context, boolean on) {
+        radioOn = on;
+        if (!on) release(context);
+        MainActivity.radioChanged();
+    }
+
     // Radio off: give the phone's audio back to normal so other apps sound as usual.
     static void release(Context context) {
         AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
@@ -49,7 +58,9 @@ public class AudioRoutePlugin extends Plugin {
         AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         if (audio == null) return "speaker";
         if (CarVoice.idleInCar()) return "car"; // call audio only while voice is flowing
-        audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
+        // Radio off: only report where voice would play. Call mode here would make the phone act as if on a call.
+        boolean live = radioOn;
+        if (live) audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             AudioDeviceInfo bluetooth = null, wired = null, speakerDevice = null, earpiece = null;
             for (AudioDeviceInfo device : audio.getAvailableCommunicationDevices()) {
@@ -59,11 +70,11 @@ public class AudioRoutePlugin extends Plugin {
                 else if (type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) speakerDevice = device;
                 else if (type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) earpiece = device;
             }
-            if (bluetooth != null) { audio.setCommunicationDevice(bluetooth); return "bluetooth"; }
-            if (wired != null) { audio.setCommunicationDevice(wired); return "headset"; }
+            if (bluetooth != null) { if (live) audio.setCommunicationDevice(bluetooth); return "bluetooth"; }
+            if (wired != null) { if (live) audio.setCommunicationDevice(wired); return "headset"; }
             boolean speaker = speakerPreferred(context);
-            if (!speaker && earpiece != null) { audio.setCommunicationDevice(earpiece); return "earpiece"; }
-            if (speakerDevice != null) audio.setCommunicationDevice(speakerDevice);
+            if (!speaker && earpiece != null) { if (live) audio.setCommunicationDevice(earpiece); return "earpiece"; }
+            if (live && speakerDevice != null) audio.setCommunicationDevice(speakerDevice);
             return "speaker"; // also when the device has no earpiece (tablets, some foldables)
         }
         // Android 11 and older
@@ -71,6 +82,7 @@ public class AudioRoutePlugin extends Plugin {
         for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
             if (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) bluetoothAvailable = true;
         }
+        if (!live) return bluetoothAvailable ? "bluetooth" : headsetConnected(audio) ? "headset" : speakerPreferred(context) ? "speaker" : "earpiece";
         if (bluetoothAvailable) {
             audio.setSpeakerphoneOn(false);
             audio.startBluetoothSco();
@@ -125,6 +137,33 @@ public class AudioRoutePlugin extends Plugin {
         call.resolve();
     }
 
+    // Widget power key pressed while the app was closed: the app switches the radio on once it starts.
+    @PluginMethod
+    public void takeWidgetPowerOn(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("on", MainActivity.widgetPowerOn);
+        MainActivity.widgetPowerOn = false;
+        call.resolve(result);
+    }
+
+    // Home / lock screen widget: what the radio display shows right now.
+    @PluginMethod
+    public void widget(PluginCall call) {
+        TalkwaveWidget.save(getContext(), call.getString("mode", "idle"), call.getString("ch", ""), call.getString("main", ""),
+                call.getString("name", ""), call.getString("count", ""), call.getLong("txStart", 0L), Boolean.TRUE.equals(call.getBoolean("multi", false)));
+        call.resolve();
+    }
+
+    // Widget opacity, 0 to 100. Without a value it only reads the current one.
+    @PluginMethod
+    public void widgetOpacity(PluginCall call) {
+        Integer value = call.getInt("value");
+        if (value != null) TalkwaveWidget.setOpacity(getContext(), value);
+        JSObject result = new JSObject();
+        result.put("value", TalkwaveWidget.opacity(getContext()));
+        call.resolve(result);
+    }
+
     // Android Auto: someone started or stopped talking.
     @PluginMethod
     public void voiceActive(PluginCall call) {
@@ -145,6 +184,7 @@ public class AudioRoutePlugin extends Plugin {
     public void keepAlive(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
         JSObject result = new JSObject();
+        setRadioOn(getContext(), on);
         if (on) {
             result.put("running", TalkwaveService.start(getContext(), call.getString("channel", "your channel")));
             result.put("route", apply(getContext())); // back to voice routing after a power cycle

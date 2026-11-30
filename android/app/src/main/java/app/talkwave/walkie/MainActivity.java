@@ -21,7 +21,7 @@ public class MainActivity extends BridgeActivity {
     private MediaSession mediaSession;
     private AudioManager audioManager;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private static MainActivity instance;
+    static volatile MainActivity instance; // also read by the widget: the radio is live only while the app runs
 
     // Lets the background service talk to the app (e.g. "Turn off" from the notification).
     static void notifyApp(String event) {
@@ -52,6 +52,7 @@ public class MainActivity extends BridgeActivity {
         instance = this;
         handler.post(carPoll);
         handleAuthIntent(getIntent());
+        handleWidgetIntent(getIntent());
         // Android 13+: allow the "Talkwave-PTT is on" notification.
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 42);
@@ -98,6 +99,17 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         handleAuthIntent(intent);
+        handleWidgetIntent(intent);
+    }
+
+    /** Power key on the widget while the radio was off: open the app and switch the radio on. */
+    static volatile boolean widgetPowerOn = false;
+    static final String EXTRA_WIDGET_POWER = "widget_power_on";
+    private void handleWidgetIntent(android.content.Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(EXTRA_WIDGET_POWER, false)) return;
+        intent.removeExtra(EXTRA_WIDGET_POWER);
+        widgetPowerOn = true; // picked up by the app at start (cold start) ...
+        notifyApp("widgetpoweron"); // ... or right away if it is already running
     }
 
     private void handleAuthIntent(android.content.Intent intent) {
@@ -121,7 +133,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
-        if (mediaSession != null) mediaSession.setActive(true);
+        if (mediaSession != null) mediaSession.setActive(AudioRoutePlugin.radioOn);
         applyRoute();
         String pending = TalkwaveService.pendingChannel;
         if (pending != null) TalkwaveService.start(this, pending);
@@ -153,7 +165,15 @@ public class MainActivity extends BridgeActivity {
         if (audioManager != null) audioManager.unregisterAudioDeviceCallback(deviceCallback);
         handler.removeCallbacks(carPoll);
         if (mediaSession != null) mediaSession.release();
-        if (instance == this) instance = null;
+        if (instance == this) {
+            instance = null;
+            // The radio lives in this screen's web view: when it is gone (app swiped away), stop the service and leave call mode.
+            if (!isChangingConfigurations()) {
+                AudioRoutePlugin.setRadioOn(getApplicationContext(), false);
+                TalkwaveService.stop(getApplicationContext());
+            }
+        }
+        TalkwaveWidget.refresh(this);
         super.onDestroy();
     }
 
@@ -169,10 +189,20 @@ public class MainActivity extends BridgeActivity {
     private final Runnable carPoll = new Runnable() {
         @Override
         public void run() {
-            CarVoice.poll(MainActivity.this);
+            if (AudioRoutePlugin.radioOn) CarVoice.poll(MainActivity.this);
             handler.postDelayed(this, 4000);
         }
     };
+
+    // Radio switched on or off: claim the headset / media buttons only while it is on, so they work in music apps otherwise.
+    static void radioChanged() {
+        MainActivity activity = instance;
+        if (activity == null) return;
+        activity.handler.post(() -> {
+            if (activity.mediaSession != null && instance == activity) activity.mediaSession.setActive(AudioRoutePlugin.radioOn);
+            if (AudioRoutePlugin.radioOn) CarVoice.poll(activity);
+        });
+    }
 
     private void applyRoute() {
         String route = AudioRoutePlugin.apply(this);
@@ -200,11 +230,11 @@ public class MainActivity extends BridgeActivity {
                         | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS)
                 .setState(PlaybackState.STATE_PLAYING, 0, 1f)
                 .build());
-        mediaSession.setActive(true);
+        mediaSession.setActive(AudioRoutePlugin.radioOn);
     }
 
     private void tapTalk() {
-        if (getBridge() == null) return;
+        if (getBridge() == null || !AudioRoutePlugin.radioOn) return;
         getBridge().triggerWindowJSEvent("btpttdown");
         getBridge().triggerWindowJSEvent("btpttup");
     }
@@ -216,7 +246,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private boolean handleHeadsetKey(KeyEvent event) {
-        if (!isHeadsetKey(event.getKeyCode()) || getBridge() == null) return false;
+        if (!AudioRoutePlugin.radioOn || !isHeadsetKey(event.getKeyCode()) || getBridge() == null) return false;
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
             getBridge().triggerWindowJSEvent("btpttdown");
         } else if (event.getAction() == KeyEvent.ACTION_UP) {

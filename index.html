@@ -14,7 +14,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Talkwave-PTT" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="stylesheet" href="styles.css?v=e1ad372ac0" />
+    <link rel="stylesheet" href="styles.css?v=e9d23380a5" />
   </head>
   <body>
     <main class="radio" id="radio">
@@ -365,12 +365,20 @@
           <label class="switch-row"><span>Large text</span><input type="checkbox" id="large-text" role="switch" /></label>
           <label class="switch-row"><span>High contrast</span><input type="checkbox" id="high-contrast" role="switch" /></label>
           <label class="switch-row" id="speak-row"><span>Say who is talking</span><input type="checkbox" id="speak-talkers" role="switch" /></label>
+          <label class="switch-row"><span>Direct talk buttons in USERS</span><input type="checkbox" id="direct-buttons" role="switch" /></label>
           <small>Screen readers announce the radio display automatically.</small>
         </details>
         <details class="settings-section ptt-key-choice" id="ptt-key-choice">
           <summary>Push to talk</summary>
           <small>Choose which volume key holds the talk button while the app is open. With the screen locked, use Talk on the Talkwave notification or a headset button.</small>
           <div class="settings-actions ptt-keys"><button type="button" data-key="down">Down</button><button type="button" data-key="up">Up</button><button type="button" data-key="off">Off</button></div>
+          <label class="switch-row"><span>Instant talk</span><input type="checkbox" id="instant-talk" role="switch" /></label>
+          <small>Keeps the microphone open but muted while the radio is on and the app is on screen, so the first word is never late. Nothing is sent until you press. Off: the microphone closes after 2 minutes without talking.</small>
+        </details>
+        <details class="settings-section" id="widget-settings" hidden>
+          <summary>Widget</summary>
+          <label class="opacity-row"><span>Opacity</span><input type="range" id="widget-opacity" min="0" max="100" step="5" value="100" /><output id="widget-opacity-value" for="widget-opacity">100%</output></label>
+          <small>How solid the home screen widget looks. The text stays readable at every level.</small>
         </details>
         <details class="settings-section">
           <summary>Emergency SOS</summary>
@@ -432,10 +440,10 @@
     </dialog>
 
     <div id="toast" class="toast" role="status"></div>
-    <script src="config.js?v=e1ad372ac0"></script>
+    <script src="config.js?v=e9d23380a5"></script>
     <script src="vendor/qrcode.js"></script>
-    <script src="backend.js?v=e1ad372ac0"></script>
-    <script src="app.js?v=e1ad372ac0"></script>
+    <script src="backend.js?v=e9d23380a5"></script>
+    <script src="app.js?v=e9d23380a5"></script>
     <script src="analytics.js"></script>
   </body>
 </html>

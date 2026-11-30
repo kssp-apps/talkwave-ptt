@@ -3,14 +3,14 @@
 Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, iPad and Mac. Hold the on-screen button, a volume key, a headset button or Space to talk to everyone in the same channel. Voice is live only: there is no recording, text chat or message history.
 
 - Website: <https://kssp-apps.github.io/talkwave-ptt/>
-- Android: Google Play (internal and closed testing), current version **2.0.5 (code 22)**
+- Android: Google Play (internal and closed testing), current version **2.0.6 (code 23)**
 - iPhone, iPad and Mac: SwiftUI app in `native/` (and a Capacitor wrapper in `ios/`)
 
 ## Features
 
 - **Channels (CHNL key):** one even list of your channels (number, name, code, TALK/LISTEN, delete; the small pencil in each box renames a channel or moves it to another code) and an **Add a channel** switch for **Create new** or **Join with code**. Share with the INVITE key.
 - **Sign-in required:** Google or email and password. On Android, Google sign-in uses the system account sheet; returning accounts sign in with one tap, and **Cancel** opens the full account list. On the web, Google sign-in fills your display name from your Google profile.
-- **Instant push-to-talk:** after a transmission the mic stays muted (nothing is sent) for 2 minutes, so the next press goes live in about 10 ms. Voice uses 10 ms Opus packets with error correction. See [voice and background](docs/voice-and-background.md).
+- **Instant push-to-talk:** after a transmission the mic stays muted (nothing is sent) for 2 minutes, so the next press goes live in about 10 ms. On Android, **Instant talk** keeps it ready the whole time the radio is on and the app is on screen. Voice uses 10 ms Opus packets with error correction. See [voice and background](docs/voice-and-background.md).
 - **Listens with the screen off (Android):** a foreground "Radio on" notification, wake and Wi-Fi locks, and an inaudible keep-awake tone keep the channel connected while the phone is locked.
 - **Listen to several channels:** press **CHNL** and tap **LISTEN** on up to 5 other channels. They are joined receive-only (the mic is never attached), the display shows `RX ◂ NAME · ON CH 02`, and `+N` on the display shows how many extra channels you hear. You always talk on the selected channel, which has priority: other channels go quiet while it is busy or while you talk.
 - **One speaker at a time:** the channel shows who is talking (`RX ◂ NAME`, BUSY); a turn ends on release or after 60 seconds.
@@ -26,6 +26,7 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, 
 - **Direct PTT:** in USERS, hold the orange mic button next to a person to talk only to them; let go to return to the channel.
 - **User menu (⋯ in USERS):** on your own row, set your name for that channel (everyone there sees it). On others: a private Nickname, and for hosts Mute, Role, Team Name and Remove.
 - **Scan to join:** in CHNL → Join With Code, the QR icon inside the code field opens a camera viewfinder in place; an INVITE QR code fills in the code and joins. The camera runs only while the viewfinder is open.
+- **Home screen widget (Android):** power, channel keys, status and tap to talk; opacity in Settings → Widget.
 - **Reorder channels:** drag the ⠿ grip on the Channels screen (or use the arrow keys on it).
 - **Dispatcher keys:** on a computer, hold 1–9 to talk on that channel.
 - **Beginner guide:** Settings → Help & legal → How to use Talkwave ([docs/user-guide.md](docs/user-guide.md)).
@@ -116,4 +117,4 @@ End-to-end, background and pre-release checks: [docs/testing.md](docs/testing.md
 
 ## Privacy
 
-No voice recording or message history. In the web and Android apps the mic opens on the first press, stays muted for up to 2 minutes after release (also across channel switches), and closes immediately when the radio is turned off or the Android app goes to the background. If it was in use just before, the Android app reopens it muted when you come back, so the next press is instant. See the [Privacy Policy](privacy/index.html) and [Terms of Use](terms/index.html).
+No voice recording or message history. On Android, Instant talk (default on) keeps the mic open but muted while the radio is on and the app is on screen. Otherwise, in the web and Android apps the mic opens on the first press, stays muted for up to 2 minutes after release (also across channel switches), and closes immediately when the radio is turned off or the Android app goes to the background. If it was in use just before, the Android app reopens it muted when you come back, so the next press is instant. See the [Privacy Policy](privacy/index.html) and [Terms of Use](terms/index.html).

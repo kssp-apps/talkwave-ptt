@@ -35,6 +35,7 @@ final class CarVoice {
         lastCar = car;
         MainActivity.notifyApp(car ? "caron" : "caroff");
         if (car && !voiceOn) AudioRoutePlugin.release(context); // leave call mode while nobody talks
+        if (!car && AudioRoutePlugin.radioOn) AudioRoutePlugin.apply(context); // left the car: back to the instant-talk route
     }
 
     static boolean car() { return Boolean.TRUE.equals(lastCar); }

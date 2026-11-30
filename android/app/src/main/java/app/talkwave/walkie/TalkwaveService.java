@@ -19,6 +19,8 @@ public class TalkwaveService extends Service {
     static final String ACTION_START = "app.talkwave.walkie.START";
     static final String ACTION_STOP = "app.talkwave.walkie.STOP";
     static final String ACTION_TALK = "app.talkwave.walkie.TALK";
+    static final String ACTION_PREV = "app.talkwave.walkie.PREV";
+    static final String ACTION_NEXT = "app.talkwave.walkie.NEXT";
     private static final String SOS_CHANNEL_ID = "talkwave_sos";
     /** True while the app is transmitting, so the notification shows "Stop talking". */
     static volatile boolean talking = false;
@@ -58,16 +60,40 @@ public class TalkwaveService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null) {
+            // Android restarted this service on its own after the app's process was killed. The radio
+            // itself (the app) isn't running, so don't pretend to be on: stop and show the radio as off.
+            active = false;
+            AudioRoutePlugin.setRadioOn(this, false);
+            TalkwaveWidget.radioOff(this);
+            stopForeground(true);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
             active = false;
+            AudioRoutePlugin.setRadioOn(this, false);
+            TalkwaveWidget.radioOff(this);
             MainActivity.notifyApp("poweroff"); // the radio turns itself off in the app
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
         }
+        boolean widgetKey = ACTION_PREV.equals(intent.getAction()) || ACTION_NEXT.equals(intent.getAction()) || ACTION_TALK.equals(intent.getAction());
+        if (widgetKey && (!active || MainActivity.instance == null)) {
+            // A key on an out-of-date widget: the radio isn't running, so show that instead of staying started.
+            TalkwaveWidget.radioOff(this);
+            if (!active) stopSelf();
+            return START_NOT_STICKY;
+        }
         if (intent != null && ACTION_TALK.equals(intent.getAction())) {
             // Talk / Stop talking from the notification, also on the lock screen.
             MainActivity.notifyApp("notiftalk");
+            return START_STICKY;
+        }
+        if (ACTION_PREV.equals(intent.getAction()) || ACTION_NEXT.equals(intent.getAction())) {
+            // Channel keys on the widget.
+            MainActivity.notifyApp(ACTION_NEXT.equals(intent.getAction()) ? "widgetnext" : "widgetprev");
             return START_STICKY;
         }
         String channel = intent != null ? intent.getStringExtra(EXTRA_CHANNEL) : null;
@@ -88,6 +114,7 @@ public class TalkwaveService extends Service {
         }
         acquireLocks();
         active = true;
+        TalkwaveWidget.refresh(this);
         return START_STICKY;
     }
 
@@ -169,9 +196,10 @@ public class TalkwaveService extends Service {
     @Override
     public void onDestroy() {
         active = false;
+        TalkwaveWidget.radioOff(this);
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
-        AudioRoutePlugin.release(this);
+        if (!AudioRoutePlugin.radioOn) AudioRoutePlugin.release(this); // a quick off/on must not undo the new voice route
         super.onDestroy();
     }
 

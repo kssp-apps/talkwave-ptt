@@ -448,11 +448,37 @@ const makeTalkwaveBackend = (options = {}) => {
   function audioSender(pc) {
     return pc.getTransceivers().find((t) => t.receiver.track?.kind === "audio")?.sender || pc.getSenders()[0];
   }
+  // Parked: the mic is open but detached from the links, so an idle radio sends no voice packets at all (a muted
+  // track still sends ~9 a second to every member). A press re-attaches it while the track is being unmuted.
+  let micParked = true;
+  let parkTimer = null;
+  // A break in the packet stream shorter than ~2 s makes the listener's jitter buffer add up to a second of lag
+  // (it takes the break for network delay). So: park only after a long quiet time, never between replies.
+  const PARK_AFTER_MS = 120000;
+  // Direct talk: everyone else keeps getting a silent copy of the mic, so their stream has no break either.
+  let silentMic = null;
+  function silentTrack() {
+    if (!silentMic && micTrack) { silentMic = micTrack.clone(); silentMic.enabled = false; }
+    return silentMic;
+  }
+  function stopSilentMic() { silentMic?.stop(); silentMic = null; }
+  const attachAll = () => Promise.all([...peers.values()].map((peer) => attachMic(peer.pc)));
+  function parkMicSoon() {
+    if (micParked) return;
+    clearTimeout(parkTimer);
+    parkTimer = setTimeout(() => { if (!transmitting) { micParked = true; attachAll().catch(() => {}); } }, PARK_AFTER_MS);
+  }
+  const wantedTrack = new WeakMap(); // sender → track it was last told to send
   async function attachMic(pc) {
     const sender = audioSender(pc);
     const peerId = [...peers.entries()].find(([, p]) => p.pc === pc)?.[0];
-    const track = privateTo && peerId !== privateTo ? null : micTrack; // a direct call reaches one member only
-    if (sender && sender.track !== track) await sender.replaceTrack(track).catch(() => {});
+    const track = micParked || !micTrack ? null : privateTo && peerId !== privateTo ? silentTrack() : micTrack; // a direct call reaches one member only
+    // Compare with the last requested track: sender.track lags while an earlier replaceTrack is still running.
+    const current = wantedTrack.has(sender) ? wantedTrack.get(sender) : sender?.track;
+    if (sender && current !== track) {
+      wantedTrack.set(sender, track);
+      await sender.replaceTrack(track).catch(() => { if (wantedTrack.get(sender) === track) wantedTrack.delete(sender); });
+    }
     if (sender && micTrack) voicePriority(sender);
   }
 
@@ -697,6 +723,7 @@ const makeTalkwaveBackend = (options = {}) => {
           if (payload.on && !isPresent(payload.senderId)) return; // ignore spoofed sender IDs (a stop is always safe)
           if (payload.to && payload.to !== clientId) return; // a direct call between two other members
           if (payload.on && silenced(payload.senderId) && payload.senderId !== roomOwnerId) return; // muted or listen-only
+          if (!transmitting) parkMicSoon(); // a conversation is going on: stay attached for the reply
           const now = Date.now();
           const at = Number(payload.at);
           callbacks.onTalking?.({
@@ -856,8 +883,10 @@ const makeTalkwaveBackend = (options = {}) => {
   async function setMic(stream) {
     const track = stream?.getAudioTracks()[0] || null;
     if (track) track.enabled = transmitting;
+    if (track !== micTrack) stopSilentMic(); // its clone must never outlive the mic
     micTrack = track;
-    await Promise.all([...peers.values()].map((peer) => attachMic(peer.pc)));
+    if (!track) micParked = true; // reopened mics attach on the next press
+    await attachAll();
   }
 
   function sendTalking(on, heartbeat = false) {
@@ -879,20 +908,30 @@ const makeTalkwaveBackend = (options = {}) => {
   // (listeners drop a speaker they haven't heard from for 4 s).
   let talkHeartbeat = null;
   // to: a member id for a direct call (only they get the voice), or null for the whole channel.
+  let transmitGen = 0; // newest press or release wins, also while a direct press is still re-routing the mic
   async function transmit(on, to = null) {
+    const gen = ++transmitGen;
+    clearTimeout(parkTimer);
     if (on) {
       const next = to && isPresent(to) ? to : null;
-      if (next !== privateTo) { privateTo = next; await Promise.all([...peers.values()].map((peer) => attachMic(peer.pc))); }
+      const reroute = next !== privateTo;
+      const wasParked = micParked;
+      privateTo = next;
+      micParked = false;
+      if (reroute) await attachAll();
+      else if (wasParked) attachAll().catch(() => {}); // nothing to wait for: runs while the mic is unmuted below
+      if (gen !== transmitGen) return; // released (or pressed again) meanwhile: never open the mic late
     }
     transmitting = on;
     if (micTrack) micTrack.enabled = on;
     clearInterval(talkHeartbeat);
     talkHeartbeat = on ? setInterval(() => { if (transmitting) sendTalking(true, true).catch(() => {}); }, 1500) : null;
     sendTalking(on).catch(() => {});
+    if (!on) parkMicSoon();
     if (!on) setTimeout(() => {
-      if (transmitting) return;
+      if (transmitting || gen !== transmitGen) return;
       sendTalking(false).catch(() => {}); // repeat the stop once
-      if (privateTo) { privateTo = null; Promise.all([...peers.values()].map((peer) => attachMic(peer.pc))).catch(() => {}); }
+      if (privateTo) { privateTo = null; attachAll().catch(() => {}).then(() => { if (!privateTo) stopSilentMic(); }); }
     }, 400);
   }
 

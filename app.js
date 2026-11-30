@@ -54,6 +54,18 @@ const state = {
   ticker: null,
   meter: null,
 };
+// One audio engine for voice, beeps, the mic meter and the keep-awake tone: each extra one keeps its own audio output awake.
+function sharedAudio() {
+  const shared = (window.__talkwaveShared ||= {});
+  return (shared.voiceContext ||= new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" }));
+}
+// Radio off: let the audio output sleep once the power-off beep has played. Radio on: wake it at once.
+let audioSleepTimer = null;
+function audioAwake(on) {
+  clearTimeout(audioSleepTimer);
+  if (on) { const ctx = sharedAudio(); if (ctx.state !== "running") ctx.resume().catch(() => {}); return; }
+  audioSleepTimer = setTimeout(() => { if (!state.power && !state.offlineMode) window.__talkwaveShared?.voiceContext?.suspend().catch(() => {}); }, 1500);
+}
 let audioContext;
 // Diagnostics: a short in-memory log of mic, audio and press events (no audio, no names). Settings → Copy diagnostics.
 const diag = [];
@@ -794,7 +806,29 @@ function renderDeskMap() {
   $("#desk-map-note").textContent = $("#map-note").textContent;
 }
 setInterval(renderDeskMap, 4000);
+// Android home / lock screen widget: send the display state when it changes.
+let lastWidget = "";
+function syncWidget() {
+  if (!audioRoute?.widget) return;
+  const index = state.channels.findIndex((c) => c.code === state.current?.code);
+  const first = [...state.talkers.entries()][0];
+  const mode = !state.power ? "off" : state.mode === "talking" ? "tx" : first && state.mode === "idle" ? "busy" : "idle";
+  const data = {
+    mode,
+    multi: state.channels.length > 1,
+    ch: `CH ${String(Math.max(0, index) + 1).padStart(2, "0")}`,
+    main: mode === "busy" ? `RX ◂ ${String(nickFor(first[0], first[1].name)).toUpperCase()}`.slice(0, 18) : state.power && state.statusKind !== "live" && !state.offlineMode ? "LINKING" : "READY",
+    name: String(state.current?.name || "TALKWAVE-PTT").toUpperCase(),
+    count: `${state.members.length || 1} ON`,
+    txStart: mode === "tx" ? state.talkStarted || Date.now() : 0,
+  };
+  const key = JSON.stringify(data);
+  if (key === lastWidget) return;
+  lastWidget = key;
+  audioRoute.widget(data).catch?.(() => {});
+}
 function render() {
+  syncWidget();
   backend?.setAudible?.([...state.talkers.keys()]);
   applyMonitorAudio();
   const others = [...state.talkers.values()];
@@ -862,7 +896,7 @@ function render() {
         ? `<span class="member-name"><input class="nick-input" data-nick-input="${escapeHTML(m.id)}" maxlength="24" value="${escapeHTML(nicknames[m.id] || "")}" placeholder="${escapeHTML(real)}" aria-label="Nickname for ${escapeHTML(real)}"></span><button type="button" class="nick-edit save" data-nick-save="${escapeHTML(m.id)}" aria-label="Save nickname">✓</button>`
         : `<span class="member-name">${escapeHTML(name)}${m.self ? " (you)" : ""}<small>${escapeHTML(sub)}</small></span>${pencil}`;
       const txHere = state.mode === "talking" && state.directTo === m.id;
-      const callButton = !m.self && !state.offlineMode && m.mode !== "listen" ? `<button type="button" class="member-ptt${txHere ? " on" : ""}" data-dptt="${escapeHTML(m.id)}" aria-label="Hold to talk only to ${escapeHTML(name)}" title="Hold to talk only to ${escapeHTML(name)}">${MIC_SVG}<b>${txHere ? "TX" : "HOLD"}</b></button>` : '<span class="member-ptt-gap" aria-hidden="true"></span>';
+      const callButton = !directButtonsOn() ? "" : !m.self && !state.offlineMode && m.mode !== "listen" ? `<button type="button" class="member-ptt${txHere ? " on" : ""}" data-dptt="${escapeHTML(m.id)}" aria-label="Hold to talk only to ${escapeHTML(name)}" title="Hold to talk only to ${escapeHTML(name)}">${MIC_SVG}<b>${txHere ? "TX" : "HOLD"}</b></button>` : '<span class="member-ptt-gap" aria-hidden="true"></span>';
       return `<li class="${speaking ? "speaking" : ""}"><span class="avatar">${initial(name)}</span>${body}${callButton}${removeButton}<span class="mode-pill ${mode[0]}">${mode[1]}</span></li>`;
     }).join("")
     : '<li class="empty">Nobody else is here yet. Share the invite code.</li>';
@@ -939,6 +973,7 @@ function soundSteps(kind) {
 let noiseBuffer = null;
 function beep(kind, force = false) {
   if (!state.beeps && !force) return;
+  if (!state.power) audioAwake(false); // a preview while the radio is off: back to sleep afterwards
   const ctxState = audioContext?.state;
   if (ctxState && ctxState !== "running") {
     dlog(`beep ${kind}: audio ${ctxState}, resuming`);
@@ -949,7 +984,7 @@ function beep(kind, force = false) {
 }
 function playSteps(steps) {
   try {
-    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+    audioContext ||= sharedAudio();
     const ctx = audioContext;
     if (!noiseBuffer) {
       noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 0.4, ctx.sampleRate);
@@ -991,44 +1026,69 @@ function playSteps(steps) {
 const micLive = () => Boolean(state.stream?.getAudioTracks().some((t) => t.readyState === "live"));
 // Open the microphone only while transmitting. RX/listening mode never captures audio.
 let micPromise = null;
+let micGen = 0; // bumped by releaseMic so a microphone that is still opening is closed too
 let micAsked = 0;
 async function getMic() {
   if (micLive()) return state.stream;
   if (!micPromise) { micAsked = performance.now(); dlog(`mic opening (stream ${state.stream ? "not live" : "none"})`); }
-  micPromise ||= navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, latency: 0 } })
+  if (micPromise) return micPromise;
+  const gen = micGen;
+  const opening = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, latency: 0 } })
     .then(async (stream) => {
+      if (gen !== micGen) { // closed while it was still opening (app left the screen, radio off)
+        stream.getTracks().forEach((t) => t.stop());
+        dlog("mic closed: released while opening");
+        throw new DOMException("Microphone released while opening", "AbortError");
+      }
       dlog(`mic opened in ${Math.round(performance.now() - micAsked)}ms`);
       state.stream = stream;
+      localStorage.setItem("talkwave-mic-ok", "1");
       stream.getAudioTracks().forEach((t) => {
-        t.addEventListener("ended", () => dlog("mic track ended (system)"));
+        t.addEventListener("ended", () => { dlog("mic track ended (system)"); setTimeout(() => warmMic("system closed it"), 1000); });
         t.addEventListener("mute", () => dlog("mic track muted (system)"));
         t.addEventListener("unmute", () => dlog("mic track unmuted (system)"));
       });
       await backend?.setMic?.(stream);
       return stream;
     })
-    .finally(() => { micPromise = null; });
-  return micPromise;
+    .finally(() => { if (micPromise === opening) micPromise = null; });
+  micPromise = opening;
+  return opening;
 }
 // After a transmission the mic stays attached but muted for a short while, so the next press goes
 // live instantly (no reopen, no audio-mode switch that cuts beeps). It closes after MIC_IDLE_MS.
 const MIC_IDLE_MS = 120000;
 let micIdleTimer = null;
+// Android, "Instant talk": while the radio is on and the app is on screen the mic stays open but muted, so no
+// press ever waits for it to open. Off in the car (Android Auto would show a call) and in the background.
+function instantTalkOn() { return localStorage.getItem("talkwave-instant-talk") !== "off"; }
+function keepMicReady() { return Boolean(audioRoute) && instantTalkOn() && state.power && state.setupComplete && !state.offlineMode && !document.hidden && !inCar && canTalk(); }
+const canTalk = () => state.roomHost || (!state.selfMuted && state.selfRole !== "listener");
+// Opens it ahead of the first press. Only after the user has allowed the mic once, so it never asks out of the blue.
+function warmMic(why) {
+  if (!keepMicReady() || micLive() || micPromise || state.mode !== "idle" || localStorage.getItem("talkwave-mic-ok") !== "1") return;
+  dlog(`warming mic: ${why}`);
+  getMic().catch((error) => { if (error.name === "NotAllowedError") localStorage.removeItem("talkwave-mic-ok"); dlog(`mic warm-up failed: ${error.name}`); });
+}
 function releaseMicLater() {
   clearTimeout(micIdleTimer);
+  micIdleTimer = null;
+  if (keepMicReady()) return;
   micIdleTimer = setTimeout(() => { if (state.mode === "idle") releaseMic(inCar ? "car idle 20 s" : "idle 2 min"); }, inCar ? 20000 : MIC_IDLE_MS);
 }
 function releaseMic(reason = "") {
   if (state.stream) dlog(`mic closed: ${reason}`);
   clearTimeout(micIdleTimer);
   micIdleTimer = null;
+  micGen++;
+  micPromise = null;
   backend?.setMic?.(null);
   state.stream?.getTracks().forEach((t) => t.stop());
   state.stream = null;
 }
 function startMeter(stream) {
   try {
-    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+    audioContext ||= sharedAudio();
     const analyser = audioContext.createAnalyser();
     analyser.fftSize = 256;
     const source = audioContext.createMediaStreamSource(stream);
@@ -1054,6 +1114,7 @@ function stopMeter() {
 }
 
 /* ---------- push to talk ---------- */
+let talkPress = 0;
 async function beginTalking() {
   if (!state.setupComplete) return;
   if (state.mode !== "idle") return;
@@ -1098,6 +1159,7 @@ async function beginTalking() {
   state.holding = true;
   clearTimeout(micIdleTimer);
   const pressAt = performance.now();
+  const press = ++talkPress;
   dlog(`press (mic ${micLive() ? "warm" : "cold"}, audio ${audioContext?.state || "none"})`);
   if (!micLive()) {
     state.mode = "connecting";
@@ -1105,6 +1167,7 @@ async function beginTalking() {
   }
   try {
     const stream = await getMic();
+    if (press !== talkPress) return; // a newer press has taken over
     if (!state.holding) { dlog("released before mic was ready"); state.mode = "idle"; releaseMicLater(); render(); return; }
     // Go live first, before any UI work, so the first word is not lost.
     backend?.transmit?.(true, state.directTo);
@@ -1120,9 +1183,11 @@ async function beginTalking() {
     render();
     $("#speaker-sub").textContent = `0:00 · max ${formatTime(MAX_TALK_SECONDS)}`;
   } catch (error) {
+    if (press !== talkPress) return;
     state.mode = "idle";
     state.holding = false;
     render();
+    if (error.name === "AbortError") return; // closed on purpose while opening
     if (error.name === "NotAllowedError") {
       showBlock("NO MIC ACCESS", "TAP HERE TO ALLOW", () => getMic().then(() => { releaseMicLater(); notify("Microphone allowed. Hold to talk."); }).catch(() => notify("Allow the microphone for TALKWAVE-PTT in your phone or browser settings.")));
       notify("Allow microphone access to talk.");
@@ -1281,6 +1346,7 @@ document.addEventListener("visibilitychange", () => {
 // is back, so the next press is instant instead of waiting for the mic to start.
 let warmOnReturn = false;
 document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) warmMic("app back");
   if (document.hidden || !warmOnReturn) return;
   warmOnReturn = false;
   if (!state.power || state.offlineMode || !state.setupComplete || state.mode !== "idle") return;
@@ -1289,10 +1355,10 @@ document.addEventListener("visibilitychange", () => {
 });
 // Browsers only allow audio playback after a user gesture; resume on the first tap.
 document.addEventListener("pointerdown", () => {
-  if (!state.setupComplete) return;
+  if (!state.setupComplete || !state.power) return; // the radio is off: leave the audio output asleep
   backend?.resumeAudio?.();
   if (state.audioBlocked) { state.audioBlocked = false; renderSoon(); }
-  audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+  audioContext ||= sharedAudio();
   audioContext.state === "suspended" && audioContext.resume();
   keepAwakeContext?.state === "suspended" && keepAwakeContext.resume();
   if (state.power) keepAwake(true);
@@ -1779,12 +1845,13 @@ function renderActivitySoon() {
   activityQueued = true;
   setTimeout(() => { activityQueued = false; renderActivity(); }, 0);
 }
+const clockFormat = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit" }); // reused: building one per row made each press stutter
 function renderActivity() {
   const list = activity.get(state.current?.code) || [];
   const html = list.length
-    ? list.slice(0, 20).map((a) => `<li><time>${new Date(a.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time><span>${escapeHTML(a.text)}</span></li>`).join("")
+    ? list.slice(0, 20).map((a) => `<li><time>${a.time ||= clockFormat.format(a.at)}</time><span>${escapeHTML(a.text)}</span></li>`).join("")
     : '<li class="empty">Who talks, joins and leaves shows up here.</li>';
-  for (const id of ["#activity-list", "#console-activity", "#desk-activity"]) { const el = $(id); if (el) el.innerHTML = html; }
+  for (const id of ["#activity-list", "#console-activity", "#desk-activity"]) { const el = $(id); if (el && el.lastHtml !== html) { el.lastHtml = html; el.innerHTML = html; } }
 }
 
 /* ---------- emergency: hold SOS to alert every channel you are on ---------- */
@@ -1870,11 +1937,13 @@ window.addEventListener("notiftalk", () => {
   if (state.mode === "idle") beginTalking();
   else stopTalking();
 });
+// ‹ › on the widget: previous / next channel (not while talking).
+for (const [event, delta] of [["widgetprev", -1], ["widgetnext", 1]]) window.addEventListener(event, () => { if (state.setupComplete && state.power && state.mode === "idle") stepChannel(delta); });
 /* ---------- Android Auto: call audio only while voice flows ---------- */
 let inCar = false;
 let lastCarVoice = false;
 window.addEventListener("caron", () => { inCar = true; dlog("Android Auto connected"); if (state.mode === "idle") releaseMicLater(); });
-window.addEventListener("caroff", () => { inCar = false; dlog("Android Auto disconnected"); });
+window.addEventListener("caroff", () => { inCar = false; dlog("Android Auto disconnected"); warmMic("left the car"); });
 function syncCarVoice() {
   const on = state.mode !== "idle" || state.talkers.size > 0;
   if (on === lastCarVoice) return;
@@ -1932,12 +2001,19 @@ function applyDisplayPrefs() {
   $("#speak-talkers").checked = localStorage.getItem("talkwave-speak") === "on";
   $("#speak-row").hidden = !canSpeak;
   $("#vibrate-on").checked = vibrateOn();
+  $("#instant-talk").checked = instantTalkOn();
+  $("#direct-buttons").checked = directButtonsOn();
+  root.classList.toggle("no-direct-ptt", !directButtonsOn());
 }
-for (const [id, key] of [["#large-text", "talkwave-large-text"], ["#high-contrast", "talkwave-contrast"], ["#speak-talkers", "talkwave-speak"], ["#vibrate-on", "talkwave-vibrate"]]) {
+// Settings: show or hide the hold-to-talk direct buttons in USERS (on by default).
+function directButtonsOn() { return localStorage.getItem("talkwave-direct-buttons") !== "off"; }
+for (const [id, key] of [["#large-text", "talkwave-large-text"], ["#high-contrast", "talkwave-contrast"], ["#speak-talkers", "talkwave-speak"], ["#vibrate-on", "talkwave-vibrate"], ["#instant-talk", "talkwave-instant-talk"], ["#direct-buttons", "talkwave-direct-buttons"]]) {
   $(id).addEventListener("change", (event) => {
     localStorage.setItem(key, event.target.checked ? "on" : "off");
     applyDisplayPrefs();
     if (id === "#vibrate-on" && event.target.checked) buzz(40);
+    if (id === "#instant-talk") { if (instantTalkOn()) warmMic("switched on"); else if (state.mode === "idle") releaseMicLater(); }
+    if (id === "#direct-buttons") render();
     if (id === "#speak-talkers" && event.target.checked) announceTalker("Speaker names on");
   });
 }
@@ -2057,7 +2133,8 @@ function startApp() {
   }
   saveChannels();
   if (!localStorage.getItem("talkwave-tour-done")) setTimeout(openTour, 600);
-  if (state.power) keepAlive(true);
+  audioRoute?.takeWidgetPowerOn?.().then((r) => { if (r?.on) widgetPowerOn(); }).catch?.(() => {});
+  if (state.power) { keepAlive(true); warmMic("app start"); }
   else {
     document.documentElement.classList.add("powered-off");
     setPower(false);
@@ -2353,9 +2430,12 @@ backend?.auth?.onChange?.(async (user, event) => {
   try { await backend.auth.setNewPassword(next); notify("Password changed. You're signed in."); }
   catch (error) { notify(error.message); }
 });
+// Signed out: the Android radio service and call mode must not outlive the session.
+async function stopRadioService() { releaseMic("signed out"); try { await audioRoute?.keepAlive?.({ on: false }); } catch { /* not running */ } }
 $("#sign-out").addEventListener("click", async () => {
   if (!window.confirm("Sign out of Talkwave on this device?")) return;
   await backend.auth.signOut().catch(() => {});
+  await stopRadioService();
   location.reload();
 });
 $("#delete-account").addEventListener("click", async () => {
@@ -2363,6 +2443,7 @@ $("#delete-account").addEventListener("click", async () => {
   try {
     await backend.auth.deleteAccount();
     notify("Your account was deleted.");
+    await stopRadioService();
     setTimeout(() => location.reload(), 1200);
   } catch (error) { notify(error.message || "Couldn't delete the account. Try again."); }
 });
@@ -2393,6 +2474,13 @@ function showRoute(route, speaker = speakerChoice) {
   const key = $("#speaker-toggle");
   key.setAttribute("aria-checked", String(speaker));
   key.textContent = speaker ? "SPKR" : "EAR";
+}
+if (audioRoute?.widgetOpacity) {
+  const slider = $("#widget-opacity"), label = $("#widget-opacity-value");
+  const show = (value) => { slider.value = value; label.textContent = `${value}%`; };
+  audioRoute.widgetOpacity({}).then(({ value }) => { show(value); $("#widget-settings").hidden = false; }).catch(() => {});
+  slider.addEventListener("input", () => { label.textContent = `${slider.value}%`; });
+  slider.addEventListener("change", () => audioRoute.widgetOpacity({ value: Number(slider.value) }).then(({ value }) => show(value)).catch(() => notify("Couldn't change the widget.")));
 }
 if (audioRoute) {
   audioRoute.getRoute().then(({ speaker, route }) => showRoute(route, speaker)).catch(() => {});
@@ -2443,7 +2531,7 @@ function keepAwake(on) {
   if (on && !audioRoute && !navigator.userActivation?.hasBeenActive) return;
   try {
     if (on && !keepAwakeTone) {
-      keepAwakeContext ||= new (window.AudioContext || window.webkitAudioContext)();
+      keepAwakeContext ||= sharedAudio();
       const osc = keepAwakeContext.createOscillator();
       const gain = keepAwakeContext.createGain();
       osc.frequency.value = 30;
@@ -2474,11 +2562,13 @@ function setPower(on, { fromNotification = false } = {}) {
   key.setAttribute("aria-label", on ? "Turn radio off" : "Turn radio on");
   if (on) {
     state.connectionBlockedCode = null;
+    audioAwake(true);
     beep("in");
     if (state.offlineMode) restartOfflineChannel();
     else connect();
     syncMonitors();
     keepAlive(true);
+    warmMic("radio on");
   } else {
     stopTalking();
     releaseMic("radio off");
@@ -2489,8 +2579,10 @@ function setPower(on, { fromNotification = false } = {}) {
     state.talkers.clear();
     state.members = [];
     setStatus("", "OFF");
-    if (!fromNotification) keepAlive(false);
+    if (fromNotification) keepAwake(false); // Android already stopped the service
+    else keepAlive(false);
     beep("out");
+    audioAwake(false);
     render();
   }
 }
@@ -2499,6 +2591,9 @@ $("#power-key").addEventListener("click", () => {
   notify(state.power ? "Radio on." : "Radio off. You won't hear the channel until you turn it on.");
 });
 // "Turn off" pressed in the Android notification.
+// Widget power key: turn the radio on (the app was opened by the widget, or is already running).
+function widgetPowerOn() { audioRoute?.takeWidgetPowerOn?.().catch?.(() => {}); if (state.setupComplete && !state.power) { setPower(true); notify("Radio turned on."); } }
+window.addEventListener("widgetpoweron", widgetPowerOn);
 window.addEventListener("poweroff", () => { if (!state.setupComplete) return; if (state.power) setPower(false, { fromNotification: true }); notify("Radio turned off."); });
 // Stay connected: reconnect after the network comes back or when the app returns to the screen.
 function ensureConnected() {
@@ -2507,7 +2602,7 @@ function ensureConnected() {
 }
 window.addEventListener("online", ensureConnected);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) ensureConnected(); });
-setInterval(ensureConnected, 15000);
+setInterval(() => { ensureConnected(); warmMic("check"); if (micLive() && state.mode === "idle" && !micIdleTimer) releaseMicLater(); }, 15000);
 /* ---------- web: speaker on / mute (browsers can't pick the earpiece) ---------- */
 if (!audioRoute) {
   let speakerOn = localStorage.getItem("talkwave-speaker") !== "off";

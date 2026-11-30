@@ -1,7 +1,7 @@
-Talkwave 2.0.5
-New: direct PTT. In USERS, hold the mic button next to a person to talk only to them; let go to return to the channel.
-Battery: far less Wi-Fi and CPU use while nobody talks. No added delay.
-Fixed: direct voice could be silent after a link reconnected.
-New: set your own name for each channel (⋯ on your row in USERS).
-New: redesigned user menu and tidier USERS rows.
-Fixed: Save backup file replaces talkwave-backup.json and stays up to date.
+Talkwave 2.0.6
+Fixed: the phone no longer acts as if on a call while the radio is off.
+New: Instant talk keeps the mic ready (muted) while the app is open, so the first word isn't late. Switch it off in Settings > Push to talk.
+Battery: less idle CPU and network use.
+Fixed: quick direct-talk presses, and the mic closing when you leave the app.
+New: home screen widget and a switch to hide direct talk buttons.
+Tidier Settings and Account.

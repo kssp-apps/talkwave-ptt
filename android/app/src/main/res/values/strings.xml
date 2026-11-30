@@ -4,4 +4,6 @@
     <string name="title_activity_main">Talkwave-PTT</string>
     <string name="package_name">app.talkwave.walkie</string>
     <string name="custom_url_scheme">app.talkwave.walkie</string>
+    <string name="widget_description">Channel status and a talk key on your home or lock screen</string>
+    <string name="widget_label">Talkwave radio</string>
 </resources>
