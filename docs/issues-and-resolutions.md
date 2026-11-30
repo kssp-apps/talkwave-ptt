@@ -147,3 +147,16 @@ Times are on one machine; real phones add audio hardware and network time.
 - **Cause (from the code; the phone could not be connected for live logs):** the app made two Credential Manager requests in a row — a quick sheet limited to accounts already used with the app (empty after a reinstall) and then the full list from inside the first one's error callback. On Samsung phones (Credential Manager shared with Samsung Pass) the second result could fail to come back, and nothing recovered.
 - **Fix:** one request that lists every Google account on the phone (one tap for a returning account); Google's full sign-in screen only when the phone has no usable account; a new tap cancels a request that never answered; 20 s after returning to the app without an answer the request is cancelled with a clear message. Every step is logged ("google: …") and **Copy diagnostics** is now on the sign-in screen.
 - **Verified on the emulator:** steps logged, no-account case opens Google's sign-in, Back returns `TYPE_USER_CANCELED` to the app. Not yet verified on the S25.
+
+## Google account sheet never answers on a Galaxy S25 (30 Nov 2026, 2.0.7)
+
+- **Symptom:** "Opening Google…", then "Sign-in request canceled by Talkwave-PTT". The log stops at `google: account sheet`.
+- **Cause:** not known; the phone could not be connected. The sheet did not answer and the app cancelled the request after 60 s.
+- **Fix:** give up after 25 s, use Google's full sign-in screen on the next tap, and offer **Google in browser** (PKCE, returns to `app.talkwave.walkie://auth-callback`, which must be in Supabase Redirect URLs).
+- **Not yet verified:** a real sign-in through the browser, and the S25 itself.
+
+## Voice lag after a short break in the stream (30 Nov 2026, 2.0.6 and 2.0.7)
+
+- **Symptom:** up to about a second of lag for several talks after direct talk, or after the mic closed and reopened.
+- **Cause:** a break under about 2 s in the packet stream is read as network delay by the listener's jitter buffer.
+- **Fix:** links carry a generated silent track (with a running source) instead of nothing; the idle mic is detached only after 2 quiet minutes.

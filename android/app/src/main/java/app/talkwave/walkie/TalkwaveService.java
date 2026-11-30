@@ -19,6 +19,9 @@ public class TalkwaveService extends Service {
     static final String ACTION_START = "app.talkwave.walkie.START";
     static final String ACTION_STOP = "app.talkwave.walkie.STOP";
     static final String ACTION_TALK = "app.talkwave.walkie.TALK";
+    /** Power key on the widget: switch the radio on without opening the app. */
+    static final String ACTION_POWER_ON = "app.talkwave.walkie.POWER_ON";
+    private static final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
     static final String ACTION_PREV = "app.talkwave.walkie.PREV";
     static final String ACTION_NEXT = "app.talkwave.walkie.NEXT";
     private static final String SOS_CHANNEL_ID = "talkwave_sos";
@@ -114,8 +117,27 @@ public class TalkwaveService extends Service {
         }
         acquireLocks();
         active = true;
+        if (ACTION_POWER_ON.equals(intent.getAction())) powerOnFromWidget();
         TalkwaveWidget.refresh(this);
         return START_STICKY;
+    }
+
+    // The radio itself runs in the app's web view. Still in memory: it is switched on there, unseen. Otherwise the
+    // app is started and sent straight to the back. If it doesn't come on, the service stops again.
+    private void powerOnFromWidget() {
+        TalkwaveWidget.starting(this);
+        if (MainActivity.instance != null) MainActivity.powerOnInBackground();
+        else {
+            try { startActivity(MainActivity.quietStart(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+            catch (RuntimeException notAllowed) { /* handled by the check below */ }
+        }
+        main.postDelayed(() -> {
+            if (!active || AudioRoutePlugin.radioOn) return;
+            active = false;
+            TalkwaveWidget.radioOff(this);
+            stopForeground(true);
+            stopSelf();
+        }, 20000);
     }
 
     static Notification buildNotification(Context ctx, String channel) {

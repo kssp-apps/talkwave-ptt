@@ -221,13 +221,30 @@ const makeTalkwaveBackend = (options = {}) => {
     },
     isNative,
     /** Android: the native Google account sheet (Credential Manager), no browser. */
-    async signInWithGoogleNative() {
+    async signInWithGoogleNative({ full = false } = {}) {
       const plugin = window.Capacitor?.Plugins?.GoogleSignIn;
       if (!plugin) throw new Error("Google sign-in isn't available in this app version.");
       const nonce = await makeNonce();
-      const [res] = await Promise.all([plugin.signIn({ serverClientId: GOOGLE_CLIENT_ID, nonce: nonce.hashed }), getClient()]);
+      const [res] = await Promise.all([plugin.signIn({ serverClientId: GOOGLE_CLIENT_ID, nonce: nonce.hashed, full }), getClient()]);
       window.dispatchEvent(new CustomEvent("talkwave-google-account"));
       return signInWithGoogleToken(res.idToken, nonce.raw);
+    },
+    /** Android fallback when Google's sheet doesn't answer: sign in in the phone's browser, which returns to the app. */
+    async googleBrowserUrl() {
+      const c = await getClient();
+      const { data, error } = await c.auth.signInWithOAuth({ provider: "google", options: { redirectTo: "app.talkwave.walkie://auth-callback", skipBrowserRedirect: true, queryParams: { prompt: "select_account" } } });
+      if (error) throw new Error(friendly(error));
+      return data.url;
+    },
+    async finishBrowserSignIn(url) {
+      const params = new URL(url).searchParams;
+      if (params.get("error")) throw new Error(params.get("error_description") || "Google sign-in was cancelled.");
+      const code = params.get("code");
+      if (!code) throw new Error("Google sign-in didn't finish. Try again.");
+      const c = await getClient();
+      const { data, error } = await c.auth.exchangeCodeForSession(code);
+      if (error) throw new Error(friendly(error));
+      return userInfo(data.session);
     },
     /** Web: Google's own "Sign in with Google" button and popup. */
     async renderGoogleButton(container, onSignedIn, onError) {
@@ -455,13 +472,19 @@ const makeTalkwaveBackend = (options = {}) => {
   // A break in the packet stream shorter than ~2 s makes the listener's jitter buffer add up to a second of lag
   // (it takes the break for network delay). So: park only after a long quiet time, never between replies.
   const PARK_AFTER_MS = 120000;
-  // Direct talk: everyone else keeps getting a silent copy of the mic, so their stream has no break either.
-  let silentMic = null;
+  // So where a link must not carry the mic for a moment (direct talk to someone else, mic just closed) it carries a
+  // generated silent track instead of nothing. It has no microphone behind it.
+  let silent = null;
   function silentTrack() {
-    if (!silentMic && micTrack) { silentMic = micTrack.clone(); silentMic.enabled = false; }
-    return silentMic;
+    if (silent && silent.readyState === "live") return silent;
+    const ctx = getVoiceContext();
+    if (!ctx) return null;
+    const out = ctx.createMediaStreamDestination(), gain = ctx.createGain(), source = ctx.createOscillator();
+    gain.gain.value = 0;
+    source.connect(gain).connect(out); // a running (muted) source: without one the stream produces no audio frames at all
+    source.start();
+    return (silent = out.stream.getAudioTracks()[0]);
   }
-  function stopSilentMic() { silentMic?.stop(); silentMic = null; }
   const attachAll = () => Promise.all([...peers.values()].map((peer) => attachMic(peer.pc)));
   function parkMicSoon() {
     if (micParked) return;
@@ -472,7 +495,7 @@ const makeTalkwaveBackend = (options = {}) => {
   async function attachMic(pc) {
     const sender = audioSender(pc);
     const peerId = [...peers.entries()].find(([, p]) => p.pc === pc)?.[0];
-    const track = micParked || !micTrack ? null : privateTo && peerId !== privateTo ? silentTrack() : micTrack; // a direct call reaches one member only
+    const track = micParked ? null : !micTrack || privateTo && peerId !== privateTo ? silentTrack() : micTrack; // a direct call reaches one member only
     // Compare with the last requested track: sender.track lags while an earlier replaceTrack is still running.
     const current = wantedTrack.has(sender) ? wantedTrack.get(sender) : sender?.track;
     if (sender && current !== track) {
@@ -883,9 +906,8 @@ const makeTalkwaveBackend = (options = {}) => {
   async function setMic(stream) {
     const track = stream?.getAudioTracks()[0] || null;
     if (track) track.enabled = transmitting;
-    if (track !== micTrack) stopSilentMic(); // its clone must never outlive the mic
     micTrack = track;
-    if (!track) micParked = true; // reopened mics attach on the next press
+    if (!track) parkMicSoon(); // links stay on silence for a while, then send nothing
     await attachAll();
   }
 
@@ -931,7 +953,7 @@ const makeTalkwaveBackend = (options = {}) => {
     if (!on) setTimeout(() => {
       if (transmitting || gen !== transmitGen) return;
       sendTalking(false).catch(() => {}); // repeat the stop once
-      if (privateTo) { privateTo = null; attachAll().catch(() => {}).then(() => { if (!privateTo) stopSilentMic(); }); }
+      if (privateTo) { privateTo = null; attachAll().catch(() => {}); }
     }, 400);
   }
 

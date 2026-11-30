@@ -105,10 +105,29 @@ public class MainActivity extends BridgeActivity {
     /** Power key on the widget while the radio was off: open the app and switch the radio on. */
     static volatile boolean widgetPowerOn = false;
     static final String EXTRA_WIDGET_POWER = "widget_power_on";
+    static Intent quietStart(android.content.Context context) {
+        return new Intent(context, MainActivity.class).putExtra(EXTRA_WIDGET_POWER, true)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+    }
+
+    /** Widget power key while the app is in memory: switch the radio on without showing the app. */
+    static void powerOnInBackground() {
+        MainActivity activity = instance;
+        if (activity == null) return;
+        activity.handler.post(() -> {
+            activity.keepRadioRunning(); // the web view may be paused: the radio was off
+            widgetPowerOn = true;
+            notifyApp("widgetpoweron");
+        });
+    }
+
     private void handleWidgetIntent(android.content.Intent intent) {
         if (intent == null || !intent.getBooleanExtra(EXTRA_WIDGET_POWER, false)) return;
         intent.removeExtra(EXTRA_WIDGET_POWER);
         widgetPowerOn = true; // picked up by the app at start (cold start) ...
+        // Run in the background: the power key must not open the app. The service keeps the web view going.
+        TalkwaveService.start(this, "your channel");
+        moveTaskToBack(true);
         notifyApp("widgetpoweron"); // ... or right away if it is already running
     }
 
@@ -135,6 +154,7 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         if (mediaSession != null) mediaSession.setActive(AudioRoutePlugin.radioOn);
         applyRoute();
+        TalkwaveWidget.refresh(this); // the microphone permission may have changed
         String pending = TalkwaveService.pendingChannel;
         if (pending != null) TalkwaveService.start(this, pending);
     }

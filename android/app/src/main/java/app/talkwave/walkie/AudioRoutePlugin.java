@@ -149,6 +149,7 @@ public class AudioRoutePlugin extends Plugin {
     // Home / lock screen widget: what the radio display shows right now.
     @PluginMethod
     public void widget(PluginCall call) {
+        TalkwaveWidget.setReady(getContext(), Boolean.TRUE.equals(call.getBoolean("ready", false)));
         TalkwaveWidget.save(getContext(), call.getString("mode", "idle"), call.getString("ch", ""), call.getString("main", ""),
                 call.getString("name", ""), call.getString("count", ""), call.getLong("txStart", 0L), Boolean.TRUE.equals(call.getBoolean("multi", false)));
         call.resolve();

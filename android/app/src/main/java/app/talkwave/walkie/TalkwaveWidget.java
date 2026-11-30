@@ -43,6 +43,18 @@ public class TalkwaveWidget extends AppWidgetProvider {
         refresh(context);
     }
 
+    /** Signed in and set up: the widget may switch the radio on by itself. */
+    static void setReady(Context context, boolean ready) {
+        SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (p.getBoolean("ready", false) == ready) return;
+        p.edit().putBoolean("ready", ready).apply();
+        refresh(context);
+    }
+
+    static void starting(Context context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode", "wait").putString("main", "STARTING").apply();
+    }
+
     /** The radio was switched off (app or notification). */
     static void radioOff(Context context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode", "off").apply();
@@ -67,12 +79,20 @@ public class TalkwaveWidget extends AppWidgetProvider {
         PendingIntent talk = PendingIntent.getService(context, 21,
                 new Intent(context, TalkwaveService.class).setAction(TalkwaveService.ACTION_TALK), immutable);
 
-        PendingIntent powerOn = PendingIntent.getActivity(context, 22,
-                new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.EXTRA_WIDGET_POWER, true),
-                immutable | PendingIntent.FLAG_UPDATE_CURRENT);
+        // Power on never shows the app: the service wakes it if it is still in memory, otherwise it starts and goes
+        // straight to the back. Signed out: open the app, because sign-in has to be done there.
+        PendingIntent powerOn;
+        if (!p.getBoolean("ready", false)) powerOn = open;
+        else if (MainActivity.instance == null) powerOn = PendingIntent.getActivity(context, 22, MainActivity.quietStart(context), immutable | PendingIntent.FLAG_UPDATE_CURRENT);
+        else {
+            Intent wake = new Intent(context, TalkwaveService.class).setAction(TalkwaveService.ACTION_POWER_ON);
+            powerOn = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? PendingIntent.getForegroundService(context, 26, wake, immutable) : PendingIntent.getService(context, 26, wake, immutable);
+        }
         PendingIntent powerOff = PendingIntent.getService(context, 23,
                 new Intent(context, TalkwaveService.class).setAction(TalkwaveService.ACTION_STOP), immutable);
 
+        boolean mic = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                || context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED;
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_radio);
         // Power key (left): green while the radio is on (tap to turn off), grey while off (tap to open and turn on).
         boolean on = !"off".equals(mode);
@@ -114,10 +134,21 @@ public class TalkwaveWidget extends AppWidgetProvider {
                 key(v, R.drawable.widget_key_busy, R.drawable.ic_w_speaker, "BUSY", 0xFF9AA0A6);
                 v.setOnClickPendingIntent(R.id.w_key, open);
                 break;
+            case "opening":
+                v.setTextViewText(R.id.w_main, p.getString("main", "OPENING MIC"));
+                key(v, R.drawable.widget_key_busy, R.drawable.ic_w_stop, "STOP", 0xFF9AA0A6);
+                v.setOnClickPendingIntent(R.id.w_key, talk);
+                break;
+            case "wait": // not connected, locked, muted or listen-only: talking isn't possible, the display says why
+                v.setTextViewText(R.id.w_main, p.getString("main", "LINKING"));
+                key(v, R.drawable.widget_key_off, R.drawable.ic_w_mic, "TALK", 0xFF8A9196);
+                v.setOnClickPendingIntent(R.id.w_key, open);
+                break;
             case "idle":
                 v.setTextViewText(R.id.w_main, p.getString("main", "READY"));
                 key(v, R.drawable.widget_key_talk, R.drawable.ic_w_mic, "TALK", 0xFF1B1D1B);
-                v.setOnClickPendingIntent(R.id.w_key, talk);
+                // Without the microphone permission a press must open the app: Android can only ask for it there.
+                v.setOnClickPendingIntent(R.id.w_key, mic ? talk : open);
                 break;
             default:
                 v.setTextViewText(R.id.w_main, "RADIO OFF");

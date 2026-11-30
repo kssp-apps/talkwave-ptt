@@ -812,12 +812,17 @@ function syncWidget() {
   if (!audioRoute?.widget) return;
   const index = state.channels.findIndex((c) => c.code === state.current?.code);
   const first = [...state.talkers.entries()][0];
-  const mode = !state.power ? "off" : state.mode === "talking" ? "tx" : first && state.mode === "idle" ? "busy" : "idle";
+  // Why a press on the widget's TALK key couldn't go on air right now; shown instead of doing nothing.
+  const wait = state.offlineMode ? "" : state.roomLocked && state.connectionBlockedCode === state.current?.code ? "LOCKED"
+    : backend?.configured() && !backend.isConnected() ? "LINKING"
+    : !state.roomHost && state.selfMuted ? "MUTED" : !state.roomHost && state.selfRole === "listener" ? "LISTEN ONLY" : "";
+  const mode = !state.power ? "off" : state.mode === "talking" ? "tx" : state.mode === "connecting" ? "opening" : first ? "busy" : wait ? "wait" : "idle";
   const data = {
     mode,
     multi: state.channels.length > 1,
+    ready: state.setupComplete,
     ch: `CH ${String(Math.max(0, index) + 1).padStart(2, "0")}`,
-    main: mode === "busy" ? `RX ◂ ${String(nickFor(first[0], first[1].name)).toUpperCase()}`.slice(0, 18) : state.power && state.statusKind !== "live" && !state.offlineMode ? "LINKING" : "READY",
+    main: mode === "busy" ? `RX ◂ ${String(nickFor(first[0], first[1].name)).toUpperCase()}`.slice(0, 18) : mode === "opening" ? "OPENING MIC" : wait || "READY",
     name: String(state.current?.name || "TALKWAVE-PTT").toUpperCase(),
     count: `${state.members.length || 1} ON`,
     txStart: mode === "tx" ? state.talkStarted || Date.now() : 0,
@@ -1042,6 +1047,8 @@ async function getMic() {
       }
       dlog(`mic opened in ${Math.round(performance.now() - micAsked)}ms`);
       state.stream = stream;
+      // First time the mic is allowed: restart the radio service with microphone rights, so Talk works in the background.
+      if (localStorage.getItem("talkwave-mic-ok") !== "1" && state.power) keepAlive(true);
       localStorage.setItem("talkwave-mic-ok", "1");
       stream.getAudioTracks().forEach((t) => {
         t.addEventListener("ended", () => { dlog("mic track ended (system)"); setTimeout(() => warmMic("system closed it"), 1000); });
@@ -1074,6 +1081,8 @@ function releaseMicLater() {
   clearTimeout(micIdleTimer);
   micIdleTimer = null;
   if (keepMicReady()) return;
+  // Android, outside the app (widget or notification Talk): close the mic as soon as you stop talking.
+  if (audioRoute && document.hidden) { micIdleTimer = setTimeout(() => { if (state.mode === "idle") releaseMic("stopped outside the app"); }, 500); return; }
   micIdleTimer = setTimeout(() => { if (state.mode === "idle") releaseMic(inCar ? "car idle 20 s" : "idle 2 min"); }, inCar ? 20000 : MIC_IDLE_MS);
 }
 function releaseMic(reason = "") {
@@ -2338,6 +2347,7 @@ window.addEventListener("talkwave-google-account", () => setLoginMessage("Signin
 // Native Google sign-in steps go to the diagnostics log.
 window.Capacitor?.Plugins?.GoogleSignIn?.addListener?.("googleSignInStep", ({ step }) => dlog(`google: ${step}`));
 let googleWaiting = false;
+let googleRetry = false; // the account sheet failed once: use Google's other sign-in screen next time
 let googleGiveUp = null;
 // If the account sheet closed but Android never reported back, recover 20 s after the app is on screen again.
 document.addEventListener("visibilitychange", () => {
@@ -2362,14 +2372,31 @@ $("#google-signin").addEventListener("click", async () => {
         }, ms);
       },
     };
-    googleGiveUp.arm(60000);
+    googleGiveUp.arm(25000);
   });
-  try { await signedInFromLogin(await Promise.race([backend.auth.signInWithGoogleNative().then((u) => { dlog("google: signed in"); return u; }), giveUp])); }
+  try { await signedInFromLogin(await Promise.race([backend.auth.signInWithGoogleNative({ full: googleRetry }).then((u) => { dlog("google: signed in"); return u; }), giveUp])); }
   catch (error) {
     dlog(`google: failed ${error?.code || ""} ${String(error?.message || "").slice(0, 80)}`);
-    if (error?.code !== "CANCELLED" && error?.message !== "cancelled") setLoginMessage(error.message || "Google sign-in failed. Try again."); else setLoginMessage("");
+    googleRetry = !googleRetry;
+    $("#google-browser").hidden = !isNativeApp; // always offer the way that doesn't need the sheet
+    if (error?.code !== "CANCELLED" && error?.message !== "cancelled") setLoginMessage(error.message || "Google sign-in failed. Try again."); else setLoginMessage(isNativeApp ? "Google sign-in was closed. Try again, or use Google in browser." : "");
   }
   finally { googleWaiting = false; clearTimeout(googleGiveUp?.timer); $("#google-signin").disabled = false; }
+});
+$("#google-browser").addEventListener("click", async () => {
+  window.Capacitor?.Plugins?.GoogleSignIn?.cancel?.().catch?.(() => {});
+  dlog("google: browser");
+  setLoginMessage("Opening your browser…", true);
+  try { window.open(await backend.auth.googleBrowserUrl(), "_blank"); }
+  catch (error) { setLoginMessage(error.message || "Couldn't open the browser."); }
+});
+// The browser returns here: app.talkwave.walkie://auth-callback?code=…
+window.addEventListener("authcallback", async (event) => {
+  if (state.setupComplete || !event.url) return;
+  dlog("google: back from browser");
+  setLoginMessage("Signing in…", true);
+  try { await signedInFromLogin(await backend.auth.finishBrowserSignIn(event.url)); }
+  catch (error) { dlog(`google: browser failed ${String(error?.message || "").slice(0, 80)}`); setLoginMessage(error.message || "Google sign-in failed. Try again."); }
 });
 function setEmailMode(create) {
   creatingAccount = create;
@@ -2592,7 +2619,7 @@ $("#power-key").addEventListener("click", () => {
 });
 // "Turn off" pressed in the Android notification.
 // Widget power key: turn the radio on (the app was opened by the widget, or is already running).
-function widgetPowerOn() { audioRoute?.takeWidgetPowerOn?.().catch?.(() => {}); if (state.setupComplete && !state.power) { setPower(true); notify("Radio turned on."); } }
+function widgetPowerOn() { audioRoute?.takeWidgetPowerOn?.().catch?.(() => {}); if (state.setupComplete && !state.power) { setPower(true); notify("Radio turned on."); } else if (state.setupComplete) keepAlive(true); }
 window.addEventListener("widgetpoweron", widgetPowerOn);
 window.addEventListener("poweroff", () => { if (!state.setupComplete) return; if (state.power) setPower(false, { fromNotification: true }); notify("Radio turned off."); });
 // Stay connected: reconnect after the network comes back or when the app returns to the screen.

@@ -54,6 +54,14 @@ public class GoogleSignInPlugin extends Plugin {
         if (pending != null) { step("cancelling unanswered request"); pending.cancel(); }
         if (pendingCall != null) { pendingCall.reject("cancelled", "CANCELLED"); pendingCall = null; }
         pendingCall = call;
+        if (Boolean.TRUE.equals(call.getBoolean("full", false))) {
+            // Second try after the account sheet never answered (seen on Galaxy S25): Google's own sign-in screen instead.
+            GetSignInWithGoogleOption.Builder full = new GetSignInWithGoogleOption.Builder(clientId);
+            if (nonce != null && !nonce.isEmpty()) full.setNonce(nonce);
+            step("full sign-in (retry)");
+            request(call, new GetCredentialRequest.Builder().addCredentialOption(full.build()).build(), clientId, nonce, false);
+            return;
+        }
         GetGoogleIdOption.Builder accounts = new GetGoogleIdOption.Builder()
                 .setServerClientId(clientId)
                 .setFilterByAuthorizedAccounts(false) // list every Google account on the phone
