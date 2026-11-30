@@ -16,3 +16,4 @@ native/TalkwavePTT/build/
 native/**/xcuserdata/
 *.xcuserstate
 *.aab
+*.dmg
