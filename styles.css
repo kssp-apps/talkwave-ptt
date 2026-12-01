@@ -469,7 +469,7 @@ html.high-contrast .key,html.high-contrast dialog,html.high-contrast .panel{bord
 html.high-contrast dialog,html.high-contrast .panel{background:#000}
 html.high-contrast small,html.high-contrast .member-name small,html.high-contrast .console-list .ch-status{color:#e6e6e6}
 .tour-never{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:8px;font-size:14px;color:#b6bbc0;cursor:pointer}.tour-never input{flex:none;width:18px!important;height:18px;margin:0;accent-color:var(--ptt)}
-#tour-never-row[hidden],#speak-row[hidden],#tour-skip[hidden],.invite-qr[hidden]{display:none}
+#tour-never-row[hidden],#tour-skip[hidden],.invite-qr[hidden]{display:none}
 
 /* ---------- emergency SOS ---------- */
 .sos-key{flex:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;box-sizing:border-box;min-width:max-content;margin-left:auto;margin-right:0;min-height:30px;height:auto;padding:4px 10px 4px 11px;line-height:1;border-radius:15px;border:1px solid #7a2a24;background:#3a1d1a;color:#ff8a7e;font:800 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.2px;touch-action:none;-webkit-user-select:none;user-select:none;position:relative;overflow:hidden}

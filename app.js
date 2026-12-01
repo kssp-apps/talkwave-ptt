@@ -496,6 +496,7 @@ async function toggleOfflineMode() {
 if (offlineRadio) {
   $("#offline-radio-settings").hidden = false;
   offlineRadio.addListener("offlineState", ({ state: status, members = [] }) => {
+    readPhoneVolume();
     if (!state.offlineMode && status !== "off") return;
     state.offlineStatus = status;
     offlineMembers(members);
@@ -577,7 +578,7 @@ function monitorTalker(code, id, name, on) {
     clearTimeout(had?.timer);
     entry.talkers.set(id, { name, timer: setTimeout(() => monitorTalker(code, id, null, false), 4000) });
     if (had) return;
-    if (state.mode === "idle" && state.talkers.size === 0) { beep("in"); buzz(40); announceTalker(nickFor(id, name), state.channels.find((c) => c.code === code)?.name); }
+    if (state.mode === "idle" && state.talkers.size === 0) { beep("in"); buzz(40); }
   } else {
     if (!had) return;
     clearTimeout(had.timer);
@@ -642,7 +643,7 @@ function addTalker(id, name, at, ttlMs = 4000, direct = false) {
     }
   }
   if (known) return; // heartbeat from a speaker we already show
-  if (wasClear && state.mode === "idle") { beep("in"); buzz(40); announceTalker(nickFor(id, name), state.current?.name); }
+  if (wasClear && state.mode === "idle") { beep("in"); buzz(40); }
   backend?.resumeAudio?.(); // make sure the speaker's voice is actually playing
   render();
 }
@@ -995,7 +996,7 @@ function beep(kind, force = false) {
   }
   playSteps(soundSteps(kind));
 }
-function playSteps(steps, volume = beepVolume()) {
+function playSteps(steps, volume = beepVolume() * masterVolume()) {
   if (volume <= 0) return;
   try {
     audioContext ||= sharedAudio();
@@ -2004,7 +2005,8 @@ function sosAlarm() {
   const steps = [];
   for (let i = 0; i < 6; i++) steps.push([960, 0.35, 0.02, "triangle"], [640, 0.35, 0.02, "triangle"]);
   audioContext?.resume?.().catch(() => {});
-  playSteps(steps, 1); // an emergency is never quieter than full, whatever the beep volume
+  audioRoute?.sosLoud?.()?.catch?.(() => {}); // heard even when the phone is turned down; its volume comes back after
+  playSteps(steps, 1); // whatever the beep volume and the volume bar
 }
 let lastSos = null;
 function receiveSos(sos, channel) {
@@ -2091,16 +2093,6 @@ function buzz(pattern) {
   if (!vibrateOn() || !navigator.userActivation?.hasBeenActive) return;
   try { navigator.vibrate?.(pattern); } catch { /* not supported */ }
 }
-const canSpeak = "speechSynthesis" in window && typeof SpeechSynthesisUtterance === "function";
-function announceTalker(name, channelName) {
-  if (!canSpeak || localStorage.getItem("talkwave-speak") !== "on") return;
-  try {
-    speechSynthesis.cancel();
-    const say = new SpeechSynthesisUtterance(`${name}${channelName ? ` on ${channelName}` : ""}`);
-    say.rate = 1.15;
-    speechSynthesis.speak(say);
-  } catch { /* speech not available */ }
-}
 
 /* ---------- display and accessibility ---------- */
 function applyDisplayPrefs() {
@@ -2109,8 +2101,6 @@ function applyDisplayPrefs() {
   root.classList.toggle("high-contrast", localStorage.getItem("talkwave-contrast") === "on");
   $("#large-text").checked = root.classList.contains("large-text");
   $("#high-contrast").checked = root.classList.contains("high-contrast");
-  $("#speak-talkers").checked = localStorage.getItem("talkwave-speak") === "on";
-  $("#speak-row").hidden = !canSpeak;
   $("#vibrate-on").checked = vibrateOn();
   $("#instant-talk").checked = instantTalkOn();
   $("#direct-buttons").checked = directButtonsOn();
@@ -2118,47 +2108,36 @@ function applyDisplayPrefs() {
 }
 // Settings: show or hide the hold-to-talk direct buttons in USERS (on by default).
 function directButtonsOn() { return localStorage.getItem("talkwave-direct-buttons") !== "off"; }
-for (const [id, key] of [["#large-text", "talkwave-large-text"], ["#high-contrast", "talkwave-contrast"], ["#speak-talkers", "talkwave-speak"], ["#vibrate-on", "talkwave-vibrate"], ["#instant-talk", "talkwave-instant-talk"], ["#direct-buttons", "talkwave-direct-buttons"]]) {
+for (const [id, key] of [["#large-text", "talkwave-large-text"], ["#high-contrast", "talkwave-contrast"], ["#vibrate-on", "talkwave-vibrate"], ["#instant-talk", "talkwave-instant-talk"], ["#direct-buttons", "talkwave-direct-buttons"]]) {
   $(id).addEventListener("change", (event) => {
     localStorage.setItem(key, event.target.checked ? "on" : "off");
     applyDisplayPrefs();
     if (id === "#vibrate-on" && event.target.checked) buzz(40);
     if (id === "#instant-talk") { if (instantTalkOn()) warmMic("switched on"); else if (state.mode === "idle") releaseMicLater(); }
     if (id === "#direct-buttons") render();
-    if (id === "#speak-talkers" && event.target.checked) announceTalker("Speaker names on");
   });
 }
 applyDisplayPrefs();
 
-/* ---------- volume per channel ---------- */
-function channelVolume(code) {
-  const v = Number(state.channels.find((c) => c.code === code)?.volume);
-  return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 100;
-}
-function applyVolumes() {
-  backend?.setVolume?.(channelVolume(state.current?.code) / 100);
-  monitors.forEach((entry, code) => entry.conn.setVolume?.(channelVolume(code) / 100));
-}
-function renderVolumes() {
-  const box = $("#channel-volumes");
-  box.innerHTML = state.channels.map((c) => `<label class="volume-row"><span>${escapeHTML(c.name)}</span><input type="range" min="0" max="100" step="5" value="${channelVolume(c.code)}" data-volume="${escapeHTML(c.code)}" aria-label="Volume for ${escapeHTML(c.name)}"><output>${channelVolume(c.code)}%</output></label>`).join("");
-}
-$("#channel-volumes").addEventListener("input", (event) => {
-  const input = event.target.closest("[data-volume]");
-  const channel = input && state.channels.find((c) => c.code === input.dataset.volume);
-  if (!channel) return;
-  channel.volume = Number(input.value);
-  input.nextElementSibling.textContent = `${input.value}%`;
-  applyVolumes();
-  renderVolBar();
-});
-$("#channel-volumes").addEventListener("change", () => saveChannels());
-$("#settings-key")?.addEventListener("click", renderVolumes);
-document.querySelector("#channel-volumes")?.closest("details")?.addEventListener("toggle", renderVolumes);
-
-/* ---------- volume bar under the display: the current channel's volume, 0–10 ---------- */
+/* ---------- volume bar under the display: one volume for all app audio, 0–10 ---------- */
+// Android: the bar is the phone's own volume (loudspeaker or headset), both ways. Elsewhere a page can't set the
+// device volume, so the bar scales everything the app plays. The SOS alarm is not scaled.
 var volRange = document.getElementById("vol-range"); // var: render() may run before this line
-function volLevel() { return Math.round(channelVolume(state.current?.code) / 10); }
+var phoneLevel; // Android: the phone's volume, 0–10
+var phoneSet = null; // what the bar last asked for and the phone's step for it
+var phoneTouched = 0;
+function appVolume() {
+  const v = Number(localStorage.getItem("talkwave-volume") ?? 10);
+  return Number.isFinite(v) ? Math.max(0, Math.min(10, Math.round(v))) : 10;
+}
+function volLevel() { return audioRoute?.phoneVolume ? phoneLevel ?? 10 : appVolume(); }
+function masterVolume() { return audioRoute?.phoneVolume ? 1 : appVolume() / 10; }
+function applyVolumes() {
+  backend?.setVolume?.(masterVolume());
+  monitors.forEach((entry) => entry.conn.setVolume?.(masterVolume()));
+}
+// Nearby voice is call audio, which phones never turn down to nothing: at 0 it is muted instead.
+function applyNearbyMute() { offlineRadio?.setMuted?.({ on: speakerMuted() || (state.offlineMode && volLevel() === 0) })?.catch?.(() => {}); }
 function renderVolBar() {
   if (!volRange) return;
   const level = volLevel();
@@ -2179,18 +2158,56 @@ function renderVolBar() {
   read.textContent = level ? String(level) : "MUTE";
   read.classList.toggle("muted", !level);
 }
+function showPhoneVolume({ level, index, stream } = {}) {
+  if (!Number.isFinite(level)) return;
+  // The phone's steps are not tenths: keep showing the step the bar asked for while the phone is still on it.
+  phoneLevel = phoneSet && phoneSet.index === index && phoneSet.stream === stream ? phoneSet.level : level > 0 ? Math.max(1, Math.round(level * 10)) : 0;
+  renderVolBar();
+  applyNearbyMute();
+}
+function readPhoneVolume() { audioRoute?.phoneVolume?.({})?.then?.(showPhoneVolume)?.catch?.(() => {}); }
 if (volRange) {
   volRange.addEventListener("input", () => {
-    const channel = state.channels.find((c) => c.code === state.current?.code);
-    if (!channel) return;
-    channel.volume = Number(volRange.value) * 10;
-    applyVolumes();
+    const level = Number(volRange.value);
+    if (audioRoute?.phoneVolume) {
+      phoneLevel = level;
+      phoneTouched = Date.now();
+      audioRoute.phoneVolume({ level: level / 10 }).then((r) => { if (level === phoneLevel) phoneSet = { level, index: r.index, stream: r.stream }; }).catch(() => {});
+      setTimeout(() => { if (Date.now() - phoneTouched >= 500) readPhoneVolume(); }, 550); // what the phone really did
+    } else {
+      localStorage.setItem("talkwave-volume", String(level));
+      applyVolumes();
+    }
     buzz(8);
     renderVolBar();
+    applyNearbyMute();
   });
-  volRange.addEventListener("change", () => saveChannels());
   volRange.addEventListener("keydown", (event) => event.stopPropagation()); // arrows move the bar, not channels
 }
+// Android: the volume changed with the phone's keys, or the sound moved to a headset.
+window.addEventListener("phonevolume", (event) => { if (Date.now() - phoneTouched >= 500) showPhoneVolume(event.detail?.level === undefined ? event : event.detail); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) readPhoneVolume(); });
+readPhoneVolume();
+// Up to 2.0.7 the bar was saved per channel. Those levels no longer apply.
+if (state.channels.some((c) => c.volume !== undefined)) {
+  if (!audioRoute && localStorage.getItem("talkwave-volume") === null) {
+    const last = state.channels.find((c) => c.code === localStorage.getItem("talkwave-last-channel")) || state.channels[0];
+    if (Number.isFinite(last?.volume)) localStorage.setItem("talkwave-volume", String(Math.round(last.volume / 10)));
+  }
+  state.channels.forEach((c) => { delete c.volume; });
+  localStorage.setItem("talkwave-channels", JSON.stringify(state.channels));
+}
+applyVolumes();
+
+/* ---------- Android Back key ---------- */
+// Closes the open panel. Answers false when there is nothing to close: the app then goes to the background, radio on.
+window.talkwaveBack = () => {
+  const open = [...document.querySelectorAll("dialog[open]")];
+  const top = open.find((d) => d.contains(document.activeElement)) || open[open.length - 1];
+  if (!top) return false;
+  if (top.dispatchEvent(new Event("cancel", { cancelable: true }))) top.close();
+  return !top.open; // sign-in and first set-up stay open
+};
 
 /* ---------- first-run walkthrough ---------- */
 const TOUR = [
@@ -2295,7 +2312,7 @@ function restoreBackup(file) {
     const data = JSON.parse(text);
     if (data?.app !== "talkwave-ptt" || !Array.isArray(data.channels)) throw new Error("That isn't a Talkwave backup file.");
     const incoming = data.channels
-      .map((c) => withKey({ name: String(c?.name || "Channel").slice(0, 40), code: cleanCode(c?.code), key: typeof c?.key === "string" ? c.key : undefined, ...(typeof c?.myName === "string" && c.myName.trim() ? { myName: c.myName.trim().slice(0, 32) } : {}), ...(typeof c?.volume === "number" ? { volume: c.volume } : {}) }))
+      .map((c) => withKey({ name: String(c?.name || "Channel").slice(0, 40), code: cleanCode(c?.code), key: typeof c?.key === "string" ? c.key : undefined, ...(typeof c?.myName === "string" && c.myName.trim() ? { myName: c.myName.trim().slice(0, 32) } : {}) }))
       .filter((c) => c.code.replace(/-/g, "").length >= 6);
     // A restored key replaces this install's key so the server recognises the old membership.
     for (const c of incoming) { const local = state.channels.find((x) => x.code === c.code); if (local) { local.key = c.key; if (c.myName) local.myName = c.myName; } }
@@ -2632,7 +2649,7 @@ function showSpeaker() {
 }
 function applySpeaker() {
   backend?.setOutputMuted?.(speakerMuted());
-  offlineRadio?.setMuted?.({ on: speakerMuted() })?.catch?.(() => {}); // nearby mode plays outside the web view
+  applyNearbyMute(); // nearby mode plays outside the web view
   applyMonitorAudio();
   showSpeaker();
   syncWidget();

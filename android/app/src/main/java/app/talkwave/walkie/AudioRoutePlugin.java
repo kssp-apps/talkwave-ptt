@@ -36,7 +36,7 @@ public class AudioRoutePlugin extends Plugin {
     /** True while the radio is switched on. Call audio mode is only ever used while it is. */
     static volatile boolean radioOn = false;
 
-    // The phone's volume is never changed here: Android remembers it, separately for the speaker and each headset.
+    // The phone's volume is not changed here: Android remembers it, separately for the speaker and each headset.
     static void setRadioOn(Context context, boolean on) {
         radioOn = on;
         watchRoute(context, on);
@@ -57,7 +57,9 @@ public class AudioRoutePlugin extends Plugin {
         MainActivity.routeChanged(apply(context));
     };
 
+    static volatile long routedAt = -10000;
     static void rerouteSoon(Context context) {
+        routedAt = SystemClock.elapsedRealtime();
         appContext = context.getApplicationContext();
         main.removeCallbacks(reassert);
         main.postDelayed(reassert, 120);
@@ -203,6 +205,87 @@ public class AudioRoutePlugin extends Plugin {
                 call.getString("name", ""), call.getString("count", ""), call.getLong("txStart", 0L), Boolean.TRUE.equals(call.getBoolean("multi", false)));
         call.resolve();
     }
+
+    // ---------- volume bar ----------
+    /** What the bar and the volume keys change: media audio, or call audio in nearby mode. */
+    static volatile int volumeStream = AudioManager.STREAM_MUSIC;
+
+    static JSObject volume(Context context) {
+        JSObject result = new JSObject();
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) return result;
+        int stream = volumeStream, index = audio.getStreamVolume(stream), min = minVolume(audio, stream), max = audio.getStreamMaxVolume(stream);
+        result.put("level", max > min ? (double) (index - min) / (max - min) : 1.0);
+        result.put("index", index);
+        result.put("stream", stream);
+        return result;
+    }
+
+    private static int minVolume(AudioManager audio, int stream) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? audio.getStreamMinVolume(stream) : 0;
+    }
+
+    private static void setIndex(AudioManager audio, int stream, int index) {
+        try { audio.setStreamVolume(stream, index, 0); } catch (SecurityException notAllowed) { /* Do Not Disturb policy */ }
+    }
+
+    // App in the background, radio on: the phone's volume keys change the call volume. Voice is media audio, so it
+    // moves by the same amount. The call volume itself is left alone.
+    static void followCallVolume(Context context, android.content.Intent intent) {
+        if (!radioOn || volumeStream != AudioManager.STREAM_MUSIC) return;
+        if (SystemClock.elapsedRealtime() - routedAt < 1500) return; // another output's volume, not a key press
+        if (intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_VOICE_CALL) return;
+        int now = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1), before = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1);
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null || now < 0 || before < 0 || now == before || audio.getMode() != AudioManager.MODE_IN_COMMUNICATION) return;
+        int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), callMax = Math.max(1, audio.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL));
+        int step = Math.round((now - before) * (float) max / callMax);
+        if (step == 0) step = now > before ? 1 : -1;
+        setIndex(audio, AudioManager.STREAM_MUSIC, Math.max(0, Math.min(max, audio.getStreamVolume(AudioManager.STREAM_MUSIC) + step)));
+    }
+
+    // With "level" (0 to 1): sets the phone's volume. Always answers with what it is now.
+    @PluginMethod
+    public void phoneVolume(PluginCall call) {
+        Double level = call.getDouble("level");
+        AudioManager audio = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        if (level != null && audio != null) {
+            int stream = volumeStream, min = minVolume(audio, stream), max = audio.getStreamMaxVolume(stream);
+            int index = min + (int) Math.round(Math.max(0, Math.min(1, level)) * (max - min));
+            if (level > 0 && index == min) index = Math.min(max, min + 1); // only 0 is silent
+            setIndex(audio, stream, index);
+        }
+        call.resolve(volume(getContext()));
+    }
+
+    // An SOS is heard even when the phone is turned down: 70% for the length of the alarm, then back,
+    // unless the volume was changed meanwhile.
+    private static int sosBefore = -1, sosRaised = -1;
+    @PluginMethod
+    public void sosLoud(PluginCall call) {
+        Context context = getContext().getApplicationContext();
+        main.post(() -> {
+            AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+            if (audio == null) return;
+            int now = audio.getStreamVolume(AudioManager.STREAM_MUSIC), loud = (int) Math.ceil(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * 0.7);
+            if (sosBefore < 0) {
+                if (now >= loud) return;
+                sosBefore = now;
+                setIndex(audio, AudioManager.STREAM_MUSIC, loud);
+                sosRaised = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            }
+            main.removeCallbacks(sosRestore);
+            main.postDelayed(sosRestore, 5000);
+            sosAudio = audio;
+        });
+        call.resolve();
+    }
+    private static AudioManager sosAudio;
+    private static final Runnable sosRestore = () -> {
+        AudioManager audio = sosAudio;
+        if (audio != null && sosBefore >= 0 && audio.getStreamVolume(AudioManager.STREAM_MUSIC) == sosRaised) setIndex(audio, AudioManager.STREAM_MUSIC, sosBefore);
+        sosBefore = sosRaised = -1;
+    };
 
     // Widget opacity, 0 to 100. Without a value it only reads the current one.
     @PluginMethod

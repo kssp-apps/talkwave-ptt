@@ -14,7 +14,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Talkwave-PTT" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="stylesheet" href="styles.css?v=614214b4f6" />
+    <link rel="stylesheet" href="styles.css?v=948c7ec4c7" />
   </head>
   <body>
     <main class="radio" id="radio">
@@ -183,6 +183,8 @@
             <li>To invite people, tap <b>INVITE</b>. They can scan the QR code or open the link.</li>
             <li>Computer: hold <kbd>1</kbd>–<kbd>9</kbd> to talk straight on channel 1 to 9 (dispatcher mode).</li>
             <li>Voice always plays out loud, on the loudspeaker or a connected headset. Tap <b>SPKR</b> to mute the channel voice (the key shows <b>MUTE</b>); tap again to hear it.</li>
+            <li>The <b>volume bar</b> under the display sets the volume of everything the app plays, on every channel. On Android it is the phone's own volume.</li>
+            <li>Android: <b>Back</b> closes an open panel. On the radio it only hides the app; the radio stays on.</li>
           </ol></details>
           <details class="settings-section"><summary>4. People in the channel</summary><ol>
             <li>Tap <b>USERS</b> (or look at the side panel on a wide screen) to see who is in the channel.</li>
@@ -208,10 +210,10 @@
             <li>The list shows how far away each person is and in which direction. Locations are live only and never saved.</li>
           </ol></details>
           <details class="settings-section"><summary>8. Settings you may want</summary><ol>
-            <li><b>Audio</b>: radio beeps, beep volume, custom tones and volume per channel.</li>
+            <li><b>Audio</b>: radio beeps, beep volume and custom tones.</li>
             <li><b>Vibrate</b>: a buzz when the channel goes busy or free and when your mic opens.</li>
             
-            <li><b>Display and accessibility</b>: large text, high contrast, and having names read out loud.</li>
+            <li><b>Display and accessibility</b>: large text and high contrast.</li>
           </ol></details>
           <details class="settings-section"><summary>9. Fixing problems</summary><ol>
             <li><b>Nobody hears me</b>: check the display says <b>READY</b> and the signal bars are full. Check the person's link says <b>GOOD</b>.</li>
@@ -358,17 +360,15 @@
           <label class="switch-row"><span>Radio sound effects</span><input type="checkbox" id="sounds-on" role="switch" /></label>
           <small>Play a tone when the radio starts, stops, or changes channel.</small>
           <label class="opacity-row"><span>Beep volume</span><input type="range" id="beep-volume" min="0" max="100" step="5" value="35" /><output id="beep-volume-value" for="beep-volume">35%</output></label>
-          <small>How loud the radio beeps and tones are. Voice has its own volume bar on the radio.</small>
+          <small>How loud the radio beeps and tones are, next to the voice. The volume bar on the radio changes both.</small>
           <details class="tone-options"><summary>Customize radio tones</summary><div id="sound-groups"></div></details>
           <label class="switch-row"><span>Vibrate</span><input type="checkbox" id="vibrate-on" role="switch" /></label>
           <small>Buzz when the channel goes busy or free and when your mic opens.</small>
-          <details class="tone-options"><summary>Volume per channel</summary><div id="channel-volumes" class="channel-volumes"></div></details>
         </details>
         <details class="settings-section">
           <summary>Display and accessibility</summary>
           <label class="switch-row"><span>Large text</span><input type="checkbox" id="large-text" role="switch" /></label>
           <label class="switch-row"><span>High contrast</span><input type="checkbox" id="high-contrast" role="switch" /></label>
-          <label class="switch-row" id="speak-row"><span>Say who is talking</span><input type="checkbox" id="speak-talkers" role="switch" /></label>
           <label class="switch-row"><span>Direct talk buttons in USERS</span><input type="checkbox" id="direct-buttons" role="switch" /></label>
           <small>Screen readers announce the radio display automatically.</small>
         </details>
@@ -462,10 +462,10 @@
     </dialog>
 
     <div id="toast" class="toast" role="status"></div>
-    <script src="config.js?v=614214b4f6"></script>
+    <script src="config.js?v=948c7ec4c7"></script>
     <script src="vendor/qrcode.js"></script>
-    <script src="backend.js?v=614214b4f6"></script>
-    <script src="app.js?v=614214b4f6"></script>
+    <script src="backend.js?v=948c7ec4c7"></script>
+    <script src="app.js?v=948c7ec4c7"></script>
     <script src="analytics.js"></script>
   </body>
 </html>

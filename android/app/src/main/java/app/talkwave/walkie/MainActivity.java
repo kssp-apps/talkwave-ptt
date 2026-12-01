@@ -50,6 +50,9 @@ public class MainActivity extends BridgeActivity {
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         audioManager.registerAudioDeviceCallback(deviceCallback, handler);
         setUpBluetoothButton();
+        setUpBackKey();
+        androidx.core.content.ContextCompat.registerReceiver(this, volumeReceiver,
+                new android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION"), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         instance = this;
         handler.post(carPoll);
         handleAuthIntent(getIntent());
@@ -91,6 +94,38 @@ public class MainActivity extends BridgeActivity {
         webView.clearCache(true);
         prefs.edit().putLong("version_code", versionCode).apply();
         webView.post(webView::reload);
+    }
+
+    // The volume bar follows the phone's volume.
+    private final android.content.BroadcastReceiver volumeReceiver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context context, android.content.Intent intent) {
+            AudioRoutePlugin.followCallVolume(context, intent);
+            sendVolume();
+        }
+    };
+    private final Runnable volumeSend = () -> {
+        if (getBridge() != null) getBridge().triggerWindowJSEvent("phonevolume", AudioRoutePlugin.volume(this).toString());
+    };
+    private void sendVolume() {
+        handler.removeCallbacks(volumeSend);
+        handler.postDelayed(volumeSend, 60);
+    }
+
+    // Back closes the open panel; on the radio it only sends the app to the background. The radio stays on.
+    private void setUpBackKey() {
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (getBridge() == null || getBridge().getWebView() == null) { moveTaskToBack(true); return; }
+                Runnable away = () -> moveTaskToBack(true);
+                handler.postDelayed(away, 400); // the page didn't answer
+                getBridge().getWebView().evaluateJavascript("!!(window.talkwaveBack && window.talkwaveBack())", closed -> {
+                    handler.removeCallbacks(away);
+                    if (!"true".equals(closed)) moveTaskToBack(true);
+                });
+            }
+        });
     }
 
     private String pendingAuthUrl;
@@ -185,6 +220,8 @@ public class MainActivity extends BridgeActivity {
     public void onDestroy() {
         if (audioManager != null) audioManager.unregisterAudioDeviceCallback(deviceCallback);
         handler.removeCallbacks(carPoll);
+        handler.removeCallbacks(volumeSend);
+        unregisterReceiver(volumeReceiver);
         if (mediaSession != null) mediaSession.release();
         if (instance == this) {
             instance = null;
@@ -201,9 +238,9 @@ public class MainActivity extends BridgeActivity {
     // Re-route voice when a Bluetooth or wired headset connects/disconnects, and tell the app.
     private final AudioDeviceCallback deviceCallback = new AudioDeviceCallback() {
         @Override
-        public void onAudioDevicesAdded(AudioDeviceInfo[] added) { handler.postDelayed(MainActivity.this::applyRoute, 600); }
+        public void onAudioDevicesAdded(AudioDeviceInfo[] added) { AudioRoutePlugin.routedAt = android.os.SystemClock.elapsedRealtime(); handler.postDelayed(MainActivity.this::applyRoute, 600); }
         @Override
-        public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) { handler.postDelayed(MainActivity.this::applyRoute, 300); }
+        public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) { AudioRoutePlugin.routedAt = android.os.SystemClock.elapsedRealtime(); handler.postDelayed(MainActivity.this::applyRoute, 300); }
     };
 
     // Android Auto: check the car connection every few seconds (works while the app is in the background).
@@ -234,6 +271,7 @@ public class MainActivity extends BridgeActivity {
         MainActivity activity = instance;
         if (activity == null || activity.getBridge() == null) return;
         activity.handler.post(() -> {
+            activity.sendVolume(); // each output has its own volume
             if (activity.getBridge() != null) activity.getBridge().triggerWindowJSEvent("audioroutechange", "{\"route\":\"" + route + "\"}");
         });
     }
@@ -295,6 +333,16 @@ public class MainActivity extends BridgeActivity {
                 getBridge().triggerWindowJSEvent("hardwarepttup");
             }
             return true; // consume so the volume does not change
+        }
+        if (AudioRoutePlugin.radioOn && (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP || event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            // In call audio mode Android gives the volume keys to the call volume, but voice is media audio.
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                try {
+                    audioManager.adjustStreamVolume(AudioRoutePlugin.volumeStream,
+                            event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+                } catch (SecurityException notAllowed) { /* Do Not Disturb policy */ }
+            }
+            return true;
         }
         if (isHeadsetKey(event.getKeyCode()) && handleHeadsetKey(event)) return true;
         return super.dispatchKeyEvent(event);

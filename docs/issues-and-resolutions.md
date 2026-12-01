@@ -172,9 +172,12 @@ Times are on one machine; real phones add audio hardware and network time.
 
 - **Symptom:** on Android, incoming voice sometimes played on the earpiece or not at all, mostly from the widget.
 - **Cause:** the web view changes the call audio device when the mic opens or closes, and the phone falls back to the earpiece.
-- **Fix:** the earpiece route is gone. While the radio is on, listeners put voice back on the loudspeaker (or a connected headset). SPKR now mutes and unmutes channel voice. The phone's volume is never changed by the app.
+- **Fix:** the earpiece route is gone. While the radio is on, listeners put voice back on the loudspeaker (or a connected headset). SPKR now mutes and unmutes channel voice. Switching the radio on never changes the phone's volume.
 - **Found while testing and fixed:** switching the radio off crashed (listeners removed through another `AudioManager`); SOS alarm followed the beep volume; Nearby mode ignored mute and the volume keys, and its member list arrived as text (also in 2.0.7); closing CHNL with Esc after adding a channel created another one (also in 2.0.7).
-- **Verified on the emulator:** 30 regression checks; voice delay no higher than 2.0.7; upgrade from 2.0.7 with the earpiece chosen.
+- **Back key:** closes the open panel, otherwise sends the app to the background with the radio on (up to 2.0.7 it closed the app and switched the radio off).
+- **Volume bar:** now the phone's own media volume for all app audio, not per channel; *Volume per channel* is gone. In call audio mode Android gives the volume keys to the call volume while voice is media audio, so the app moves media volume itself. An SOS is played at 70% or more and the volume is put back.
+- **Removed:** reading names aloud.
+- **Verified on the emulator:** 36 regression checks; upgrade from 2.0.7 with the earpiece chosen. Voice delay is the same as 2.0.7 there (both vary, 115 to 600 ms, an emulator effect); browser to browser it is 51 to 58 ms over 12 talks.
 - **Not yet verified:** a real earpiece phone (S25), Bluetooth and wired headsets, Nearby voice between two phones.
 
 ## Emulator closes during voice tests (30 Nov 2026)
