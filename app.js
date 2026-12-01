@@ -1390,6 +1390,12 @@ sidePtt.addEventListener("pointerdown", () => { if (!aligning) sidePtt.classList
 ["pointerup", "pointercancel"].forEach((t) => sidePtt.addEventListener(t, () => sidePtt.classList.remove("pressed")));
 $("#ch-up").addEventListener("click", () => stepChannel(1));
 $("#console-new").addEventListener("click", () => $("#add-channel").click());
+// A held talk or shortcut key repeats. Mark the repeats as used: the Mac app sounds the alert for every unused one.
+document.addEventListener("keydown", (event) => {
+  if (!event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (document.querySelector("dialog[open]") || ["INPUT", "TEXTAREA"].includes(event.target.tagName)) return;
+  if (event.code === "Space" || /^([1-9]|[nib]|ArrowLeft|ArrowRight)$/i.test(event.key)) event.preventDefault();
+});
 // Desktop shortcuts (Mac, Windows, iPad with keyboard).
 document.addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
