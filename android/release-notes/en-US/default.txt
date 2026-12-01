@@ -1,8 +1,8 @@
-Talkwave 2.0.8
-Voice always plays out loud, never on the earpiece, also from the widget.
+Talkwave 2.0.9
+Fixed: someone could stay on LINKING with no voice after a short connection drop. Voice now links again by itself in seconds.
+
+Also new since 2.0.7:
+Voice always plays out loud, also from the widget.
 Back no longer turns the radio off.
-The volume bar is now your phone's volume, the same on every channel.
-SPKR mutes and unmutes channel voice.
-New beep volume in Settings. The SOS alarm stays loud.
-Removed: reading names aloud.
-Fixed: nearby mode member list and mute.
+The volume bar is your phone's volume.
+SPKR mutes channel voice. New beep volume in Settings. The SOS alarm stays loud.

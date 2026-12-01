@@ -180,6 +180,14 @@ Times are on one machine; real phones add audio hardware and network time.
 - **Verified on the emulator:** 36 regression checks; upgrade from 2.0.7 with the earpiece chosen. Voice delay is the same as 2.0.7 there (both vary, 115 to 600 ms, an emulator effect); browser to browser it is 51 to 58 ms over 12 talks.
 - **Not yet verified:** a real earpiece phone (S25), Bluetooth and wired headsets, Nearby voice between two phones.
 
+## A member stays on LINKING… although their app works (1 Dec 2026, 2.0.9)
+
+- **Symptom:** after a short connection blip (member left and joined), their row stayed on **LINKING…** with no voice. Radio off and on did not help; only restarting the app on the stuck device did. In 2.0.8 and earlier.
+- **Cause:** signals from each person are handled one at a time. Browsers never finish a WebRTC step (`setRemoteDescription`, `createAnswer` and others) whose link is closed meanwhile, so one drop in the middle of a step blocked every later signal from that person, including repairs.
+- **Fix (`backend.js`):** closing a link ends its unfinished steps, and the answering side starts clean when a link never came up or failed. The talk and playback path is unchanged.
+- **Verified locally:** forced blips during four setup steps: stuck for 45 s before, linked again in 5 s after. Hung steps on the answering side: stuck before, linked again in about 10 s after. 36 emulator regression checks.
+- **Not yet verified:** the S25 and iPad where it was seen (no logs from them, so the cause there is inferred), Safari.
+
 ## Emulator closes during voice tests (30 Nov 2026)
 
 - **Cause:** the emulator's Mac audio driver deadlocks when mic and speaker start or stop together; its watchdog then ends it.

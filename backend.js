@@ -510,6 +510,7 @@ const makeTalkwaveBackend = (options = {}) => {
     if (!peer) return;
     peer.pc.onconnectionstatechange = null;
     peer.pc.close();
+    peer.drop();
     try { peer.voiceSource?.disconnect(); peer.voiceGain?.disconnect(); } catch { /* already gone */ }
     peer.audio?.remove();
     peers.delete(peerId);
@@ -520,6 +521,10 @@ const makeTalkwaveBackend = (options = {}) => {
     if (peers.has(peerId)) return peers.get(peerId);
     const pc = new RTCPeerConnection({ iceServers, bundlePolicy: "max-bundle" });
     const peer = { pc, audio: null, created: Date.now(), lastRepair: 0, candidates: [] };
+    // Browsers never finish a WebRTC step whose link is closed meanwhile. gone ends those waits, so a drop in the
+    // middle of one can't block every later signal from that person (LINKING… until the app was restarted).
+    peer.gone = new Promise((_, reject) => { peer.drop = () => reject(new Error("link closed")); });
+    peer.gone.catch(() => {});
     peers.set(peerId, peer);
     // Only the offering side creates the audio line; the answering side reuses the one from the offer.
     if (shouldOffer(peerId)) {
@@ -559,6 +564,8 @@ const makeTalkwaveBackend = (options = {}) => {
     return peer;
   }
 
+  const whileOpen = (peer, step) => Promise.race([step, peer.gone]);
+
   async function sendOffer(peerId, peer) {
     if (peer.pc.signalingState !== "stable" || peer.offering) return;
     peer.offering = true;
@@ -566,10 +573,10 @@ const makeTalkwaveBackend = (options = {}) => {
       // Each offer gets an id; only the answer to this offer is used (a reply to an older offer would
       // connect to a link the other side already closed: "connected" but no voice).
       peer.linkId = Math.random().toString(36).slice(2, 10);
-      await peer.pc.setLocalDescription(lowLatency(await peer.pc.createOffer()));
+      await whileOpen(peer, peer.pc.setLocalDescription(lowLatency(await whileOpen(peer, peer.pc.createOffer()))));
       await sendSignal(peerId, { type: "offer", description: peer.pc.localDescription, id: peer.linkId });
     } catch (error) {
-      callbacks.onError?.(`Couldn’t start voice link: ${error.message}`);
+      if (peers.get(peerId) === peer) callbacks.onError?.(`Couldn’t start voice link: ${error.message}`); // a replaced link is not an error
     } finally {
       peer.offering = false;
     }
@@ -610,28 +617,28 @@ const makeTalkwaveBackend = (options = {}) => {
         if (existing && (existing.pc.signalingState !== "stable" || existing.pc.remoteDescription)) dropPeer(from);
         const peer = createPeer(from);
         peer.linkId = signal.id || null;
-        await peer.pc.setRemoteDescription(lowLatency(signal.description));
+        await whileOpen(peer, peer.pc.setRemoteDescription(lowLatency(signal.description)));
         peer.pc.getTransceivers().forEach((t) => { t.direction = "sendrecv"; });
-        await attachMic(peer.pc);
-        await flushCandidates(peer);
-        await peer.pc.setLocalDescription(lowLatency(await peer.pc.createAnswer()));
+        await whileOpen(peer, attachMic(peer.pc));
+        await whileOpen(peer, flushCandidates(peer));
+        await whileOpen(peer, peer.pc.setLocalDescription(lowLatency(await whileOpen(peer, peer.pc.createAnswer()))));
         await sendSignal(from, { type: "answer", description: peer.pc.localDescription, id: signal.id });
       } else if (signal.type === "answer") {
         const peer = peers.get(from);
         if (signal.id && peer?.linkId && signal.id !== peer.linkId) { console.warn("talkwave: ignored answer to an older offer"); return; }
         if (peer?.pc.signalingState === "have-local-offer") {
-          await peer.pc.setRemoteDescription(lowLatency(signal.description));
-          await flushCandidates(peer);
+          await whileOpen(peer, peer.pc.setRemoteDescription(lowLatency(signal.description)));
+          await whileOpen(peer, flushCandidates(peer));
         }
       } else if (signal.type === "ice" && signal.candidate) {
         const peer = peers.get(from) || createPeer(from);
         if (signal.id && peer.linkId && signal.id !== peer.linkId) return; // candidate of a closed link
-        if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(signal.candidate).catch(() => {});
+        if (peer.pc.remoteDescription) await whileOpen(peer, peer.pc.addIceCandidate(signal.candidate).catch(() => {}));
         else peer.candidates.push(signal.candidate);
       }
     } catch (error) {
       // An out-of-date answer or offer that lost a race is harmless: the newer link is already set up.
-      if (/wrong state|stable/i.test(error?.message || "")) { console.warn("talkwave: ignored stale signal", error.message); return; }
+      if (/wrong state|stable|link closed/i.test(error?.message || "")) { console.warn("talkwave: ignored stale signal", error.message); return; }
       callbacks.onError?.(`Voice link setup failed: ${error.message}`);
     }
   }
@@ -681,7 +688,12 @@ const makeTalkwaveBackend = (options = {}) => {
       if (healthy || now - Math.max(peer.created, peer.lastRepair) < LINK_TIMEOUT_MS) return;
       peer.lastRepair = now;
       if (shouldOffer(id)) restartPeer(id);
-      else sendSignal(id, { type: "request-offer" }).catch(() => {});
+      else {
+        // Start clean: a setup step that hangs here would block the new offer too. A link that is only
+        // "disconnected" stays, as it can still come back by itself.
+        if (state !== "disconnected") { dropPeer(id); createPeer(id).lastRepair = now; }
+        sendSignal(id, { type: "request-offer" }).catch(() => {});
+      }
     });
   }
 
