@@ -1961,7 +1961,7 @@ const clockFormat = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-di
 function renderActivity() {
   const list = activity.get(state.current?.code) || [];
   const html = list.length
-    ? list.slice(0, 20).map((a) => `<li><time>${a.time ||= clockFormat.format(a.at)}</time><span>${escapeHTML(a.text)}</span></li>`).join("")
+    ? list.slice(0, 30).map((a) => `<li><time>${a.time ||= clockFormat.format(a.at)}</time><span>${escapeHTML(a.text)}</span></li>`).join("")
     : '<li class="empty">Who talks, joins and leaves shows up here.</li>';
   for (const id of ["#activity-list", "#console-activity", "#desk-activity"]) { const el = $(id); if (el && el.lastHtml !== html) { el.lastHtml = html; el.innerHTML = html; } }
 }

@@ -498,6 +498,8 @@ html.high-contrast small,html.high-contrast .member-name small,html.high-contras
 .member-menu button.secondary{background:#3a3f44;color:var(--key-ink)}
 .activity-head{margin-top:6px}
 .activity-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:180px;overflow:auto;font-size:13px}
+/* In the console the box itself scrolls, so the list may use all of it */
+.console #console-activity{max-height:none}
 .activity-list li{display:grid;grid-template-columns:auto 1fr;gap:8px;color:#c9cdd1}
 .activity-list time{white-space:nowrap;color:#7d8389;font-variant-numeric:tabular-nums}
 .activity-list .empty{display:block;color:#9aa0a6}
@@ -557,7 +559,7 @@ h1,h2,h3,summary,button.settings-link,.switch-row>span,dialog button:not(.close)
   .console-stack{display:flex;flex:1;min-height:0;gap:0}
   .console-stack>.panel{height:100%;max-height:none;display:block}
   .console-stack .desk-activity{display:flex;flex-direction:column}
-  .console-stack .desk-activity #desk-activity{flex:1;overflow:auto}
+  .console-stack .desk-activity #desk-activity{flex:1;min-height:0;max-height:none;overflow:auto}
   .console-wrap{position:relative;display:flex;flex-direction:column;min-height:0}
   .pager-dots{display:flex;justify-content:center;gap:8px;padding:8px 0 0}
   .pager-dots button{width:8px;height:8px;padding:0;border:0;border-radius:50%;background:#4a4f55;cursor:pointer}
