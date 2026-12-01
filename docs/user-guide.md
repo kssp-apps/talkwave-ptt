@@ -23,6 +23,7 @@ Talkwave works like a walkie-talkie. Everyone on the same channel hears you live
 3. In **CHNL**, **LISTEN** next to a channel lets you also hear it (up to 5) while you talk on the current one.
 4. **INVITE** shows a QR code and a link.
 5. Computer (dispatcher mode): hold **1–9** to talk straight on channel 1 to 9. The app switches channel first if needed.
+6. Voice always plays out loud, on the loudspeaker or a connected headset. Tap **SPKR** to mute the channel voice (the key shows **MUTE**); tap again to hear it.
 
 ## 4. People in the channel
 1. **USERS** (or the side panel on a wide screen) lists everyone.
@@ -48,7 +49,7 @@ Talkwave works like a walkie-talkie. Everyone on the same channel hears you live
 3. The list shows distance and direction. Positions are sent live, never stored, and disappear 3 minutes after someone stops sharing.
 
 ## 8. Useful settings
-- **Audio:** radio beeps, custom tones, vibrate, volume per channel.
+- **Audio:** radio beeps, beep volume (default 35%), custom tones, vibrate, volume per channel.
 - **Display and accessibility:** large text, high contrast, names read aloud.
 - **Startup:** turn the radio on when the app opens.
 - **Channels & backup:** save and restore your channels.

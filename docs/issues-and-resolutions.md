@@ -167,3 +167,17 @@ Times are on one machine; real phones add audio hardware and network time.
 - **Cause:** iPhone-style NavigationStack, Form and List inside Mac sheets. Fully blank screens were reported but not reproduced.
 - **Fix:** the Mac app is now a WKWebView window on the published web app (`native/TalkwavePTT/TalkwavePTT/MacApp.swift`); Google sign-in uses the system sheet (`talkwave-ptt://auth-callback`). iPhone and iPad keep SwiftUI with rebuilt screens (`Screens.swift`), a talking heartbeat, link ids, member roles and direct-talk filtering (compiled, not yet run).
 - **Not yet verified:** a real Google sign-in, backup files, Intel Macs.
+
+## Voice on the earpiece, or lost, from the widget (30 Nov 2026, 2.0.8)
+
+- **Symptom:** on Android, incoming voice sometimes played on the earpiece or not at all, mostly from the widget.
+- **Cause:** the web view changes the call audio device when the mic opens or closes, and the phone falls back to the earpiece.
+- **Fix:** the earpiece route is gone. While the radio is on, listeners put voice back on the loudspeaker (or a connected headset). SPKR now mutes and unmutes channel voice. The phone's volume is never changed by the app.
+- **Found while testing and fixed:** switching the radio off crashed (listeners removed through another `AudioManager`); SOS alarm followed the beep volume; Nearby mode ignored mute and the volume keys, and its member list arrived as text (also in 2.0.7); closing CHNL with Esc after adding a channel created another one (also in 2.0.7).
+- **Verified on the emulator:** 30 regression checks; voice delay no higher than 2.0.7; upgrade from 2.0.7 with the earpiece chosen.
+- **Not yet verified:** a real earpiece phone (S25), Bluetooth and wired headsets, Nearby voice between two phones.
+
+## Emulator closes during voice tests (30 Nov 2026)
+
+- **Cause:** the emulator's Mac audio driver deadlocks when mic and speaker start or stop together; its watchdog then ends it.
+- **Fix:** run it without Mac audio: `emulator -avd <name> -audio none -no-snapshot`. Voice levels can still be read with `talkwaveBackend.voiceLevels()` (idle noise reads 1).

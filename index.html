@@ -14,7 +14,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Talkwave-PTT" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="stylesheet" href="styles.css?v=e83fd0d9e1" />
+    <link rel="stylesheet" href="styles.css?v=614214b4f6" />
   </head>
   <body>
     <main class="radio" id="radio">
@@ -68,7 +68,7 @@
           <button class="key key-fn" id="add-channel" aria-label="Channels">CHNL</button>
           <button class="key key-fn" id="members-key" aria-label="Show members">USERS</button>
           <button class="key key-fn" id="invite-button" aria-label="Invite">INVITE</button>
-          <button class="key key-fn" id="speaker-toggle" role="switch" aria-checked="true" aria-label="Loudspeaker">SPKR</button>
+          <button class="key key-fn" id="speaker-toggle" role="switch" aria-checked="true" aria-label="Mute channel voice">SPKR</button>
           <button class="key key-fn settings-key" id="settings-key" aria-label="Open settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.28 7.28 0 0 0-1.63-.94l-.36-2.54a.49.49 0 0 0-.49-.42h-3.84a.49.49 0 0 0-.49.42L9.18 5.32a7.28 7.28 0 0 0-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.63 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.05.3-.08.61-.08.94s.03.64.08.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.61.22l2.39-.96c.5.39 1.04.7 1.63.94l.36 2.54c.04.24.24.42.49.42h3.84c.25 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.55 1.63-.94l2.39.96c.22.09.48 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg></button>
         </div>
 
@@ -182,6 +182,7 @@
             <li>In <b>CHNL</b>, tap <b>LISTEN</b> next to a channel to also hear it (up to 5) while you talk on your current one.</li>
             <li>To invite people, tap <b>INVITE</b>. They can scan the QR code or open the link.</li>
             <li>Computer: hold <kbd>1</kbd>–<kbd>9</kbd> to talk straight on channel 1 to 9 (dispatcher mode).</li>
+            <li>Voice always plays out loud, on the loudspeaker or a connected headset. Tap <b>SPKR</b> to mute the channel voice (the key shows <b>MUTE</b>); tap again to hear it.</li>
           </ol></details>
           <details class="settings-section"><summary>4. People in the channel</summary><ol>
             <li>Tap <b>USERS</b> (or look at the side panel on a wide screen) to see who is in the channel.</li>
@@ -207,7 +208,7 @@
             <li>The list shows how far away each person is and in which direction. Locations are live only and never saved.</li>
           </ol></details>
           <details class="settings-section"><summary>8. Settings you may want</summary><ol>
-            <li><b>Audio</b>: radio beeps, custom tones and volume per channel.</li>
+            <li><b>Audio</b>: radio beeps, beep volume, custom tones and volume per channel.</li>
             <li><b>Vibrate</b>: a buzz when the channel goes busy or free and when your mic opens.</li>
             
             <li><b>Display and accessibility</b>: large text, high contrast, and having names read out loud.</li>
@@ -356,6 +357,8 @@
           <summary>Audio</summary>
           <label class="switch-row"><span>Radio sound effects</span><input type="checkbox" id="sounds-on" role="switch" /></label>
           <small>Play a tone when the radio starts, stops, or changes channel.</small>
+          <label class="opacity-row"><span>Beep volume</span><input type="range" id="beep-volume" min="0" max="100" step="5" value="35" /><output id="beep-volume-value" for="beep-volume">35%</output></label>
+          <small>How loud the radio beeps and tones are. Voice has its own volume bar on the radio.</small>
           <details class="tone-options"><summary>Customize radio tones</summary><div id="sound-groups"></div></details>
           <label class="switch-row"><span>Vibrate</span><input type="checkbox" id="vibrate-on" role="switch" /></label>
           <small>Buzz when the channel goes busy or free and when your mic opens.</small>
@@ -440,11 +443,29 @@
       </form>
     </dialog>
 
+    <!-- Hidden power-user panel. Opens on 6 quick taps of the header walkie-talkie logo. Not in the user docs. -->
+    <dialog id="power-dialog">
+      <form method="dialog" class="power-wrap">
+        <div class="power-head">
+          <strong>⚡ POWER TOOLS</strong>
+          <button type="button" id="power-close" aria-label="Close">✕</button>
+        </div>
+        <div class="power-body" id="power-body"></div>
+        <div class="power-actions">
+          <button type="button" id="power-reconnect">Force reconnect</button>
+          <button type="button" id="power-tone">Test tone</button>
+          <button type="button" id="power-verbose">Verbose log: off</button>
+          <button type="button" id="power-copy">Copy diagnostics</button>
+        </div>
+        <pre class="power-log" id="power-log" hidden></pre>
+      </form>
+    </dialog>
+
     <div id="toast" class="toast" role="status"></div>
-    <script src="config.js?v=e83fd0d9e1"></script>
+    <script src="config.js?v=614214b4f6"></script>
     <script src="vendor/qrcode.js"></script>
-    <script src="backend.js?v=e83fd0d9e1"></script>
-    <script src="app.js?v=e83fd0d9e1"></script>
+    <script src="backend.js?v=614214b4f6"></script>
+    <script src="app.js?v=614214b4f6"></script>
     <script src="analytics.js"></script>
   </body>
 </html>

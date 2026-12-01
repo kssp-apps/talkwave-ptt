@@ -818,3 +818,26 @@ body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
   #desk-map-view .map-n,#desk-map-view .map-scale,#desk-map-view .pin text{font-size:17px}
   .desk-map small{flex:none;line-height:1.35;max-width:100%}
 }
+
+/* hidden power-user panel (6 taps on the header logo) */
+#power-dialog{border:0;padding:0;background:transparent;max-width:min(560px,94vw);width:min(560px,94vw)}
+#power-dialog::backdrop{background:#000a}
+.power-wrap{display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:16px;background:#0e1413;border:1px solid #2f5a3c;box-shadow:0 24px 60px #000b;color:#cfe3d4;font:12px ui-monospace,Menlo,Consolas,monospace;max-height:86dvh;overflow:auto;overscroll-behavior:contain}
+.power-head{display:flex;align-items:center;justify-content:space-between}
+.power-head strong{letter-spacing:2px;color:#8fd19e;font-size:13px}
+.power-head button{width:30px;height:30px;border:1px solid #2f5a3c;border-radius:50%;background:#132019;color:#8fd19e;font-weight:800;cursor:pointer}
+.power-body{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;align-items:baseline}
+.power-body .k{color:#6f9f7e;white-space:nowrap}
+.power-body .v{color:#e6efe8;word-break:break-word}
+.power-body .sec{grid-column:1/-1;margin-top:8px;color:#ffb27a;border-top:1px solid #203528;padding-top:6px;letter-spacing:1px;font-size:11px}
+.power-body .lnk{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:#e6efe8}
+.power-body .pill{padding:1px 6px;border-radius:5px;border:1px solid #2f5a3c;background:#132019;font-size:11px}
+.power-body .pill.ok{color:#8fd19e;border-color:#2f5a3c}
+.power-body .pill.bad{color:#ff8a7a;border-color:#5a2a22}
+.power-body .pill.warn{color:#ffb27a;border-color:#5a4420}
+.power-body .bar{height:6px;border-radius:3px;background:#203528;flex:1;min-width:60px;overflow:hidden}
+.power-body .bar>i{display:block;height:100%;background:#8fd19e}
+.power-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.power-actions button{padding:9px 10px;border:1px solid #2f5a3c;border-radius:10px;background:#132019;color:#cfe3d4;font:700 12px ui-monospace,Menlo,Consolas,monospace;cursor:pointer}
+.power-actions button:active{transform:translateY(1px)}
+.power-log{margin:0;padding:10px;max-height:160px;overflow:auto;background:#060a09;border:1px solid #203528;border-radius:10px;color:#9fcfb0;font-size:11px;white-space:pre-wrap;word-break:break-word}

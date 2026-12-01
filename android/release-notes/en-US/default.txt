@@ -1,5 +1,6 @@
-Talkwave 2.0.7
-New: if Google sign-in doesn't open, use "Google in browser" on the login screen.
-Widget: power switches the radio on without opening the app; wider Talk key; shows why you can't talk.
-Fixed: the mic closes as soon as you stop talking from the widget or notification.
-Fixed: no added voice delay after the mic closes and reopens.
+Talkwave 2.0.8
+Fixed: voice always plays out loud, never on the earpiece, also from the widget.
+Fixed: voice keeps playing when you open the app from the widget.
+New: the SPKR key mutes and unmutes channel voice.
+New: beep volume in Settings > Audio. Beeps are quieter by default; the SOS alarm stays loud.
+Fixed: the member list and mute in nearby mode.

@@ -73,6 +73,8 @@ const diagStart = performance.now();
 function dlog(msg) {
   diag.push(`${((performance.now() - diagStart) / 1000).toFixed(2)} ${msg}`);
   if (diag.length > 300) diag.shift();
+  if (window.__twVerbose) { try { console.log("[tw]", msg); } catch { /* console gone */ } }
+  if (window.__powerOpen && typeof renderPowerLog === "function") renderPowerLog();
 }
 let toastTimer;
 
@@ -416,6 +418,7 @@ function connect() {
 }
 
 function offlineMembers(members = []) {
+  if (!Array.isArray(members)) members = [];
   state.members = members.length ? members : [{ id: "offline-self", name: state.name, self: true }];
   render();
 }
@@ -602,7 +605,7 @@ function applyMonitorAudio() {
     entry.conn.setOutputMuted(quiet || speakerMuted());
   });
 }
-function speakerMuted() { return !audioRoute && localStorage.getItem("talkwave-speaker") === "off"; }
+function speakerMuted() { return localStorage.getItem("talkwave-speaker") === "off"; }
 function renderScanTag() {
   const tag = $("#scan-tag");
   if (!tag) return;
@@ -824,7 +827,7 @@ function syncWidget() {
     ch: `CH ${String(Math.max(0, index) + 1).padStart(2, "0")}`,
     main: mode === "busy" ? `RX ◂ ${String(nickFor(first[0], first[1].name)).toUpperCase()}`.slice(0, 18) : mode === "opening" ? "OPENING MIC" : wait || "READY",
     name: String(state.current?.name || "TALKWAVE-PTT").toUpperCase(),
-    count: `${state.members.length || 1} ON`,
+    count: `${state.members.length || 1} ON${speakerMuted() ? " · MUTE" : ""}`,
     txStart: mode === "tx" ? state.talkStarted || Date.now() : 0,
   };
   const key = JSON.stringify(data);
@@ -976,6 +979,11 @@ function soundSteps(kind) {
   return (group.options[soundChoice[kind] ?? 0] || group.options[0])[1];
 }
 let noiseBuffer = null;
+// Settings → Audio → Beep volume, 0 to 1 (default 35%). Voice has its own volume bar.
+function beepVolume() {
+  const value = Number(localStorage.getItem("talkwave-beep-volume") ?? 35);
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) / 100 : 0.35;
+}
 function beep(kind, force = false) {
   if (!state.beeps && !force) return;
   if (!state.power) audioAwake(false); // a preview while the radio is off: back to sleep afterwards
@@ -987,7 +995,8 @@ function beep(kind, force = false) {
   }
   playSteps(soundSteps(kind));
 }
-function playSteps(steps) {
+function playSteps(steps, volume = beepVolume()) {
+  if (volume <= 0) return;
   try {
     audioContext ||= sharedAudio();
     const ctx = audioContext;
@@ -1004,7 +1013,7 @@ function playSteps(steps) {
         src = ctx.createOscillator();
         src.type = wave || "square";
         src.frequency.value = freq;
-        const level = wave ? 0.2 : 0.07; // louder: on Android voice-mode audio plays quieter than media
+        const level = (wave ? 0.2 : 0.07) * volume;
         gain.gain.setValueAtTime(0.0001, t);
         gain.gain.linearRampToValueAtTime(level, t + 0.004);
         gain.gain.setValueAtTime(level, t + len - 0.008);
@@ -1015,7 +1024,7 @@ function playSteps(steps) {
         const band = ctx.createBiquadFilter();
         band.type = "bandpass"; band.frequency.value = 2500; band.Q.value = 0.6;
         src.connect(band); band.connect(gain);
-        gain.gain.setValueAtTime(0.09, t);
+        gain.gain.setValueAtTime(Math.max(0.0002, 0.09 * volume), t);
         gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
       }
       if (freq) src.connect(gain);
@@ -1047,6 +1056,7 @@ async function getMic() {
       }
       dlog(`mic opened in ${Math.round(performance.now() - micAsked)}ms`);
       state.stream = stream;
+      ensureVoiceRoute(); // opening the mic can move call audio to the earpiece
       // First time the mic is allowed: restart the radio service with microphone rights, so Talk works in the background.
       if (localStorage.getItem("talkwave-mic-ok") !== "1" && state.power) keepAlive(true);
       localStorage.setItem("talkwave-mic-ok", "1");
@@ -1092,8 +1102,10 @@ function releaseMic(reason = "") {
   micGen++;
   micPromise = null;
   backend?.setMic?.(null);
+  const hadMic = Boolean(state.stream);
   state.stream?.getTracks().forEach((t) => t.stop());
   state.stream = null;
+  if (hadMic) ensureVoiceRoute(); // closing the mic can move call audio to the earpiece
 }
 function startMeter(stream) {
   try {
@@ -1263,11 +1275,99 @@ function setSideEdge(edge) {
   localStorage.setItem("talkwave-side-edge", edge);
 }
 setSideEdge(localStorage.getItem("talkwave-side-edge") === "left" ? "left" : "right");
-$("#brand").addEventListener("click", () => {
+function toggleSideAlign() {
   aligning = !aligning;
   sidePtt.classList.toggle("aligning", aligning);
   notify(aligning ? "Drag the orange side key next to your Volume-down button. Drag it across the screen to switch it to the left or right edge. Tap the name again when done." : "Side key position saved.");
+}
+// Header walkie-talkie logo: a tap lines up the side key; 6 quick taps open the hidden Power Tools panel.
+let brandTaps = 0, brandTapTimer = null;
+$("#brand").addEventListener("click", () => {
+  toggleSideAlign(); // every tap works at once, as before; six taps leave it as it was
+  brandTaps += 1;
+  clearTimeout(brandTapTimer);
+  brandTapTimer = setTimeout(() => { brandTaps = 0; }, 450);
+  if (brandTaps >= 6) { brandTaps = 0; openPowerPanel(); }
 });
+
+/* ---------- hidden power-user panel (6 taps on the header logo) ---------- */
+let powerTimer = null;
+let powerHealth = [];
+function macShellActive() { return Boolean(window.TALKWAVE_MAC); }
+function buildHash() { return (document.querySelector('script[src*="app.js"]')?.src || "").match(/v=([a-f0-9]+)/)?.[1] || "dev"; }
+function powerRow(k, v, cls = "") { return `<span class="k">${escapeHTML(k)}</span><span class="v ${cls}">${escapeHTML(String(v))}</span>`; }
+async function refreshPowerHealth() { try { powerHealth = (await backend?.linkHealth?.()) || []; } catch { powerHealth = []; } }
+function openPowerPanel() {
+  if (!state.setupComplete) return;
+  window.__powerOpen = true;
+  renderPower();
+  refreshPowerHealth();
+  clearInterval(powerTimer);
+  powerTimer = setInterval(() => { if (document.hidden) return; renderPower(); refreshPowerHealth(); }, 1000);
+  const dlg = $("#power-dialog");
+  if (!dlg.open) dlg.showModal();
+  beep("key");
+}
+function closePowerPanel() { $("#power-dialog").close(); }
+// However it was closed: nothing of the panel keeps running.
+$("#power-dialog").addEventListener("close", () => { clearInterval(powerTimer); powerTimer = null; window.__powerOpen = false; });
+function renderPower() {
+  const body = $("#power-body");
+  if (!body) return;
+  const safe = (fn, d) => { try { return fn(); } catch { return d; } };
+  const links = safe(() => backend?.links?.() || [], []);
+  const levels = safe(() => backend?.voiceLevels?.() || {}, {});
+  const cid = safe(() => backend?.clientId?.() || "", "");
+  const health = new Map(powerHealth.map((h) => [h.id, h]));
+  const rows = [];
+  rows.push(`<span class="sec">APP</span>`);
+  rows.push(powerRow("build", buildHash() + (audioRoute ? " · android" : macShellActive() ? " · mac" : " · web")));
+  rows.push(powerRow("online", navigator.onLine ? "yes" : "NO", navigator.onLine ? "" : "pill bad"));
+  rows.push(powerRow("account", state.name || "—"));
+  rows.push(powerRow("client", cid.slice(0, 8) || "—"));
+  rows.push(`<span class="sec">CHANNEL</span>`);
+  rows.push(powerRow("name", `${state.current?.name || "—"} (${state.current?.code || "—"})`));
+  rows.push(powerRow("status", `${state.statusKind || "off"} · ${state.mode}`));
+  rows.push(powerRow("power / relay", `${state.power ? "on" : "off"} · ${backend?.relayAvailable?.() ? "turn" : "stun"}`));
+  rows.push(powerRow("members", `${state.members.length} · ${monitors.size} listening`));
+  rows.push(`<span class="sec">LINKS (${links.length})</span>`);
+  if (!links.length) rows.push(`<span class="lnk">no peers</span>`);
+  for (const l of links) {
+    const h = health.get(l.id);
+    const lvl = levels[l.id];
+    const cls = l.state === "connected" ? "ok" : l.state === "failed" ? "bad" : "warn";
+    const bits = [`<span class="pill ${cls}">${escapeHTML(l.state)}</span>`];
+    if (h?.rtt != null) bits.push(`<span class="pill">${h.rtt}ms</span>`);
+    if (h?.loss) bits.push(`<span class="pill warn">${h.loss}% loss</span>`);
+    if (h?.relay) bits.push(`<span class="pill warn">RELAY</span>`);
+    const pct = typeof lvl === "number" && lvl >= 0 ? Math.min(100, (lvl / 64) * 100) : 0;
+    rows.push(`<span class="lnk"><span class="pill">${escapeHTML(l.id.slice(0, 6))}</span>${bits.join("")}<span class="bar"><i style="width:${pct}%"></i></span></span>`);
+  }
+  body.innerHTML = rows.join("");
+  renderPowerLog();
+}
+function renderPowerLog() {
+  const pre = $("#power-log");
+  if (!pre || pre.hidden) return;
+  pre.textContent = diag.slice(-40).join("\n");
+  pre.scrollTop = pre.scrollHeight;
+}
+$("#power-close").addEventListener("click", closePowerPanel);
+$("#power-dialog").addEventListener("cancel", (event) => { event.preventDefault(); closePowerPanel(); });
+$("#power-reconnect").addEventListener("click", async () => {
+  if (!state.power || state.offlineMode) { notify("Turn the radio on in internet mode first."); return; }
+  if (state.mode !== "idle") { notify("Stop talking first."); return; }
+  notify("Reconnecting…"); try { await backend?.disconnect?.(); } catch { /* not connected */ }
+  connect();
+});
+$("#power-tone").addEventListener("click", () => beep("start", true));
+$("#power-verbose").addEventListener("click", () => {
+  window.__twVerbose = !window.__twVerbose;
+  $("#power-verbose").textContent = `Verbose log: ${window.__twVerbose ? "on" : "off"}`;
+  $("#power-log").hidden = !window.__twVerbose;
+  renderPowerLog();
+});
+$("#power-copy").addEventListener("click", () => document.getElementById("copy-diagnostics")?.click());
 sidePtt.addEventListener("pointermove", (event) => {
   if (!aligning || !event.buttons) return;
   const value = setSideTop((event.clientY / window.innerHeight) * 100);
@@ -1696,7 +1796,9 @@ $("#channel-form").addEventListener("submit", (event) => {
   dialog.close("ok");
 });
 dialog.addEventListener("close", () => {
-  if (dialog.returnValue !== "ok") return;
+  const ok = dialog.returnValue === "ok";
+  dialog.returnValue = ""; // the browser keeps it: the next close (Esc) must not add another channel
+  if (!ok) return;
   const joining = addJoining ? cleanCode($("#new-channel-code").value) : "";
   if (addJoining && !joining) { notify("Enter the invite code to join a channel."); return; }
   if (joining && joining.replace(/-/g, "").length < 6) {
@@ -1902,7 +2004,7 @@ function sosAlarm() {
   const steps = [];
   for (let i = 0; i < 6; i++) steps.push([960, 0.35, 0.02, "triangle"], [640, 0.35, 0.02, "triangle"]);
   audioContext?.resume?.().catch(() => {});
-  playSteps(steps);
+  playSteps(steps, 1); // an emergency is never quieter than full, whatever the beep volume
 }
 let lastSos = null;
 function receiveSos(sos, channel) {
@@ -2161,6 +2263,7 @@ function backupData() {
     name: state.name, channels: state.channels,
     lastChannel: localStorage.getItem("talkwave-last-channel") || state.current?.code || null,
     beeps: state.beeps,
+    beepVolume: Math.round(beepVolume() * 100),
   };
 }
 function scheduleBackup() {
@@ -2209,6 +2312,11 @@ function restoreBackup(file) {
     }
     if (data.lastChannel && state.channels.some((c) => c.code === data.lastChannel)) localStorage.setItem("talkwave-last-channel", data.lastChannel);
     if (typeof data.beeps === "boolean") { if (state.setupComplete) setBeeps(data.beeps); else { state.beeps = data.beeps; localStorage.setItem("talkwave-beeps", data.beeps ? "on" : "off"); } }
+    if (Number.isFinite(data.beepVolume)) {
+      localStorage.setItem("talkwave-beep-volume", String(Math.max(0, Math.min(100, Math.round(data.beepVolume)))));
+      $("#beep-volume").value = localStorage.getItem("talkwave-beep-volume");
+      $("#beep-volume-value").textContent = `${$("#beep-volume").value}%`;
+    }
     return added.length;
   });
 }
@@ -2501,16 +2609,55 @@ $("#delete-account").addEventListener("click", async () => {
   else showLogin();
 })();
 
-/* ---------- loudspeaker / earpiece (Android app) ---------- */
-let speakerChoice = true;
-function showRoute(route, speaker = speakerChoice) {
-  speakerChoice = speaker;
-  const tag = $("#route-tag");
-  tag.textContent = { bluetooth: "BT", headset: "HDST", earpiece: "EAR" }[route] || "SPK";
-  const key = $("#speaker-toggle");
-  key.setAttribute("aria-checked", String(speaker));
-  key.textContent = speaker ? "SPKR" : "EAR";
+/* ---------- beep volume (Settings → Audio) ---------- */
+{
+  const slider = $("#beep-volume"), label = $("#beep-volume-value");
+  const show = () => { slider.value = String(Math.round(beepVolume() * 100)); label.textContent = `${slider.value}%`; };
+  show();
+  slider.addEventListener("input", () => { label.textContent = `${slider.value}%`; });
+  slider.addEventListener("change", () => { localStorage.setItem("talkwave-beep-volume", slider.value); show(); beep("start", true); });
 }
+
+/* ---------- speaker on / mute (all platforms) ---------- */
+// Voice always plays out loud: on a connected headset, otherwise on the loudspeaker (the Android app never uses
+// the earpiece). The SPKR key only mutes or unmutes the channel voice.
+let voiceRoute = "speaker";
+function showSpeaker() {
+  const on = !speakerMuted();
+  $("#route-tag").textContent = !on ? "MUTE" : { bluetooth: "BT", headset: "HDST" }[voiceRoute] || "SPK";
+  const key = $("#speaker-toggle");
+  key.setAttribute("aria-checked", String(on));
+  key.setAttribute("aria-label", on ? "Mute channel voice" : "Turn speaker on");
+  key.textContent = on ? "SPKR" : "MUTE";
+}
+function applySpeaker() {
+  backend?.setOutputMuted?.(speakerMuted());
+  offlineRadio?.setMuted?.({ on: speakerMuted() })?.catch?.(() => {}); // nearby mode plays outside the web view
+  applyMonitorAudio();
+  showSpeaker();
+  syncWidget();
+}
+applySpeaker();
+$("#speaker-toggle").addEventListener("click", () => {
+  const on = speakerMuted();
+  localStorage.setItem("talkwave-speaker", on ? "on" : "off");
+  applySpeaker();
+  backend?.resumeAudio?.();
+  ensureVoiceRoute();
+  beep("key");
+  notify(on ? "Speaker on." : "Channel voice muted. Tap MUTE to hear it again.");
+});
+// Android: the web view moves call audio whenever the mic opens or closes. Ask the app to check that voice
+// is still on the loudspeaker (or headset). Answers at once; nothing on the talk path waits for it.
+function ensureVoiceRoute() { if (state.power) audioRoute?.ensureRoute?.().catch?.(() => {}); }
+audioRoute?.getRoute?.().then(({ route }) => { voiceRoute = route; showSpeaker(); }).catch?.(() => {});
+// Back on screen (for example opened from the widget): make sure channel voice is playing, and out loud.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !state.power || !state.setupComplete) return;
+  audioAwake(true);
+  backend?.resumeAudio?.();
+  ensureVoiceRoute();
+});
 if (audioRoute?.widgetOpacity) {
   const slider = $("#widget-opacity"), label = $("#widget-opacity-value");
   const show = (value) => { slider.value = value; label.textContent = `${value}%`; };
@@ -2518,27 +2665,15 @@ if (audioRoute?.widgetOpacity) {
   slider.addEventListener("input", () => { label.textContent = `${slider.value}%`; });
   slider.addEventListener("change", () => audioRoute.widgetOpacity({ value: Number(slider.value) }).then(({ value }) => show(value)).catch(() => notify("Couldn't change the widget.")));
 }
-if (audioRoute) {
-  audioRoute.getRoute().then(({ speaker, route }) => showRoute(route, speaker)).catch(() => {});
-  $("#speaker-toggle").addEventListener("click", async () => {
-    const on = $("#speaker-toggle").getAttribute("aria-checked") !== "true";
-    try {
-      const { route } = await audioRoute.setSpeaker({ on });
-      showRoute(route, on);
-      beep("key");
-      notify(route === "bluetooth" ? "Bluetooth headset connected — voice plays in the headset." : route === "headset" ? "Headset connected — voice plays in the headset." : on ? "Loudspeaker on." : route === "speaker" ? "This device has no earpiece, so the loudspeaker stays on." : "Earpiece — hold the phone to your ear.");
-    } catch { notify("Couldn't switch the speaker."); }
-  });
-}
-
-// A Bluetooth or wired headset was connected/disconnected (sent by the Android app).
+// Where voice plays changed (headset connected/disconnected), sent by the Android app.
 let lastRoute = null;
 window.addEventListener("audioroutechange", (event) => {
   const route = event.route || event.detail?.route;
   if (!route) return;
-  dlog(`audio route ${route}`);
-  showRoute(route);
-  if (lastRoute && route !== lastRoute) notify(route === "bluetooth" ? "Bluetooth headset connected." : lastRoute === "bluetooth" ? "Bluetooth headset disconnected." : route === "headset" ? "Headset connected." : "Playing on " + (route === "earpiece" ? "the earpiece." : "the loudspeaker."));
+  if (route !== lastRoute) dlog(`audio route ${route}`);
+  voiceRoute = route;
+  showSpeaker();
+  if (lastRoute && route !== lastRoute && route !== "car" && lastRoute !== "car") notify(route === "bluetooth" ? "Bluetooth headset connected." : lastRoute === "bluetooth" ? "Bluetooth headset disconnected." : route === "headset" ? "Headset connected." : "Playing on the loudspeaker.");
   lastRoute = route;
 });
 
@@ -2639,28 +2774,6 @@ function ensureConnected() {
 window.addEventListener("online", ensureConnected);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) ensureConnected(); });
 setInterval(() => { ensureConnected(); warmMic("check"); if (micLive() && state.mode === "idle" && !micIdleTimer) releaseMicLater(); }, 15000);
-/* ---------- web: speaker on / mute (browsers can't pick the earpiece) ---------- */
-if (!audioRoute) {
-  let speakerOn = localStorage.getItem("talkwave-speaker") !== "off";
-  const applyWebSpeaker = () => {
-    backend?.setOutputMuted?.(!speakerOn);
-    $("#route-tag").textContent = speakerOn ? "SPK" : "MUTE";
-    const key = $("#speaker-toggle");
-    key.setAttribute("aria-checked", String(speakerOn));
-    key.setAttribute("aria-label", speakerOn ? "Mute channel voice" : "Turn speaker on");
-    key.textContent = speakerOn ? "SPKR" : "MUTE";
-  };
-  applyWebSpeaker();
-  $("#speaker-toggle").addEventListener("click", () => {
-    speakerOn = !speakerOn;
-    localStorage.setItem("talkwave-speaker", speakerOn ? "on" : "off");
-    applyWebSpeaker();
-    backend?.resumeAudio?.();
-    beep("key");
-    notify(speakerOn ? "Speaker on." : "Channel voice muted.");
-  });
-}
-
 // keep the desktop console the same size as the radio beside it
 (() => {
   const device = document.querySelector(".device");

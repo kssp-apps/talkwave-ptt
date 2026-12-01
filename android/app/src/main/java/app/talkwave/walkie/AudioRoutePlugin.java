@@ -5,22 +5,21 @@ import android.content.SharedPreferences;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-// Lets the app switch received voice between the loudspeaker and the earpiece.
-// A connected wired or Bluetooth headset always takes priority.
+// Received voice always plays out loud: on a connected Bluetooth or wired headset, otherwise on the
+// loudspeaker. The earpiece is never used (a walkie-talkie is heard from the hand or the pocket).
 @CapacitorPlugin(name = "AudioRoute")
 public class AudioRoutePlugin extends Plugin {
     private static final String PREFS = "talkwave";
-    private static final String KEY_SPEAKER = "speaker";
-
-    static boolean speakerPreferred(Context context) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SPEAKER, true);
-    }
+    private static final Handler main = new Handler(Looper.getMainLooper());
 
     static boolean headsetConnected(AudioManager audio) {
         for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
@@ -37,10 +36,54 @@ public class AudioRoutePlugin extends Plugin {
     /** True while the radio is switched on. Call audio mode is only ever used while it is. */
     static volatile boolean radioOn = false;
 
+    // The phone's volume is never changed here: Android remembers it, separately for the speaker and each headset.
     static void setRadioOn(Context context, boolean on) {
         radioOn = on;
+        watchRoute(context, on);
         if (!on) release(context);
         MainActivity.radioChanged();
+    }
+
+    // The web view's own audio code changes the call audio route whenever the mic opens or closes
+    // (Talk on the widget or notification, Instant talk when the app comes back). The phone then falls
+    // back to the earpiece. While the radio is on, put voice straight back on the loudspeaker or headset.
+    // Nothing on the voice path waits for this: it only corrects the output device.
+    private static Context appContext;
+    private static volatile long bluetoothAskedAt = -10000;
+    private static Object deviceWatch, modeWatch; // Android 12+ listeners (Object: not loaded on older phones)
+    private static final Runnable reassert = () -> {
+        Context context = appContext;
+        if (context == null || !radioOn) return;
+        MainActivity.routeChanged(apply(context));
+    };
+
+    static void rerouteSoon(Context context) {
+        appContext = context.getApplicationContext();
+        main.removeCallbacks(reassert);
+        main.postDelayed(reassert, 120);
+    }
+
+    private static synchronized void watchRoute(Context context, boolean on) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        appContext = context.getApplicationContext();
+        // Always the app's own AudioManager: listeners belong to the instance they were added on, and removing
+        // them through another one (the radio is switched off by the service or a closing screen) throws.
+        AudioManager audio = (AudioManager) appContext.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) return;
+        if (on && deviceWatch == null) {
+            AudioManager.OnCommunicationDeviceChangedListener device = changed -> rerouteSoon(appContext);
+            AudioManager.OnModeChangedListener mode = changed -> rerouteSoon(appContext);
+            audio.addOnCommunicationDeviceChangedListener(appContext.getMainExecutor(), device);
+            audio.addOnModeChangedListener(appContext.getMainExecutor(), mode);
+            deviceWatch = device;
+            modeWatch = mode;
+        } else if (!on && deviceWatch != null) {
+            audio.removeOnCommunicationDeviceChangedListener((AudioManager.OnCommunicationDeviceChangedListener) deviceWatch);
+            audio.removeOnModeChangedListener((AudioManager.OnModeChangedListener) modeWatch);
+            deviceWatch = null;
+            modeWatch = null;
+            main.removeCallbacks(reassert);
+        }
     }
 
     // Radio off: give the phone's audio back to normal so other apps sound as usual.
@@ -52,47 +95,56 @@ public class AudioRoutePlugin extends Plugin {
         audio.setMode(AudioManager.MODE_NORMAL);
     }
 
-    // Applies the saved choice. Returns the route in use: "bluetooth", "headset", "speaker" or "earpiece".
+    // Puts voice on the headset when one is connected, otherwise on the loudspeaker.
+    // Returns the route: "bluetooth", "headset", "speaker" or "car".
     // A Bluetooth headset is used for both voice out and its microphone whenever one is connected.
+    // Only changes what is wrong: re-setting the same device makes the phone re-route audio for nothing.
     static String apply(Context context) {
         AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         if (audio == null) return "speaker";
         if (CarVoice.idleInCar()) return "car"; // call audio only while voice is flowing
         // Radio off: only report where voice would play. Call mode here would make the phone act as if on a call.
-        boolean live = radioOn;
-        if (live) audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
+        // A real phone call (or ringing) owns the audio: leave it alone, the watcher re-routes when it ends.
+        int mode = audio.getMode();
+        boolean live = radioOn && (mode == AudioManager.MODE_NORMAL || mode == AudioManager.MODE_IN_COMMUNICATION);
+        if (live && mode == AudioManager.MODE_NORMAL) audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            AudioDeviceInfo bluetooth = null, wired = null, speakerDevice = null, earpiece = null;
+            AudioDeviceInfo bluetooth = null, wired = null, speaker = null;
             for (AudioDeviceInfo device : audio.getAvailableCommunicationDevices()) {
                 int type = device.getType();
                 if (type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || type == AudioDeviceInfo.TYPE_BLE_HEADSET) bluetooth = device;
                 else if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || type == AudioDeviceInfo.TYPE_USB_HEADSET) wired = device;
-                else if (type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) speakerDevice = device;
-                else if (type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) earpiece = device;
+                else if (type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) speaker = device;
             }
-            if (bluetooth != null) { if (live) audio.setCommunicationDevice(bluetooth); return "bluetooth"; }
-            if (wired != null) { if (live) audio.setCommunicationDevice(wired); return "headset"; }
-            boolean speaker = speakerPreferred(context);
-            if (!speaker && earpiece != null) { if (live) audio.setCommunicationDevice(earpiece); return "earpiece"; }
-            if (live && speakerDevice != null) audio.setCommunicationDevice(speakerDevice);
-            return "speaker"; // also when the device has no earpiece (tablets, some foldables)
+            AudioDeviceInfo target = bluetooth != null ? bluetooth : wired != null ? wired : speaker;
+            if (live && target != null) {
+                AudioDeviceInfo current = audio.getCommunicationDevice();
+                boolean wrong = current == null || current.getId() != target.getId();
+                // Headset audio takes a moment to connect and can fail: don't ask again and again.
+                boolean asked = target == bluetooth && SystemClock.elapsedRealtime() - bluetoothAskedAt < 4000;
+                if (wrong && asked) { main.removeCallbacks(reassert); main.postDelayed(reassert, 4000); }
+                else if (wrong) {
+                    if (target == bluetooth) bluetoothAskedAt = SystemClock.elapsedRealtime();
+                    android.util.Log.i("TalkwaveAudio", "voice route fixed: " + (current == null ? "none" : current.getType()) + " -> " + target.getType());
+                    audio.setCommunicationDevice(target);
+                }
+            }
+            return bluetooth != null ? "bluetooth" : wired != null ? "headset" : "speaker";
         }
         // Android 11 and older
         boolean bluetoothAvailable = false;
         for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
             if (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) bluetoothAvailable = true;
         }
-        if (!live) return bluetoothAvailable ? "bluetooth" : headsetConnected(audio) ? "headset" : speakerPreferred(context) ? "speaker" : "earpiece";
+        if (!live) return bluetoothAvailable ? "bluetooth" : headsetConnected(audio) ? "headset" : "speaker";
         if (bluetoothAvailable) {
             audio.setSpeakerphoneOn(false);
-            audio.startBluetoothSco();
-            audio.setBluetoothScoOn(true);
+            if (!audio.isBluetoothScoOn()) { audio.startBluetoothSco(); audio.setBluetoothScoOn(true); }
             return "bluetooth";
         }
-        if (headsetConnected(audio)) { audio.setSpeakerphoneOn(false); return "headset"; }
-        boolean speaker = speakerPreferred(context);
-        audio.setSpeakerphoneOn(speaker);
-        return speaker ? "speaker" : "earpiece";
+        boolean headset = headsetConnected(audio);
+        if (audio.isSpeakerphoneOn() == headset) audio.setSpeakerphoneOn(!headset);
+        return headset ? "headset" : "speaker";
     }
 
     /** Which hardware key is push-to-talk: "down" (default), "up" or "off". */
@@ -114,21 +166,18 @@ public class AudioRoutePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void setSpeaker(PluginCall call) {
-        boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
-        SharedPreferences prefs = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        prefs.edit().putBoolean(KEY_SPEAKER, on).apply();
+    public void getRoute(PluginCall call) {
         JSObject result = new JSObject();
         result.put("route", apply(getContext()));
         call.resolve(result);
     }
 
+    // The mic just opened or closed, or the app came back on screen: check the voice route shortly after.
+    // Answers at once; the check runs on its own and only corrects the output device.
     @PluginMethod
-    public void getRoute(PluginCall call) {
-        JSObject result = new JSObject();
-        result.put("speaker", speakerPreferred(getContext()));
-        result.put("route", apply(getContext()));
-        call.resolve(result);
+    public void ensureRoute(PluginCall call) {
+        if (radioOn) rerouteSoon(getContext());
+        call.resolve();
     }
 
     @PluginMethod

@@ -130,7 +130,7 @@ public class OfflineRadioPlugin extends Plugin {
                     if (!task.isSuccessful()) throw task.getException();
                     return client.startDiscovery(SERVICE_ID, discoveryCallback, discovery);
                 }).addOnSuccessListener(ignored -> {
-                    JSObject result = new JSObject(); result.put("state", "searching"); call.resolve(result); emitState("searching");
+                    JSObject result = new JSObject(); result.put("state", "searching"); volumeKeys(android.media.AudioManager.STREAM_VOICE_CALL); call.resolve(result); emitState("searching");
                 }).addOnFailureListener(error -> { stopNetwork(); call.reject("Nearby radio couldn't start: " + error.getMessage()); });
     }
 
@@ -147,11 +147,25 @@ public class OfflineRadioPlugin extends Plugin {
         else call.reject("Microphone permission is needed to talk.");
     }
 
+    // SPKR / MUTE key.
+    private volatile boolean muted = false;
+    @PluginMethod
+    public void setMuted(PluginCall call) {
+        muted = Boolean.TRUE.equals(call.getBoolean("on", false));
+        call.resolve();
+    }
+
+    // Nearby voice plays as call audio, internet voice as media audio: the volume keys follow the one in use.
+    private void volumeKeys(int stream) {
+        if (getActivity() != null) getActivity().runOnUiThread(() -> { if (getActivity() != null) getActivity().setVolumeControlStream(stream); });
+    }
+
     @PluginMethod
     public void stop(PluginCall call) {
         stopNetwork();
         stopAudio();
         stopPlayer();
+        volumeKeys(android.media.AudioManager.STREAM_MUSIC);
         JSObject result = new JSObject(); result.put("state", "off"); call.resolve(result); emitState("off");
     }
 
@@ -319,6 +333,7 @@ public class OfflineRadioPlugin extends Plugin {
     }
 
     private synchronized void playPcm(byte[] pcm) {
+        if (muted) return;
         ensurePlayer();
         if (player != null) player.write(pcm, 0, pcm.length);
     }
@@ -342,11 +357,11 @@ public class OfflineRadioPlugin extends Plugin {
     private void emitState(String state) {
         JSObject data = new JSObject(); data.put("state", state); data.put("count", endpoints.size());
         List<JSObject> people = new ArrayList<>(); speakers.forEach((id, name) -> { JSObject p = new JSObject(); p.put("id", id); p.put("name", name); people.add(p); });
-        data.put("speakers", people);
+        data.put("speakers", new org.json.JSONArray(people)); // a plain List would reach the app as text
         List<JSObject> members = new ArrayList<>();
         JSObject self = new JSObject(); self.put("id", "offline-self"); self.put("name", displayName); self.put("self", true); members.add(self);
         peerNames.forEach((id, name) -> { JSObject p = new JSObject(); p.put("id", Long.toUnsignedString(id, 36)); p.put("name", name); p.put("self", false); members.add(p); });
-        data.put("members", members); data.put("count", peerNames.size()); notifyListeners("offlineState", data);
+        data.put("members", new org.json.JSONArray(members)); data.put("count", peerNames.size()); notifyListeners("offlineState", data);
     }
 
     private void notifyError(String message) { JSObject data = new JSObject(); data.put("message", message); notifyListeners("offlineError", data); }

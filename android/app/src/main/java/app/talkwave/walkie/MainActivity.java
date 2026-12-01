@@ -45,7 +45,8 @@ public class MainActivity extends BridgeActivity {
         if (Build.VERSION.SDK_INT >= 26 && getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().setRendererPriorityPolicy(android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT, false);
         }
-        setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
+        // Received voice plays as media audio: the volume keys change its loudness.
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         audioManager.registerAudioDeviceCallback(deviceCallback, handler);
         setUpBluetoothButton();
@@ -225,8 +226,16 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void applyRoute() {
-        String route = AudioRoutePlugin.apply(this);
-        if (getBridge() != null) getBridge().triggerWindowJSEvent("audioroutechange", "{\"route\":\"" + route + "\"}");
+        routeChanged(AudioRoutePlugin.apply(this));
+    }
+
+    // Tells the app where voice plays now (display tag, headset connected/disconnected notices).
+    static void routeChanged(String route) {
+        MainActivity activity = instance;
+        if (activity == null || activity.getBridge() == null) return;
+        activity.handler.post(() -> {
+            if (activity.getBridge() != null) activity.getBridge().triggerWindowJSEvent("audioroutechange", "{\"route\":\"" + route + "\"}");
+        });
     }
 
     // Bluetooth headset / earbud button (call or play/pause) works as push-to-talk while the app is open.
