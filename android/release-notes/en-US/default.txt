@@ -1,8 +1,6 @@
-Talkwave 2.0.9
-Fixed: someone could stay on LINKING with no voice after a short connection drop. Voice now links again by itself in seconds.
+Talkwave 2.1.0
+Fixed: with the radio on, morning alarms could be skipped and Android Auto showed "on call" with no music. The phone now leaves call mode when Talkwave is off screen, so alarms ring and car music plays. You still hear channel voice the whole time.
 
-Also new since 2.0.7:
-Voice always plays out loud, also from the widget.
-Back no longer turns the radio off.
-The volume bar is your phone's volume.
-SPKR mutes channel voice. New beep volume in Settings. The SOS alarm stays loud.
+Off screen, the first talk press can take a moment longer.
+
+Also in 2.0.9: voice links again by itself after a short connection drop.

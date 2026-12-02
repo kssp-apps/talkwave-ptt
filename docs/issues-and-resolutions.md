@@ -188,6 +188,16 @@ Times are on one machine; real phones add audio hardware and network time.
 - **Verified locally:** forced blips during four setup steps: stuck for 45 s before, linked again in 5 s after. Hung steps on the answering side: stuck before, linked again in about 10 s after. 36 emulator regression checks.
 - **Not yet verified:** the S25 and iPad where it was seen (no logs from them, so the cause there is inferred), Safari.
 
+## Alarms skipped and Android Auto "on call" with the radio on (2 Dec 2026, 2.1.0)
+
+- **Symptom:** on a Galaxy Z Fold 8 and S25 Ultra, Samsung Clock skipped the morning alarm while the radio was on ("unable to play during call"). Android Auto showed an ongoing call and music would not play.
+- **Cause:** from 2.0.6 the app held call audio mode (`MODE_IN_COMMUNICATION`) the whole time the radio was on, including off screen.
+- **Fix (`CarVoice.java`, `AudioRoutePlugin.java`, `MainActivity.java`, `OfflineRadioPlugin.java`, `app.js`):** call mode is held only while the app is on screen, in nearby mode (its voice uses the call stream), and in Android Auto while voice flows. Off screen the phone returns to normal mode 1.5 s after leaving the app. Received voice is media audio, so listening is unaffected.
+- **Trade-off (accepted):** the first press after leaving the screen takes 290 to 360 ms instead of about 35 ms while the mic is set up again; later presses 33 to 38 ms. Off screen the phone's mic is used even with a Bluetooth headset. An alarm-time tracker was considered and rejected.
+- **Verified on the emulator:** normal mode off screen, call mode on screen, an alarm rang at full sound with the radio on, no added delay on screen. The emulator's Google Clock rings even in call mode, so it cannot reproduce the Samsung bug.
+- **Not yet verified:** Samsung Clock and Android Auto on a real phone, a Bluetooth headset off screen, nearby mode with an alarm.
+- **Rollback:** if it fails, rebuild 2.0.9's code (commit `6281e2a`) with a higher version code, since Play does not accept a lower one.
+
 ## Emulator closes during voice tests (30 Nov 2026)
 
 - **Cause:** the emulator's Mac audio driver deadlocks when mic and speaker start or stop together; its watchdog then ends it.
