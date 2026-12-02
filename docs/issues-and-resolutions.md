@@ -188,6 +188,18 @@ Times are on one machine; real phones add audio hardware and network time.
 - **Verified locally:** forced blips during four setup steps: stuck for 45 s before, linked again in 5 s after. Hung steps on the answering side: stuck before, linked again in about 10 s after. 36 emulator regression checks.
 - **Not yet verified:** the S25 and iPad where it was seen (no logs from them, so the cause there is inferred), Safari.
 
+## Headset voice, quiet beeps and faster first press (2 Dec 2026, 2.1.1)
+
+- **Asked:** beeps hurt in a headset; voice should play only in a connected headset, with a way to switch to the loudspeaker; the first talk press off screen was slow.
+- **Change (`AudioRoutePlugin.java`, `app.js`, `index.html`, `styles.css`):**
+  - Voice goes to Bluetooth first, then a wired headset, then the loudspeaker, unless the user picks Loudspeaker (speaker key tap, or Settings → Audio). A new headset resets the choice to Headset.
+  - Speaker key: tap switches headset/loudspeaker (mute/loudspeaker with no headset), long press mutes. Key and screen tag show a Bluetooth or headset symbol, or SPKR/MUTE.
+  - Beeps are capped at a low level while a headset is in use; the loudspeaker beep setting is kept.
+  - Off screen, the mic opens without echo cancellation, which skips a slow setup step.
+- **Measured (emulator, vs 2.1.0):** first press off screen 104 ms (208 ms); later presses about 52 ms; voice heard by the listener 178 ms on screen (183 ms), 161 ms off screen (120–204 ms); listener buffer 65–96 ms.
+- **Limit:** off screen the phone is in normal audio mode, so the Loudspeaker choice applies on screen only (call mode off screen is ruled out).
+- **Not yet verified:** real Bluetooth and wired headsets, Android 11 and older (speakerphone/SCO path).
+
 ## Alarms skipped and Android Auto "on call" with the radio on (2 Dec 2026, 2.1.0)
 
 - **Symptom:** on a Galaxy Z Fold 8 and S25 Ultra, Samsung Clock skipped the morning alarm while the radio was on ("unable to play during call"). Android Auto showed an ongoing call and music would not play.

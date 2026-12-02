@@ -1,6 +1,4 @@
-Talkwave 2.1.0
-Fixed: with the radio on, alarms could be skipped and Android Auto showed "on call" with no music. The phone now leaves call mode when Talkwave is off screen. You still hear channel voice the whole time; the first talk press off screen can take a moment longer.
+Talkwave 2.1.1
+New: with a Bluetooth or wired headset, voice plays only in the headset. Tap the speaker key to switch between headset and loudspeaker; long press mutes. The key and screen show a Bluetooth or headset symbol. Settings → Audio has the same choice.
 
-New: invite links open the app. Alone in a channel, the screen says so. The widget preview shows the right keys.
-
-Also: voice links again by itself after a short drop.
+Better: beeps are quiet in a headset. The first talk press off screen opens the mic faster.

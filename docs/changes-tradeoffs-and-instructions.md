@@ -1,0 +1,288 @@
+# Talkwave: changes, tradeoffs and instructions, 1.0 to now
+
+<!-- Copy of the Claude doc https://claude.ai/artifact/Prt31PWSe2SNVcpMDuYQX2, updated with it. Items that must stay out of the public docs are left out here. -->
+
+Dec 2, 2026 · @Phanee
+
+## Summary
+
+Talkwave went from the first web build on 27 Nov 2026 to Android 2.0.9 (code 26) and then 2.1.0 (code 27, 2 Dec 2026). 2.1.0 stops the phone holding call mode off screen, so Samsung Clock alarms ring and Android Auto plays music.
+
+- **Released to Play by you:** up to 2.0.8 (code 25) in Alpha; 2.0.9 (code 26) built and signed, upload is yours.
+- **Released and pushed:** 2.1.0 (code 27), commits b1f902a, d584ce1 and 93555d9 (invite links open the app, alone-in-channel display, widget preview). Files `Talkwave-PTT-2.1.0.aab` and `.apk`; the Play upload is yours. If it fails for many users, roll back by rebuilding 2.0.9's code as code 28 (Play won't accept a lower code).
+- **Not verified on a real phone:** Samsung Clock alarm, Android Auto music, Bluetooth headset mic when talking off screen. The emulator's Google Clock rings even in call mode, so it cannot reproduce the Samsung bug.
+- **Main tradeoff you accepted:** the first press after leaving the screen takes about 290–360 ms instead of about 35 ms.
+
+Covers the Codex chat (27–28 Nov), the earlier Claude chat (27 Nov–1 Dec) and this chat (1–2 Dec), checked against git history.
+
+## Instructions you gave
+
+Standing rules apply to every change. Requests are listed by chat, oldest first: Codex (27–28 Nov), the earlier Claude chat (27 Nov–1 Dec), then this chat (1–2 Dec).
+
+### Standing rules
+
+| Rule | How it is kept |
+| --- | --- |
+| No lag or delay: audio is real-time, nothing added to the talk or playback path | Every audio change measured against the previous build before commit |
+| Android voice never on the earpiece | Voice and beeps forced to the loudspeaker; nearby mode keeps call mode so it doesn't fall to the earpiece |
+| Commit, push or release only when you say so; you upload to Play yourself | 2.1.0 committed and pushed on your word (2 Dec) |
+| Push as `kssp-apps`, then switch back to `phaneeswark` | Done on every push |
+| Never type passwords, secrets or tokens; never use the service-role key | Test passwords kept in files, never shown in chat |
+| Show mockups first for UI ideas | Followed |
+| Voice is live only, never recorded | Followed |
+| Don't `pkill` or `-wipe-data` the emulator | Followed |
+| Radio remembers volume; never jumps to full at power on | Fixed in 2.0.8 |
+| No call mode off screen; no alarm tracker (2 Dec) | b1f902a; alarm tracker discarded |
+| No regression suite unless you say so; Claude may suggest it when really needed (2 Dec) | Suite paused since 2.1.0 |
+| Audio touched → quick audio test vs the previous version, delays noted; no audio change → no audio test; more delay than before → fix it (2 Dec) | Baseline is the 2.0.9 and earlier numbers already in Measurements (not re-measured). Same method each time: press to on air on and off screen, first press after leaving the screen, voice heard by a listener (test tone), listener buffer (real mic, Mac mic off), audio mode while talking. New column in Measurements per build |
+
+### Rules set in the earlier chats
+
+| Rule | Set |
+| --- | --- |
+| Zero cost: free-tier servers only | 27 Nov |
+| Real time: the other person hears you while you hold the key | 27 Nov |
+| Push-to-talk only, no text chat; match the reference chat's look | 27 Nov |
+| Never use the microphone while listening | 28 Nov |
+| Public site repo talkwave-site, private code repo talkwave, under kssp-apps | 27 Nov |
+| Side PTT sits exactly at the phone's volume key; left or right side selectable | 27 Nov |
+| Show changes first, build after your go-ahead | 28 Nov |
+| Symmetry everywhere; no cheap mistakes in layout | 28–29 Nov |
+| Web, Android and Swift apps stay in sync; no feature missed | 27–28 Nov |
+| Test end to end (emulators, web, security) before every release; nothing breaks | 28 Nov onward |
+| Minimal battery use without hurting function | 29–30 Nov |
+
+### Requests in the Codex chat (27–28 Nov)
+
+| Date | Your request | Outcome |
+| --- | --- | --- |
+| 27 Nov | Build a walkie-talkie from the reference chat, free-tier servers | First web build |
+| 27 Nov | Theme from the reference chat; test in emulator | Done |
+| 27 Nov | Bluetooth mesh for no network, test on two emulators | Nearby mode on a feature branch |
+| 28 Nov | NFC channel pairing, delete channel | Added (NFC later removed) |
+| 28 Nov | Settings: gear icon, collapsible, organized; beep and NFC inside | Settings page |
+| 28 Nov | Ask name on first open; remove users; lock channel | Added |
+| 28 Nov | No mic while listening | Enforced |
+| 28 Nov | Push the branch as kssp-apps; analyze your own commits | Done |
+| 28 Nov | Google branding and sign-in on Google Cloud; account icon top right; Google name syncs on web | Fixed |
+| 28 Nov | 1.3.3 broke Google and email login | Fixed |
+
+### Requests in the earlier Claude chat (27 Nov–1 Dec)
+
+| Date | Your request | Outcome |
+| --- | --- | --- |
+| 27 Nov | Android and iPhone apps; rebuild as pure push-to-talk | Done |
+| 27 Nov | Real time with zero cost; voice heard while holding | Cloudflare TURN on the free plan |
+| 27 Nov | Publish site and repos under kssp-apps; security audit; APK | Done |
+| 27 Nov | Web adapts to iPad, Mac, Windows; walkie-talkie icon | Done |
+| 27 Nov | PTT at the Fold's volume-down key; left/right choice; loudspeaker option | Done |
+| 27 Nov | Swift Mac, iPhone, iPad apps, no feature missed; DMG; download website | Done |
+| 27 Nov | Real walkie-talkie beeps, selectable | Done |
+| 27 Nov | Play Console app, store listing, video script, all countries | Done with you |
+| 28 Nov | Remember channels, backup file, channel lock | 1.2.0 |
+| 28 Nov | Desk console layout for wide screens; Cloudflare monitor | Done |
+| 28 Nov | Google sign-in; then MySplitIt-style sign-in; logo on Google page | 1.3.0–1.3.1 |
+| 28 Nov | Play build stuck at login; few accounts shown | Fixed (SHA-1, account list) |
+| 28 Nov | UI not smooth, mic opens on every press, beeps broken; more real time | 1.3.7 fix build |
+| 28 Nov | Web: delay opening mic and in transmission | Fixed |
+| 28 Nov | Intel Mac crash; Mac layout should match web | Fixed |
+| 28 Nov | Three or more members: someone can't transmit; test 3–4 emulators | Fixed (1.3.9) |
+| 28 Nov | Listen to several channels; CHNL redesign; lock option; edit channels with pencil | Done |
+| 28 Nov | Nicknames, talk/listen status; suggest advanced features; Phases 1–4 | 1.3.11 and 2.0 |
+| 29 Nov | Version 2.0; console swipe pages; member map circle | 2.0 |
+| 29 Nov | Android Auto always "on call"; announce talker; volume-down to talk | First Android Auto support (2.0.1) |
+| 29 Nov | Scan to join, drag to reorder, volume bar, remove spoken names | 2.0.1 |
+| 29 Nov | Direct call silent | Replaced by direct PTT (2.0.5) |
+| 29 Nov | Own name per channel, user menu redesign, backup save fix | 2.0.3 |
+| 29 Nov | Battery drain | Opus DTX (2.0.4) |
+| 29 Nov | Web console stuck on LINKING | Link signal ordering fixes |
+| 29 Nov | Branded verification email | Templates drafted; you set it aside |
+| 29–30 Nov | Lock screen widget, thin, power button, opacity | 2.0.6–2.0.7 |
+| 30 Nov | Phone always on call; analyze bugs and latency; settings breathable | No call mode while radio off (2.0.6) |
+| 30 Nov | PTT smooth, no lag, audio always live; minimal battery | Instant talk, one audio engine |
+| 30 Nov | APK won't install, same signing key | Fixed |
+| 30 Nov | Widget talk doesn't work; mic stays on after STOP | Fixed (2.0.7) |
+| 30 Nov | Mac app blank screens | Mac 2.0.7 runs the web app |
+| 30 Nov | Under-1-minute demo videos | Made |
+| 1 Dec | Widget voice on earpiece or silent; SPKR to SPKR/MUTE; always loud | 2.0.8 |
+
+### Requests in this chat (1–2 Dec)
+
+| Date | Your request | Outcome |
+| --- | --- | --- |
+| 1 Dec | Show recent changes in the emulator, demo | Shown |
+| 1 Dec | Reinstall, test only Power Tools and the widget | Tested; Power Tools tap delay fixed |
+| 1 Dec | Add channel members from local web and test | Done with 3 local web members |
+| 1 Dec | Crash-proof emulator, recent Android | New AVD Galaxy\_S25\_A17 (Android 17, `-audio none`) |
+| 1 Dec | Remember volume, not full at every power on | Fixed in 2.0.8 |
+| 1 Dec | Audit against Play build, Power Tools no impact, nothing breaks, speaker only, regression and latency, fix bugs, commit, Play release | 36/36 checks; 4 bugs fixed; committed 443d3f9 |
+| 1 Dec | Back button must not turn off the radio | Fixed (7fa62e7) |
+| 1 Dec | Volume slider = phone loudspeaker volume, not per channel | Fixed (7fa62e7) |
+| 1 Dec | No read-aloud names, remove from code | Removed (7fa62e7) |
+| 1 Dec | Commit and push; deploy to Play; show build in Finder | Pushed; 2.0.8 AAB in Finder; you uploaded it |
+| 1 Dec | Viral Shorts video; end-to-end demo; 9:16 version | 3 videos in `store/` |
+| 1 Dec | Web app stuck on LINKING | Fixed; 2.0.9 (6281e2a) |
+| 1 Dec | Commit and release, web too; release notes | Pushed, web live, notes given |
+| 1 Dec | Web Activity box cut off | Fixed (49577c3) |
+| 1 Dec | Mac app blocked by macOS | Explained; you chose to stay on the free Apple account |
+| 1 Dec | Update Mac app; Mac app unable to transmit | Updated to 2.0.9; transmit not reproduced, unresolved |
+| 1 Dec | Space bar repeat sound on Mac | Fixed (ec87543) |
+| 1 Dec | New DMG on the website | Uploaded (5cbfb3c) |
+| 1 Dec | Lightweight app on Android watch? | Answered; nothing built |
+| 2 Dec | Supabase: look up users and tables; unknown users; see passwords; delete anonymous users | Answered; nothing run |
+| 2 Dec | 1-minute cinematic video; scripted, humorous and comic-character videos | 5 videos in `store/`, not committed |
+| 2 Dec | Alarm skipped every morning; Android Auto shows "on call" | Fixed in b1f902a |
+| 2 Dec | Show in emulator; check what adds delay | Shown; measured |
+| 2 Dec | Check end to end before committing | Found and fixed 3 issues |
+| 2 Dec | Use another S25 emulator, only the Fold crashes | Clone AVD Galaxy\_S25\_A17\_B |
+| 2 Dec | Why is the first press 200–280 ms? | Mic reconfigures when the phone leaves call mode |
+| 2 Dec | Test the alarm and confirm | Alarm rang at full sound in normal mode (emulator) |
+| 2 Dec | No call mode off screen; first-press delay OK; no alarm tracker | Applied; committed b1f902a |
+| 2 Dec | Samsung One UI 9 emulator; check what's available | None exists; Samsung Remote Test Lab or Android Device Streaming |
+| 2 Dec | This document | This page; covers all three chats |
+| 2 Dec | Keep everything in this doc after any change; follow its guidelines | Saved as a standing rule |
+| 2 Dec | Can I always hear the other person? | Yes; voice is media audio, unaffected by call mode |
+| 2 Dec | Commit and release as 2.1.0; roll back if it fails for many users | 2.1.0 (code 27) built, committed d584ce1, pushed; Play upload is yours |
+| 2 Dec | Was it tested end to end before Play? | Not fully at first; full suite then run: 36/36, server 44/44 |
+| 2 Dec | Widget list preview shows two power buttons | Fixed in 2.1.0 |
+| 2 Dec | Alone in a channel: keep READY, say no one is there | Mockup shown; NO ONE ELSE HERE · TAP INVITE and ONLY YOU in 2.1.0 |
+| 2 Dec | Invite link: open app if installed, else Play after production; iPhone web | Built in 2.1.0; verification file online since 2 Dec |
+| 2 Dec | Put all in 2.1.0 | Rebuilt 2.1.0 (code 27), retested, pushed 93555d9 |
+| 2 Dec | Check if another app in the account uses app links; if not, create the repo | None did; created kssp-apps.github.io with assetlinks.json; other sites unaffected |
+| 2 Dec | Demo; sample link; link opened the web app on the phone | Demo verified on emulators; phone has an older version; you'll retest on 2.1.0 |
+| 2 Dec | 2.1.0 invite link (/join/) still opens the web app on the phone | Server side verified (link file and join page live). Waiting: app version on the phone and Open by default setting |
+| 2 Dec | Widget talk: delay after the mic opens; make voice seamless with no delay, within the rules; also improve the first press | Not reproduced on the emulator (off screen press to on air 35–85 ms, first 264 ms; voice heard 160–200 ms, same as 2.1.0). Built: echo cancellation off for off-screen mic opens (local, not committed). Waiting: Copy diagnostics from a real phone |
+| 2 Dec | On a wired or Bluetooth headset, beeps at the lowest level (ears hurt); loudspeaker setting stays as set | Built: beeps capped at 5% on a headset, slider unchanged (local, not committed) |
+| 2 Dec | With a headset, voice only in the headset, not the loudspeaker; option to choose headset or loudspeaker | Mockup shown (Settings → Audio choice, tap BT/HDST tag). Waiting for go-ahead and details on when it played out loud |
+| 2 Dec | SPKR key: tap switches BT (Bluetooth symbol) or HDST (headset symbol) ↔ SPKR when a headset is in; long press mutes; no regression run until the build | Built locally, not committed: key states and icons checked on the emulator with a simulated headset; native loudspeaker choice works only on screen (off screen voice stays in the headset, no call mode). Real headset untested |
+| 2 Dec | Symbols only on key and screen tag; SPKR on screen; add the Settings → Audio headset choice and beep note | Built locally, not committed: symbols on key and tag, SPKR/MUTE text when nothing is connected, Settings choice kept in sync with the key, beep note added. Checked on the emulator with a simulated headset |
+| 2 Dec | Headset default with priority BT → HDST → SPKR, unless switched | Built locally, not committed: Bluetooth first, then wired, then loudspeaker; tap steps BT → HDST (if both in) → SPKR; any new connection returns to the default. Checked on the emulator with simulated devices |
+
+## Versions: improvements, lag and tradeoffs
+
+Press-to-air fell from 5–6 s in 1.3.7 to about 10 ms warm, and has stayed at 2–30 ms since. Twice a change added lag and was caught: the 10-second idle detach (up to 667 ms) and direct talk cutting streams (about 465 ms), both fixed before 2.0.6. Figures are from the emulator, browsers and the local test server unless noted; real phones add roughly 50–150 ms of audio hardware on each side. Sources: git history, docs, the Codex chat (27–28 Nov) and the earlier Claude chat (27 Nov–1 Dec).
+
+| Version (code) | Date | Improvements | Lag and delay | Tradeoff |
+| --- | --- | --- | --- | --- |
+| First web build (Codex) | 27 Nov | Push-to-talk walkie-talkie on free-tier servers; web, Android, iOS; radio-style theme | Local press to heard 110 ms over 3 presses | Free tier only, as you asked |
+| Relay choice | 27 Nov | Cloudflare TURN added beside Supabase | Supabase-only relay 0.3–0.6 s vs Cloudflare 0.1–0.2 s | Supabase Free = 2 million messages a month (about 18 h of talk with 3 listeners); you chose Cloudflare |
+| Radio UI build | 27 Nov | Side PTT at the volume-down key, loudspeaker, iPad/Mac/Windows layout, Swift Mac/iPhone/iPad app, DMG, website | Not recorded | — |
+| 1.0.1 (2) | 27 Nov | First Play build, store listing | Not recorded | — |
+| 1.1.0 (3) | 27 Nov | Bluetooth/offline nearby mode (Codex branch), permission fixes | Nearby: 20 ms G.711 frames, up to 4 hops | Lower voice quality offline; mic never used while listening |
+| 1.2.0 (4) | 27 Nov | Remember name, channel backup file, server-enforced channel lock, delete users, settings page | Not recorded | — |
+| 1.3.0–1.3.4 | 27–28 Nov | Google sign-in on all apps, account deletion, MySplitIt-style sign-in, account section | Not recorded | Sign-in required; 1.3.3 broke Google and email login (fixed) |
+| 1.3.5–1.3.7 | 28 Nov | NFC pairing removed (didn't work), faster Google sign-in, Play sign-in fix | 1.3.7 from Play: mic reopened on every press, 5–6 s to air, beeps broken | NFC pairing dropped |
+| 1.3.7 fix build | 28 Nov | Mic kept muted (not closed) for 2 min, 10 ms Opus packets with FEC, high-priority sender | About 10 ms repeat presses, about 90 ms after the mic closed; web the same | Mic indicator stays on 2 min after a talk |
+| 1.3.8 | 28 Nov | Mic rewarmed after returning to the app, louder beeps, keep-awake audio, diagnostics | First press 321–387 ms, then about 0 ms | Keep-awake audio costs some battery |
+| 1.3.9 | 28 Nov | Shared Web Audio engine, talking heartbeat, listen to up to 5 channels, CHNL redesign | Voice 45–50 ms after press, 0 gaps; handover 34 ms; listened channel 52 ms; mid-join voice 244 ms; lost stop clears in 4 s (was 65 s) | Measured on the Mac, not phones |
+| 1.3.10 | 28 Nov | Single Google account request, recovery timer, channel edit pencil | Not recorded | — |
+| 1.3.11 (16) | 28 Nov | Phases 1–3: walkthrough, QR invites, SOS, Talk from notification, roles, mute, nicknames, direct calls | Notification Talk opened the mic in 192 ms in the background | Volume-key talk only while the app is open; SOS needs a 2 s hold |
+| 2.0 (17) | 29 Nov | Phase 4: link health, member map, dispatcher keys, beginner guide; radio-off call-mode leak fixed | Listener saw talking 173 ms after press; every press reached web in about 15 ms; warm mic 6–8 ms, first press 365 ms; link 3 ms, 0% loss | — |
+| 2.0.1 (18) | 29 Nov | Direct calls in USERS, volume bar, drag to reorder, scan to join, Android Auto announce, spoken names removed | First press 258 ms, later 5 ms | — |
+| 2.0.2 (19) | 29 Nov | Even tablet and unfolded console, grille symmetry, white line fixed | First press 139 ms, warm 22–26 ms (includes beep and screen update) | — |
+| 2.0.3 (20) | 29 Nov | Backup through Android's save screen, own name per channel, QR viewfinder | S25 log: mic opened in 160 ms; direct calls silent (fixed next) | — |
+| 2.0.4 (21) | 29 Nov | Battery: silence suppression (Opus DTX) | Press to heard 64–67 ms before, 63–65 ms after | Idle phone had sent about 75 packets/s for 9.5 h; now near zero |
+| 2.0.5 (22) | 29 Nov | Direct PTT replaces direct calls, priority over everything, hide option | Later found: direct talk cut everyone else's stream, adding about 465 ms to the next channel talk | Direct calls removed |
+| 2.0.6 (23) | 30 Nov | No call mode while radio off; Instant talk; widget; one audio engine instead of three; idle mic detached | Repeat presses 2–19 ms; first after radio on 17–40 ms; after 2 min idle 28 ms; browser to browser 21–39 ms; channel talk after direct talk 465 → 20 ms; press 10–12 s after last talk 667 → 30 ms | Battery on screen \~31% → \~13–19%; idle detach moved from 10 s to 2 min to avoid lag; call mode held while radio on (later caused the alarm bug) |
+| 2.0.7 (24) | 30 Nov | Google sign-in browser fallback (25 s timeout), widget power-on without opening the app, mic closes after STOP outside the app, thinner widget power key | Presses 3–15 ms; phone to member 322/415 ms median (emulator) | Each widget press reopens the mic, so the first widget press is slower |
+| Mac 2.0.7 | 30 Nov | Mac app runs the web app; blank screens fixed | Press to air 1–3 ms; listener buffer 40–80 ms | — |
+| 2.0.8 (25) | 30 Nov | Voice always on loudspeaker, SPKR mutes, beep volume (35% default), remembers volume, Back keeps radio on, volume bar = phone volume, read-aloud removed, radio-off crash fixed | Phone to member 394/419 ms vs 2.0.7 322/415 (within emulator noise); browser to browser 51–58 ms | Earpiece option removed; per-channel volume removed |
+| 2.0.9 (26) | 1 Dec | Voice links no longer stay on LINKING after a drop | Talk path unchanged. A/B medians: old 277–387 ms, new 266–650 ms (the 650 run likely overlapped a build; not rerun) | Back from a drop in 5–10 s instead of stuck |
+| Mac 2.0.9, web | 1 Dec | Activity box fills, Space-key alert sound fixed, new DMG | No audio change | Mac stays on the free Apple account, so macOS still warns at first open |
+| 2.1.0 (27) | 2 Dec | Off screen the phone leaves call mode: Samsung alarms ring, Android Auto plays music. Invite links open the app (join/ path); alone in a channel the display says NO ONE ELSE HERE · TAP INVITE and ONLY YOU; widget preview shows TALK | First press after leaving the screen 290–360 ms (was about 35 ms); later presses 33–38 ms vs 32 ms | Slower first press off screen, accepted by you. Invite links open the app only after the verification file is online; until then they open the web app. Phones without the app go to Play only when playStoreLive is switched on |
+
+Web and Mac changes in the same period (Activity box, Space-key sound, Mac 2.0.9 DMG) did not touch the audio path.
+
+## Tradeoffs of the alarm and Android Auto fix
+
+You chose normal mode off screen and accepted a slower first press; the alarm tracker and keeping call mode were rejected.
+
+| Option | Gain | Cost | Your decision |
+| --- | --- | --- | --- |
+| Keep call mode the whole time the radio is on (2.0.6–2.0.9) | Every press about 35 ms | Samsung Clock skips alarms; Android Auto shows "on call", no music | Rejected |
+| Switch to call mode at each press | Normal mode between presses | About 80 ms added to every press | Rejected (no lag rule) |
+| Alarm tracker: leave call mode around alarm times | Fast presses kept | Extra component, misses alarms it can't see | Rejected |
+| Call mode only on screen, in nearby mode, or while voice flows in the car (chosen) | Alarms ring, Android Auto plays music, no change on screen | First press after leaving the screen 290–360 ms | Accepted |
+| Keep call mode off screen when a Bluetooth headset is connected | Headset mic used off screen | Same alarm problem with a headset | Removed at your request; phone mic used off screen |
+| Nearby mode keeps call mode | Voice stays on the loudspeaker route it needs | Alarms may still be skipped while nearby mode is on | Kept (earpiece rule) |
+
+## Measurements: 2.0.9 vs 2.1.0
+
+On screen nothing changed; off screen only the first press is slower. Galaxy S25 emulator, Android 17, local test server.
+
+| Measure | 2.0.9 | 2.1.0 | Next build (local, 2 Dec) |
+| --- | --- | --- | --- |
+| Phone audio mode, app on screen | Call | Call | Call |
+| Phone audio mode, app off screen | Call | Normal | Normal, also while talking. Once took 8–14 s to leave call mode after leaving the app (another time under 2 s) |
+| Press to sending, on screen | about 32 ms | about 33–38 ms | 0–1 ms to on air in the app's own log (mic already open; not the same timing method as the older columns) |
+| First press after leaving the screen | about 35–40 ms | 290–360 ms | 104 ms (mic opened in 82 ms) |
+| Later presses off screen | about 32 ms | 33–38 ms | 34–55 ms |
+| Alarm while radio on, off screen (emulator Google Clock) | Rang | Rang at full sound | Not retested |
+| Samsung Clock alarm on a real phone | Skipped (your Fold 8 and S25 Ultra) | Not yet tested | Not yet tested |
+| Final 2.1.0 build, off screen press to on air (6 presses) | First 2.1.0 build: median 49 ms, first press 217 ms | Median 44 ms, first press 208 ms | Median 52 ms, first press 104 ms (7 presses) |
+| Regression suite (36 checks) and server tests | 36/36 (2.0.9) | 36/36 on the final build; server 44/44 | Not run yet (waiting for the release build) |
+| Voice heard by the other person, on screen (test tone, median) | Not measured | 183 ms | 178 ms |
+| Voice heard by the other person, off screen (test tone, median) | Not measured | 120 ms and 204 ms (two runs) | 161 ms (earlier runs 162–222 ms) |
+| Listener's buffer, real mic, on screen | Not measured | 85 ms | 65–74 ms |
+| Listener's buffer, real mic, off screen | Not measured | 55–64 ms | 70–96 ms |
+| Recheck, listener buffer off screen: the only audio change (echo cancellation off) switched on and off in turn, 3 rounds, same session | — | As 2.1.0 (echo cancellation on): 47–165 ms | Echo cancellation off: 54–171 ms. Same spread both ways; both drifted down over the session. No added delay from this change |
+
+## Bugs found during testing
+
+15 bugs were found and fixed before each commit, from 2.0.8 to b1f902a.
+
+| Version | Bug | Fix |
+| --- | --- | --- |
+| 2.0.8 | Turning the radio off crashed the app | Audio listeners removed through the same AudioManager that added them |
+| 2.0.8 | SOS alarm followed the beep volume | SOS plays at 70% for 5 s, then restores volume |
+| 2.0.8 | Nearby mode ignored mute and volume keys | Volume keys and mute wired to nearby audio |
+| 2.0.8 | Power Tools delayed the logo tap and could reconnect mid-talk | Tap handled immediately; no reconnect while talking |
+| 2.0.8 | Nearby member list arrived as text (also in 2.0.7) | Sent as a list |
+| 2.0.8 | Phantom channel after Esc in CHNL (also in 2.0.7) | Dialog result reset |
+| 2.0.8 | Volume forced to full at power on | Removed; volume remembered |
+| 2.0.9 | Voice links stuck on LINKING forever after a drop | Stalled link steps abandoned when a link closes; link rebuilt |
+| Web | Activity list cut off in the third box | Box fills its height; shows 30 entries |
+| Mac | Holding Space sounded the system alert repeatedly | Key repeats handled in the app |
+| Mac | First build carried a debug signing flag | Re-signed without it |
+| b1f902a | Switching to call mode at the press added about 80 ms | Mode never switched at the press |
+| b1f902a | Nearby mode would have played on the earpiece | Nearby mode keeps call mode |
+| b1f902a | Phone stuck in call mode off screen, every press about 220 ms | Off-screen check runs whatever mode the phone reports |
+| b1f902a test | Alarm test used the wrong user field | Corrected the test |
+| 2.1.0 test | Widget checks failed: the emulator had no widget on its home screen | Widget added; both checks pass (test setup, not an app bug) |
+| 2.1.0 test | "Maximum call stack size exceeded" page errors in 2 of 7 runs | Not reproduced in the last 3 runs with stack capture; source unknown, watching |
+| 2.1.0 | Widget preview showed a power icon and OPEN on the right key | Starting layout shows the dimmed mic and TALK |
+| 2.1.0 build | Lint stopped the release build (UseAppTint) | android:tint is right for widgets; check suppressed on that line |
+
+## Files changed in 2.1.0 (b1f902a, d584ce1)
+
+| File | Change |
+| --- | --- |
+| `CarVoice.java` | Tracks on screen, talking, voice on and nearby; decides when call mode may be held; leaves call mode 1.5 s after it is no longer needed |
+| `AudioRoutePlugin.java` | Sets call mode only when allowed; off-screen check runs whatever mode the phone reports |
+| `MainActivity.java` | Tells CarVoice when the app comes on screen and leaves it |
+| `OfflineRadioPlugin.java` | Tells CarVoice when nearby mode uses the call stream |
+| `app.js` | Sends voice on and talking state to Android |
+| `index.html` | Build version stamp |
+| AndroidManifest.xml, MainActivity.java, AudioRoutePlugin.java | Claim invite links (join/ only) and hand them to the app |
+| join/index.html, config.js, package.json | Join page routes Android to Play (playStoreLive) or the web app |
+| app.js | Invite links use join/; alone-in-channel text; joins from links |
+| widget\_radio.xml | Preview and starting look show TALK |
+| android/app-links/assetlinks.json | Verification file (Play and upload keys), copy of the live one in kssp-apps.github.io |
+
+## Open items
+
+| Item | Owner | State |
+| --- | --- | --- |
+| Test Samsung Clock alarm and Android Auto on a real Samsung phone | You sign in to Samsung Remote Test Lab or Android Device Streaming; I run the test | Waiting |
+| Upload 2.1.0 to Play, test on real phones, roll back to 2.0.9 code (as code 28) if it fails for many users | You decide | Built and pushed; upload is yours |
+| Upload 2.0.9 (code 26) to Play | You | Built and signed |
+| Mac app unable to transmit | Both | Not reproduced |
+| Member map list wraps one word per line on phones | — | Not fixed |
+| Download page still lists Android 2.0.7 (README now says 2.1.0) | — | Not updated |
+| Bluetooth headset mic off screen, Android versions other than 17 | — | Not tested |
+| Videos in `store/`, Supabase email templates | You decide | Not committed |
+| Test emulator Galaxy\_S25\_A17\_B and local test account | You decide | Still present |
+| Publish assetlinks.json in a new public repo kssp-apps.github.io, with the Play app-signing SHA-256 | Claude, with your OK | Done 2 Dec: repo created, Play key C6:2D:17… and upload key added; Google's verifier confirms |
+| Turn on playStoreLive at production | You decide | Off |
+| Intermittent stack-overflow page error seen in testing | Claude | Not reproduced since; watching |
+| Test invite link on your phone once 2.1.0 arrives from Play (2.0.9 opens the web app, as expected) | You | Waiting for 2.1.0 |

@@ -98,7 +98,7 @@ public class AudioRoutePlugin extends Plugin {
     }
 
     // Puts voice on the headset when one is connected, otherwise on the loudspeaker.
-    // Returns the route: "bluetooth", "headset", "speaker" or "car".
+    // Returns what is connected: "bluetooth", "bluetooth-wired" (both), "headset" (wired), "speaker" or "car".
     // A Bluetooth headset is used for both voice out and its microphone whenever one is connected.
     // Only changes what is wrong: re-setting the same device makes the phone re-route audio for nothing.
     static String apply(Context context) {
@@ -123,7 +123,11 @@ public class AudioRoutePlugin extends Plugin {
                 else if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || type == AudioDeviceInfo.TYPE_USB_HEADSET) wired = device;
                 else if (type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) speaker = device;
             }
-            AudioDeviceInfo target = bluetooth != null ? bluetooth : wired != null ? wired : speaker;
+            // Bluetooth first, then a wired headset, then the loudspeaker, unless another was chosen on the SPKR key.
+            String out = voiceOut(context);
+            AudioDeviceInfo target = "speaker".equals(out) && speaker != null ? speaker
+                    : "wired".equals(out) && wired != null ? wired
+                    : bluetooth != null ? bluetooth : wired != null ? wired : speaker;
             if (live && target != null) {
                 AudioDeviceInfo current = audio.getCommunicationDevice();
                 boolean wrong = current == null || current.getId() != target.getId();
@@ -136,7 +140,7 @@ public class AudioRoutePlugin extends Plugin {
                     audio.setCommunicationDevice(target);
                 }
             }
-            return bluetooth != null ? "bluetooth" : wired != null ? "headset" : "speaker";
+            return bluetooth != null ? (wired != null ? "bluetooth-wired" : "bluetooth") : wired != null ? "headset" : "speaker";
         }
         // Android 11 and older
         boolean bluetoothAvailable = false;
@@ -144,6 +148,11 @@ public class AudioRoutePlugin extends Plugin {
             if (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) bluetoothAvailable = true;
         }
         if (!live) return bluetoothAvailable ? "bluetooth" : headsetConnected(audio) ? "headset" : "speaker";
+        if ("speaker".equals(voiceOut(context))) {
+            if (audio.isBluetoothScoOn()) { audio.setBluetoothScoOn(false); audio.stopBluetoothSco(); }
+            if (!audio.isSpeakerphoneOn()) audio.setSpeakerphoneOn(true);
+            return bluetoothAvailable ? "bluetooth" : headsetConnected(audio) ? "headset" : "speaker";
+        }
         if (bluetoothAvailable) {
             audio.setSpeakerphoneOn(false);
             if (!audio.isBluetoothScoOn()) { audio.startBluetoothSco(); audio.setBluetoothScoOn(true); }
@@ -169,6 +178,22 @@ public class AudioRoutePlugin extends Plugin {
         getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("pttKey", key).apply();
         JSObject result = new JSObject();
         result.put("key", key);
+        call.resolve(result);
+    }
+
+    /** SPKR key with a headset in: "headset" (default: Bluetooth, else wired), "wired" or "speaker". */
+    static String voiceOut(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("voiceOut", "headset");
+    }
+
+    @PluginMethod
+    public void setVoiceOut(PluginCall call) {
+        String asked = call.getString("out");
+        String out = "speaker".equals(asked) || "wired".equals(asked) ? asked : "headset";
+        getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("voiceOut", out).apply();
+        if (radioOn) rerouteSoon(getContext());
+        JSObject result = new JSObject();
+        result.put("out", out);
         call.resolve(result);
     }
 

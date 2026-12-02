@@ -986,9 +986,26 @@ function soundSteps(kind) {
 }
 let noiseBuffer = null;
 // Settings → Audio → Beep volume, 0 to 1 (default 35%). Voice has its own volume bar.
-function beepVolume() {
+// On a wired or Bluetooth headset beeps go right into the ear: there they play at most HEADSET_BEEP_MAX, whatever
+// the slider says (the slider is for the loudspeaker). Voice is not affected.
+const HEADSET_BEEP_MAX = 0.05;
+let voiceRoute = "speaker"; // what is connected: speaker, headset, bluetooth or car (Android tells us)
+const headsetIn = () => voiceRoute === "bluetooth" || voiceRoute === "headset";
+// SPKR key with a headset in: "headset" (default) or "speaker" (voice on the loudspeaker anyway).
+let wiredToo = false; // a wired headset is also in while Bluetooth is connected
+const voiceOut = () => ({ speaker: "speaker", wired: "wired" })[localStorage.getItem("talkwave-voice-out")] || "headset";
+const onHeadset = () => headsetIn() && voiceOut() !== "speaker";
+// Which headset voice is in: Bluetooth first, then wired, unless wired was picked on the key.
+const onWired = () => voiceRoute === "headset" || (wiredToo && voiceOut() === "wired");
+// Android reports "bluetooth-wired" when both are in.
+function takeRoute(route) { wiredToo = route === "bluetooth-wired"; return wiredToo ? "bluetooth" : route; }
+function beepSetting() {
   const value = Number(localStorage.getItem("talkwave-beep-volume") ?? 35);
   return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) / 100 : 0.35;
+}
+function beepVolume() {
+  const set = beepSetting();
+  return onHeadset() ? Math.min(set, HEADSET_BEEP_MAX) : set;
 }
 function beep(kind, force = false) {
   if (!state.beeps && !force) return;
@@ -1053,14 +1070,18 @@ async function getMic() {
   if (!micPromise) { micAsked = performance.now(); dlog(`mic opening (stream ${state.stream ? "not live" : "none"})`); }
   if (micPromise) return micPromise;
   const gen = micGen;
-  const opening = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, latency: 0 } })
+  // Android off screen (widget or notification Talk): no echo cancellation. Push to talk is one way at a time,
+  // and without it the phone can skip its slower call-style mic path (normal audio mode off screen).
+  // Noise reduction and level stay on. On screen and on the web it stays on.
+  const echoCancellation = !(audioRoute && document.hidden);
+  const opening = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation, noiseSuppression: true, autoGainControl: true, channelCount: 1, latency: 0 } })
     .then(async (stream) => {
       if (gen !== micGen) { // closed while it was still opening (app left the screen, radio off)
         stream.getTracks().forEach((t) => t.stop());
         dlog("mic closed: released while opening");
         throw new DOMException("Microphone released while opening", "AbortError");
       }
-      dlog(`mic opened in ${Math.round(performance.now() - micAsked)}ms`);
+      dlog(`mic opened in ${Math.round(performance.now() - micAsked)}ms${echoCancellation ? "" : " (no echo cancel)"}`);
       state.stream = stream;
       ensureVoiceRoute(); // opening the mic can move call audio to the earpiece
       // First time the mic is allowed: restart the radio service with microphone rights, so Talk works in the background.
@@ -2314,7 +2335,7 @@ function backupData() {
     name: state.name, channels: state.channels,
     lastChannel: localStorage.getItem("talkwave-last-channel") || state.current?.code || null,
     beeps: state.beeps,
-    beepVolume: Math.round(beepVolume() * 100),
+    beepVolume: Math.round(beepSetting() * 100),
   };
 }
 function scheduleBackup() {
@@ -2663,7 +2684,7 @@ $("#delete-account").addEventListener("click", async () => {
 /* ---------- beep volume (Settings → Audio) ---------- */
 {
   const slider = $("#beep-volume"), label = $("#beep-volume-value");
-  const show = () => { slider.value = String(Math.round(beepVolume() * 100)); label.textContent = `${slider.value}%`; };
+  const show = () => { slider.value = String(Math.round(beepSetting() * 100)); label.textContent = `${slider.value}%`; };
   show();
   slider.addEventListener("input", () => { label.textContent = `${slider.value}%`; });
   slider.addEventListener("change", () => { localStorage.setItem("talkwave-beep-volume", slider.value); show(); beep("start", true); });
@@ -2671,15 +2692,42 @@ $("#delete-account").addEventListener("click", async () => {
 
 /* ---------- speaker on / mute (all platforms) ---------- */
 // Voice always plays out loud: on a connected headset, otherwise on the loudspeaker (the Android app never uses
-// the earpiece). The SPKR key only mutes or unmutes the channel voice.
-let voiceRoute = "speaker";
+// the earpiece). The SPKR key: see speakerKey below.
+const BT_ICON = '<svg class="route-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const HEADSET_ICON = '<svg class="route-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="3" y="14" width="4.5" height="7" rx="1.5" fill="currentColor"/><rect x="16.5" y="14" width="4.5" height="7" rx="1.5" fill="currentColor"/></svg>';
+function speakerKeyState() { return speakerMuted() ? "mute" : onHeadset() ? "hdst" : "spkr"; }
 function showSpeaker() {
-  const on = !speakerMuted();
-  $("#route-tag").textContent = !on ? "MUTE" : { bluetooth: "BT", headset: "HDST" }[voiceRoute] || "SPK";
+  const now = speakerKeyState();
+  const tag = $("#route-tag");
+  if (now === "hdst") { tag.innerHTML = onWired() ? HEADSET_ICON : BT_ICON; tag.setAttribute("aria-label", onWired() ? "Headset" : "Bluetooth"); }
+  else { tag.textContent = now === "mute" ? "MUTE" : "SPKR"; tag.removeAttribute("aria-label"); }
   const key = $("#speaker-toggle");
-  key.setAttribute("aria-checked", String(on));
-  key.setAttribute("aria-label", on ? "Mute channel voice" : "Turn speaker on");
-  key.textContent = on ? "SPKR" : "MUTE";
+  key.setAttribute("aria-checked", String(now !== "mute"));
+  const next = now === "hdst" ? (wiredToo && !onWired() ? "Play in the wired headset" : "Play on the loudspeaker") : now === "spkr" ? (headsetIn() ? "Play in the headset" : "Mute channel voice") : "Unmute channel voice";
+  key.setAttribute("aria-label", now === "hdst" ? `${onWired() ? "Headset" : "Bluetooth"}: ${next.toLowerCase()}` : next);
+  if (now === "hdst") key.innerHTML = onWired() ? HEADSET_ICON : BT_ICON; // symbol only; the label names it
+  else key.textContent = now === "spkr" ? "SPKR" : "MUTE";
+}
+function setVoiceOut(out) {
+  localStorage.setItem("talkwave-voice-out", out);
+  audioRoute?.setVoiceOut?.({ out })?.catch?.(() => {});
+  showVoiceOut();
+}
+// Settings → Audio: the same choice as the SPKR key (Android app only: the web can't pick the output).
+function showVoiceOut() {
+  document.querySelectorAll("#voice-out-row [data-out]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.out === (voiceOut() === "speaker" ? "speaker" : "headset"))));
+}
+if (audioRoute) {
+  $("#voice-out-row").hidden = false;
+  $("#voice-out-note").hidden = false;
+  document.querySelectorAll("#voice-out-row [data-out]").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.out === (voiceOut() === "speaker" ? "speaker" : "headset")) return;
+    setVoiceOut(b.dataset.out);
+    applySpeaker();
+    ensureVoiceRoute();
+    beep("key");
+  }));
+  showVoiceOut();
 }
 function applySpeaker() {
   backend?.setOutputMuted?.(speakerMuted());
@@ -2689,19 +2737,34 @@ function applySpeaker() {
   syncWidget();
 }
 applySpeaker();
-$("#speaker-toggle").addEventListener("click", () => {
-  const on = speakerMuted();
-  localStorage.setItem("talkwave-speaker", on ? "on" : "off");
+// Tap: with a headset in, BT (or HDST) ↔ SPKR; without one, SPKR ↔ MUTE. Long press: mute or unmute.
+function speakerKey(action) {
+  const now = speakerKeyState();
+  if (action === "mute") localStorage.setItem("talkwave-speaker", now === "mute" ? "on" : "off");
+  else if (now === "mute") localStorage.setItem("talkwave-speaker", "on");
+  // With a headset in, a tap steps BT → wired headset (if both are in) → SPKR → back to the first.
+  else if (headsetIn()) setVoiceOut(now === "spkr" ? "headset" : wiredToo && !onWired() ? "wired" : "speaker");
+  else localStorage.setItem("talkwave-speaker", "off");
   applySpeaker();
   backend?.resumeAudio?.();
   ensureVoiceRoute();
   beep("key");
-  notify(on ? "Speaker on." : "Channel voice muted. Tap MUTE to hear it again.");
-});
+  const after = speakerKeyState();
+  notify(after === "hdst" ? (onWired() ? "Playing in the headset." : "Playing on Bluetooth.") : after === "spkr" ? (headsetIn() ? "Playing on the loudspeaker, headset stays connected." : "Speaker on.") : "Channel voice muted. Tap or long-press MUTE to hear it again.");
+}
+{
+  const key = $("#speaker-toggle");
+  let timer = null, longDone = false;
+  key.addEventListener("pointerdown", () => { longDone = false; clearTimeout(timer); timer = setTimeout(() => { longDone = true; buzz(30); speakerKey("mute"); }, 600); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((e) => key.addEventListener(e, () => clearTimeout(timer)));
+  key.addEventListener("contextmenu", (e) => e.preventDefault());
+  key.addEventListener("click", () => { if (longDone) { longDone = false; return; } speakerKey("tap"); });
+}
 // Android: the web view moves call audio whenever the mic opens or closes. Ask the app to check that voice
 // is still on the loudspeaker (or headset). Answers at once; nothing on the talk path waits for it.
 function ensureVoiceRoute() { if (state.power) audioRoute?.ensureRoute?.().catch?.(() => {}); }
-audioRoute?.getRoute?.().then(({ route }) => { voiceRoute = route; showSpeaker(); }).catch?.(() => {});
+audioRoute?.setVoiceOut?.({ out: voiceOut() })?.catch?.(() => {}); // the app's own choice, before the first route check
+audioRoute?.getRoute?.().then(({ route }) => { voiceRoute = takeRoute(route); showSpeaker(); }).catch?.(() => {});
 // Back on screen (for example opened from the widget): make sure channel voice is playing, and out loud.
 document.addEventListener("visibilitychange", () => {
   if (document.hidden || !state.power || !state.setupComplete) return;
@@ -2722,9 +2785,11 @@ window.addEventListener("audioroutechange", (event) => {
   const route = event.route || event.detail?.route;
   if (!route) return;
   if (route !== lastRoute) dlog(`audio route ${route}`);
-  voiceRoute = route;
+  voiceRoute = takeRoute(route);
+  // A headset just connected: use it (Bluetooth first). A wired pick ends when the wired headset is unplugged.
+  if (lastRoute && lastRoute !== route && headsetIn() && voiceOut() !== "headset") setVoiceOut("headset");
   showSpeaker();
-  if (lastRoute && route !== lastRoute && route !== "car" && lastRoute !== "car") notify(route === "bluetooth" ? "Bluetooth headset connected." : lastRoute === "bluetooth" ? "Bluetooth headset disconnected." : route === "headset" ? "Headset connected." : "Playing on the loudspeaker.");
+  if (lastRoute && route !== lastRoute && route !== "car" && lastRoute !== "car") notify(route.startsWith("bluetooth") && !(lastRoute || "").startsWith("bluetooth") ? "Bluetooth headset connected." : lastRoute.startsWith("bluetooth") && !route.startsWith("bluetooth") ? "Bluetooth headset disconnected." : route === "bluetooth-wired" ? "Headset connected. Bluetooth stays first; tap the key to switch." : lastRoute === "bluetooth-wired" && route === "bluetooth" ? "Headset unplugged." : route === "headset" ? "Headset connected." : "Playing on the loudspeaker.");
   lastRoute = route;
 });
 
