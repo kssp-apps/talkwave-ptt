@@ -8,7 +8,7 @@ Dec 2, 2026 · @Phanee
 
 Talkwave went from the first web build on 27 Nov 2026 to Android 2.0.9 (code 26) and then 2.1.0 (code 27, 2 Dec 2026). 2.1.0 stops the phone holding call mode off screen, so Samsung Clock alarms ring and Android Auto plays music.
 
-2.1.1 (code 28, 2 Dec 2026) adds headset voice: Bluetooth first, then wired, then the loudspeaker, with a speaker-key and Settings choice. It also makes headset beeps quiet and the first press off screen faster (104 ms, was 208 ms). Built, signed and committed (f4bca6f, 6e0d2b8); not pushed; the Play upload is yours.
+2.1.1 (code 28, 2 Dec 2026) adds headset voice: Bluetooth first, then wired, then the loudspeaker, with a speaker-key and Settings choice. It also makes headset beeps quiet and the first press off screen faster (104 ms, was 208 ms). Built, signed and committed (f4bca6f, 6e0d2b8) and pushed; uploaded to Play on 2 Dec, in review.
 
 - **Released to Play by you:** up to 2.0.8 (code 25) in Alpha; 2.0.9 (code 26) built and signed, upload is yours.
 - **Released and pushed:** 2.1.0 (code 27), commits b1f902a, d584ce1 and 93555d9 (invite links open the app, alone-in-channel display, widget preview). Files `Talkwave-PTT-2.1.0.aab` and `.apk`; the Play upload is yours. If it fails for many users, roll back by rebuilding 2.0.9's code as code 28 (Play won't accept a lower code).
@@ -28,7 +28,7 @@ Standing rules apply to every change. Requests are listed by chat, oldest first:
 | No lag or delay: audio is real-time, nothing added to the talk or playback path | Every audio change measured against the previous build before commit |
 | Android voice never on the earpiece | Voice and beeps forced to the loudspeaker; nearby mode keeps call mode so it doesn't fall to the earpiece |
 | Commit, push or release only when you say so; you upload to Play yourself | 2.1.0 committed and pushed on your word (2 Dec) |
-| Push as `kssp-apps`, then switch back to `phaneeswark` | Done on every push |
+| Push as `kssp-apps`; GitHub stays on kssp-apps (set 2 Dec); no switching back to `phaneeswark` | Active account is kssp-apps |
 | Never type passwords, secrets or tokens; never use the service-role key | Test passwords kept in files, never shown in chat |
 | Show mockups first for UI ideas | Followed |
 | Voice is live only, never recorded | Followed |
@@ -159,7 +159,7 @@ Standing rules apply to every change. Requests are listed by chat, oldest first:
 | 2 Dec | SPKR key: tap switches BT (Bluetooth symbol) or HDST (headset symbol) ↔ SPKR when a headset is in; long press mutes; no regression run until the build | Built locally, not committed: key states and icons checked on the emulator with a simulated headset; native loudspeaker choice works only on screen (off screen voice stays in the headset, no call mode). Real headset untested |
 | 2 Dec | Symbols only on key and screen tag; SPKR on screen; add the Settings → Audio headset choice and beep note | Built locally, not committed: symbols on key and tag, SPKR/MUTE text when nothing is connected, Settings choice kept in sync with the key, beep note added. Checked on the emulator with a simulated headset |
 | 2 Dec | Headset default with priority BT → HDST → SPKR, unless switched | Built locally, not committed: Bluetooth first, then wired, then loudspeaker; tap steps BT → HDST (if both in) → SPKR; any new connection returns to the default. Checked on the emulator with simulated devices |
-| 2 Dec | Commit and prepare for Play release | 2.1.1 (code 28) built and signed with the upload key, live Supabase checked. Commits f4bca6f (email templates) and 6e0d2b8 (2.1.1). Not pushed; upload is yours. No regression run, per your rule. |
+| 2 Dec | Commit and prepare for Play release | 2.1.1 (code 28) built and signed with the upload key, live Supabase checked. Commits f4bca6f (email templates) and 6e0d2b8 (2.1.1), pushed as kssp-apps. Upload is yours. No regression run, per your rule. |
 
 ## Versions: improvements, lag and tradeoffs
 
@@ -290,4 +290,4 @@ On screen nothing changed; off screen only the first press is slower. Galaxy S25
 | Turn on playStoreLive at production | You decide | Off |
 | Intermittent stack-overflow page error seen in testing | Claude | Not reproduced since; watching |
 | Test invite link on your phone once 2.1.0 arrives from Play (2.0.9 opens the web app, as expected) | You | Waiting for 2.1.0 |
-| Upload 2.1.1 (code 28) to Play (Talkwave-PTT-2.1.1.aab); push the commits | You (upload); Claude pushes on your OK | Built, signed, committed; not pushed |
+| Upload 2.1.1 (code 28) to Play (Talkwave-PTT-2.1.1.aab); push the commits | You (upload); Claude pushes on your OK | Uploaded by you 2 Dec; in Play review |
