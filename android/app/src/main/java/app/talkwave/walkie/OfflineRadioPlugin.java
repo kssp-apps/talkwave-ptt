@@ -158,6 +158,7 @@ public class OfflineRadioPlugin extends Plugin {
     // Nearby voice plays as call audio, internet voice as media audio: the volume keys follow the one in use.
     private void volumeKeys(int stream) {
         AudioRoutePlugin.volumeStream = stream;
+        CarVoice.setNearby(getContext(), stream == android.media.AudioManager.STREAM_VOICE_CALL);
         if (getActivity() != null) getActivity().runOnUiThread(() -> { if (getActivity() != null) getActivity().setVolumeControlStream(stream); });
     }
 

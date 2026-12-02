@@ -189,6 +189,7 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         if (mediaSession != null) mediaSession.setActive(AudioRoutePlugin.radioOn);
+        CarVoice.setBackground(this, false); // on screen: Instant talk audio again
         applyRoute();
         TalkwaveWidget.refresh(this); // the microphone permission may have changed
         String pending = TalkwaveService.pendingChannel;
@@ -214,6 +215,7 @@ public class MainActivity extends BridgeActivity {
     public void onStop() {
         super.onStop();
         keepRadioRunning();
+        CarVoice.setBackground(this, true); // off screen: leave call mode so alarms and car music work
     }
 
     @Override

@@ -2058,17 +2058,21 @@ window.addEventListener("notiftalk", () => {
 });
 // ‹ › on the widget: previous / next channel (not while talking).
 for (const [event, delta] of [["widgetprev", -1], ["widgetnext", 1]]) window.addEventListener(event, () => { if (state.setupComplete && state.power && state.mode === "idle") stepChannel(delta); });
-/* ---------- Android Auto: call audio only while voice flows ---------- */
+/* ---------- Android: call audio only while it is needed ---------- */
+// Call audio mode makes the phone act as if on a call (alarms only beep quietly, Android Auto shows "on call").
+// The phone side keeps it on screen for Instant talk, and off screen or in the car only while voice flows.
 let inCar = false;
-let lastCarVoice = false;
+let lastCarVoice = "";
 window.addEventListener("caron", () => { inCar = true; dlog("Android Auto connected"); if (state.mode === "idle") releaseMicLater(); });
 window.addEventListener("caroff", () => { inCar = false; dlog("Android Auto disconnected"); warmMic("left the car"); });
 function syncCarVoice() {
-  const on = state.mode !== "idle" || state.talkers.size > 0;
-  if (on === lastCarVoice) return;
-  lastCarVoice = on;
-  if (!inCar) return; // phone only: audio path untouched, no extra work per press
-  audioRoute?.voiceActive?.({ on }).catch?.(() => {});
+  const talking = state.mode !== "idle";
+  const on = talking || state.talkers.size > 0;
+  const now = `${on}/${talking}`;
+  if (now === lastCarVoice) return;
+  lastCarVoice = now;
+  // One message on each change, answered at once; nothing on the voice path waits for it.
+  audioRoute?.voiceActive?.({ on, talking }).catch?.(() => {});
 }
 let lastNotifTalk = null;
 function syncNotificationTalk() {

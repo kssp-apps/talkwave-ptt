@@ -107,9 +107,14 @@ public class AudioRoutePlugin extends Plugin {
         if (CarVoice.idleInCar()) return "car"; // call audio only while voice is flowing
         // Radio off: only report where voice would play. Call mode here would make the phone act as if on a call.
         // A real phone call (or ringing) owns the audio: leave it alone, the watcher re-routes when it ends.
+        if (radioOn) CarVoice.settleLater(context); // off screen: back to normal mode once voice stops
         int mode = audio.getMode();
         boolean live = radioOn && (mode == AudioManager.MODE_NORMAL || mode == AudioManager.MODE_IN_COMMUNICATION);
-        if (live && mode == AudioManager.MODE_NORMAL) audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
+        // Off screen: stay in normal mode (alarms ring, the car shows no call) and only report the route.
+        // Checked whatever the mode reads now: just after leaving call mode the phone can still report it, and
+        // setting a call route then would hold the phone in call audio and slow every later mic open.
+        if (live && CarVoice.quietInBackground(audio)) live = false;
+        else if (live && mode == AudioManager.MODE_NORMAL) audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             AudioDeviceInfo bluetooth = null, wired = null, speaker = null;
             for (AudioDeviceInfo device : audio.getAvailableCommunicationDevices()) {
@@ -297,10 +302,10 @@ public class AudioRoutePlugin extends Plugin {
         call.resolve(result);
     }
 
-    // Android Auto: someone started or stopped talking.
+    // Someone started or stopped talking (on), or you did (talking). Decides when call audio mode is needed.
     @PluginMethod
     public void voiceActive(PluginCall call) {
-        CarVoice.voiceActive(getContext(), Boolean.TRUE.equals(call.getBoolean("on", false)));
+        CarVoice.voiceActive(getContext(), Boolean.TRUE.equals(call.getBoolean("on", false)), Boolean.TRUE.equals(call.getBoolean("talking", false)));
         JSObject result = new JSObject();
         result.put("car", CarVoice.car());
         call.resolve(result);
