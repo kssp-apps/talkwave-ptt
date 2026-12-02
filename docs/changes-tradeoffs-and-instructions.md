@@ -8,6 +8,8 @@ Dec 2, 2026 · @Phanee
 
 Talkwave went from the first web build on 27 Nov 2026 to Android 2.0.9 (code 26) and then 2.1.0 (code 27, 2 Dec 2026). 2.1.0 stops the phone holding call mode off screen, so Samsung Clock alarms ring and Android Auto plays music.
 
+2.1.1 (code 28, 2 Dec 2026) adds headset voice: Bluetooth first, then wired, then the loudspeaker, with a speaker-key and Settings choice. It also makes headset beeps quiet and the first press off screen faster (104 ms, was 208 ms). Built, signed and committed (f4bca6f, 6e0d2b8); not pushed; the Play upload is yours.
+
 - **Released to Play by you:** up to 2.0.8 (code 25) in Alpha; 2.0.9 (code 26) built and signed, upload is yours.
 - **Released and pushed:** 2.1.0 (code 27), commits b1f902a, d584ce1 and 93555d9 (invite links open the app, alone-in-channel display, widget preview). Files `Talkwave-PTT-2.1.0.aab` and `.apk`; the Play upload is yours. If it fails for many users, roll back by rebuilding 2.0.9's code as code 28 (Play won't accept a lower code).
 - **Not verified on a real phone:** Samsung Clock alarm, Android Auto music, Bluetooth headset mic when talking off screen. The emulator's Google Clock rings even in call mode, so it cannot reproduce the Samsung bug.
@@ -157,6 +159,7 @@ Standing rules apply to every change. Requests are listed by chat, oldest first:
 | 2 Dec | SPKR key: tap switches BT (Bluetooth symbol) or HDST (headset symbol) ↔ SPKR when a headset is in; long press mutes; no regression run until the build | Built locally, not committed: key states and icons checked on the emulator with a simulated headset; native loudspeaker choice works only on screen (off screen voice stays in the headset, no call mode). Real headset untested |
 | 2 Dec | Symbols only on key and screen tag; SPKR on screen; add the Settings → Audio headset choice and beep note | Built locally, not committed: symbols on key and tag, SPKR/MUTE text when nothing is connected, Settings choice kept in sync with the key, beep note added. Checked on the emulator with a simulated headset |
 | 2 Dec | Headset default with priority BT → HDST → SPKR, unless switched | Built locally, not committed: Bluetooth first, then wired, then loudspeaker; tap steps BT → HDST (if both in) → SPKR; any new connection returns to the default. Checked on the emulator with simulated devices |
+| 2 Dec | Commit and prepare for Play release | 2.1.1 (code 28) built and signed with the upload key, live Supabase checked. Commits f4bca6f (email templates) and 6e0d2b8 (2.1.1). Not pushed; upload is yours. No regression run, per your rule. |
 
 ## Versions: improvements, lag and tradeoffs
 
@@ -190,6 +193,7 @@ Press-to-air fell from 5–6 s in 1.3.7 to about 10 ms warm, and has stayed at 2
 | 2.0.9 (26) | 1 Dec | Voice links no longer stay on LINKING after a drop | Talk path unchanged. A/B medians: old 277–387 ms, new 266–650 ms (the 650 run likely overlapped a build; not rerun) | Back from a drop in 5–10 s instead of stuck |
 | Mac 2.0.9, web | 1 Dec | Activity box fills, Space-key alert sound fixed, new DMG | No audio change | Mac stays on the free Apple account, so macOS still warns at first open |
 | 2.1.0 (27) | 2 Dec | Off screen the phone leaves call mode: Samsung alarms ring, Android Auto plays music. Invite links open the app (join/ path); alone in a channel the display says NO ONE ELSE HERE · TAP INVITE and ONLY YOU; widget preview shows TALK | First press after leaving the screen 290–360 ms (was about 35 ms); later presses 33–38 ms vs 32 ms | Slower first press off screen, accepted by you. Invite links open the app only after the verification file is online; until then they open the web app. Phones without the app go to Play only when playStoreLive is switched on |
+| 2.1.1 (28) | 2 Dec | Voice plays only in a connected headset (BT → wired → SPKR unless switched); speaker key shows BT/headset symbols, tap switches, long press mutes; screen tag shows the symbol or SPKR; Settings → Audio Headset/Loudspeaker; headset beeps capped low; off-screen mic opens without echo cancellation | First press off screen 104 ms (2.1.0: 208 ms); later presses about 52 ms; voice heard 178 ms on screen (183), 161 ms off screen (120–204); listener buffer 65–96 ms | Off screen the Loudspeaker choice can't apply (normal audio mode, no call mode off screen). No echo cancellation off screen. Not yet tried on real headsets or Android 11 and older |
 
 Web and Mac changes in the same period (Activity box, Space-key sound, Mac 2.0.9 DMG) did not touch the audio path.
 
@@ -274,15 +278,16 @@ On screen nothing changed; off screen only the first press is slower. Galaxy S25
 | Item | Owner | State |
 | --- | --- | --- |
 | Test Samsung Clock alarm and Android Auto on a real Samsung phone | You sign in to Samsung Remote Test Lab or Android Device Streaming; I run the test | Waiting |
-| Upload 2.1.0 to Play, test on real phones, roll back to 2.0.9 code (as code 28) if it fails for many users | You decide | Built and pushed; upload is yours |
+| Upload 2.1.0 to Play, test on real phones, roll back to 2.0.9 code (as code 29) if it fails for many users | You decide | Built and pushed; upload is yours |
 | Upload 2.0.9 (code 26) to Play | You | Built and signed |
 | Mac app unable to transmit | Both | Not reproduced |
 | Member map list wraps one word per line on phones | — | Not fixed |
 | Download page still lists Android 2.0.7 (README now says 2.1.0) | — | Not updated |
 | Bluetooth headset mic off screen, Android versions other than 17 | — | Not tested |
-| Videos in `store/`, Supabase email templates | You decide | Not committed |
+| Videos in `store/` (email templates committed in f4bca6f) | You decide | Not committed |
 | Test emulator Galaxy\_S25\_A17\_B and local test account | You decide | Still present |
 | Publish assetlinks.json in a new public repo kssp-apps.github.io, with the Play app-signing SHA-256 | Claude, with your OK | Done 2 Dec: repo created, Play key C6:2D:17… and upload key added; Google's verifier confirms |
 | Turn on playStoreLive at production | You decide | Off |
 | Intermittent stack-overflow page error seen in testing | Claude | Not reproduced since; watching |
 | Test invite link on your phone once 2.1.0 arrives from Play (2.0.9 opens the web app, as expected) | You | Waiting for 2.1.0 |
+| Upload 2.1.1 (code 28) to Play (Talkwave-PTT-2.1.1.aab); push the commits | You (upload); Claude pushes on your OK | Built, signed, committed; not pushed |
