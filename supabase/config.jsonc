@@ -282,7 +282,11 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
+      // Branded Talkwave-PTT emails (also paste these into the live project: Auth → Emails → Templates).
+      "template": {
+        "confirmation": { "subject": "Confirm your Talkwave-PTT account", "content_path": "./supabase/templates/confirmation.html" },
+        "recovery": { "subject": "Reset your Talkwave-PTT password", "content_path": "./supabase/templates/recovery.html" }
+      },
       // "template": {
       //   "invite": {
       //     "subject": "You have been invited",
