@@ -188,6 +188,14 @@ Times are on one machine; real phones add audio hardware and network time.
 - **Verified locally:** forced blips during four setup steps: stuck for 45 s before, linked again in 5 s after. Hung steps on the answering side: stuck before, linked again in about 10 s after. 36 emulator regression checks.
 - **Not yet verified:** the S25 and iPad where it was seen (no logs from them, so the cause there is inferred), Safari.
 
+## Beeps still loud in a headset (2 Dec 2026, 2.1.2)
+
+- **Seen:** on your phone with 2.1.1, receiving beeps in the headset were still very loud.
+- **Likely cause:** 2.1.1 only lowered beeps when Android listed the headset as a call device. Earbuds that Android lists only as media devices were treated as the loudspeaker, so beeps played at full level.
+- **Fix (`app.js`, `AudioRoutePlugin.java`, `index.html`):** no beeps at all while a Bluetooth or wired headset is in (also off screen with SPKR picked, since sound goes to the headset then). The route report now also counts media-only Bluetooth earbuds and hearing aids as a headset; routing is unchanged. The SOS alarm still sounds.
+- **Measured (emulator, vs 2.1.1):** first press off screen 70 ms (104 ms), later presses median 48 ms (52 ms), voice heard 183 ms on screen (178 ms), 159 ms off screen (161 ms).
+- **Not yet verified:** a real headset.
+
 ## Headset voice, quiet beeps and faster first press (2 Dec 2026, 2.1.1)
 
 - **Asked:** beeps hurt in a headset; voice should play only in a connected headset, with a way to switch to the loudspeaker; the first talk press off screen was slow.

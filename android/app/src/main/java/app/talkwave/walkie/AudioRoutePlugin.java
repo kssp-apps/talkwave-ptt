@@ -140,7 +140,17 @@ public class AudioRoutePlugin extends Plugin {
                     audio.setCommunicationDevice(target);
                 }
             }
-            return bluetooth != null ? (wired != null ? "bluetooth-wired" : "bluetooth") : wired != null ? "headset" : "speaker";
+            // Report what is in the ear even if it can't be a call device (media-only Bluetooth earbuds, hearing
+            // aids): the app then leaves out beeps. Routing above is unchanged.
+            boolean btOut = bluetooth != null, wiredOut = wired != null;
+            for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                int type = device.getType();
+                if (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                        || type == AudioDeviceInfo.TYPE_HEARING_AID) btOut = true;
+                else if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                        || type == AudioDeviceInfo.TYPE_USB_HEADSET) wiredOut = true;
+            }
+            return btOut ? (wiredOut ? "bluetooth-wired" : "bluetooth") : wiredOut ? "headset" : "speaker";
         }
         // Android 11 and older
         boolean bluetoothAvailable = false;

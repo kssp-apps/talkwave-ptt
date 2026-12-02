@@ -1,4 +1,4 @@
-Talkwave 2.1.1
-New: with a Bluetooth or wired headset, voice plays only in the headset. Tap the speaker key to switch between headset and loudspeaker; long press mutes. The key and screen show a Bluetooth or headset symbol. Settings → Audio has the same choice.
+Talkwave 2.1.2
+Fixed: beeps were too loud in a headset. With a Bluetooth or wired headset there are now no beeps, only voice. Beeps come back on the loudspeaker.
 
-Better: beeps are quiet in a headset. The first talk press off screen opens the mic faster.
+Also: more Bluetooth earbuds are recognised as a headset.

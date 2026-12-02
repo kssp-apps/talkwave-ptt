@@ -10,6 +10,8 @@ Talkwave went from the first web build on 27 Nov 2026 to Android 2.0.9 (code 26)
 
 2.1.1 (code 28, 2 Dec 2026) adds headset voice: Bluetooth first, then wired, then the loudspeaker, with a speaker-key and Settings choice. It also makes headset beeps quiet and the first press off screen faster (104 ms, was 208 ms). Built, signed and committed (f4bca6f, 6e0d2b8) and pushed; uploaded to Play on 2 Dec, in review.
 
+2.1.2 (code 29, 2 Dec 2026) removes beeps entirely while a headset is in, only voice plays there, and counts media-only Bluetooth earbuds as a headset. Built, signed and pushed; the Play upload is yours.
+
 - **Released to Play by you:** up to 2.0.8 (code 25) in Alpha; 2.0.9 (code 26) built and signed, upload is yours.
 - **Released and pushed:** 2.1.0 (code 27), commits b1f902a, d584ce1 and 93555d9 (invite links open the app, alone-in-channel display, widget preview). Files `Talkwave-PTT-2.1.0.aab` and `.apk`; the Play upload is yours. If it fails for many users, roll back by rebuilding 2.0.9's code as code 28 (Play won't accept a lower code).
 - **Not verified on a real phone:** Samsung Clock alarm, Android Auto music, Bluetooth headset mic when talking off screen. The emulator's Google Clock rings even in call mode, so it cannot reproduce the Samsung bug.
@@ -160,6 +162,7 @@ Standing rules apply to every change. Requests are listed by chat, oldest first:
 | 2 Dec | Symbols only on key and screen tag; SPKR on screen; add the Settings → Audio headset choice and beep note | Built locally, not committed: symbols on key and tag, SPKR/MUTE text when nothing is connected, Settings choice kept in sync with the key, beep note added. Checked on the emulator with a simulated headset |
 | 2 Dec | Headset default with priority BT → HDST → SPKR, unless switched | Built locally, not committed: Bluetooth first, then wired, then loudspeaker; tap steps BT → HDST (if both in) → SPKR; any new connection returns to the default. Checked on the emulator with simulated devices |
 | 2 Dec | Commit and prepare for Play release | 2.1.1 (code 28) built and signed with the upload key, live Supabase checked. Commits f4bca6f (email templates) and 6e0d2b8 (2.1.1), pushed as kssp-apps. Upload is yours. No regression run, per your rule. |
+| 2 Dec | Receiving beeps on the headset are still too loud; no beeps on a headset, only voice | Released as 2.1.2 (code 29), built, signed and pushed: no beeps at all while a Bluetooth or wired headset is in (also off screen with SPKR picked, since sound goes to the headset then); beeps return on the loudspeaker. Android now also counts media-only Bluetooth earbuds and hearing aids as a headset. SOS alarm still sounds. Quick audio test: no added delay. |
 
 ## Versions: improvements, lag and tradeoffs
 
@@ -194,6 +197,7 @@ Press-to-air fell from 5–6 s in 1.3.7 to about 10 ms warm, and has stayed at 2
 | Mac 2.0.9, web | 1 Dec | Activity box fills, Space-key alert sound fixed, new DMG | No audio change | Mac stays on the free Apple account, so macOS still warns at first open |
 | 2.1.0 (27) | 2 Dec | Off screen the phone leaves call mode: Samsung alarms ring, Android Auto plays music. Invite links open the app (join/ path); alone in a channel the display says NO ONE ELSE HERE · TAP INVITE and ONLY YOU; widget preview shows TALK | First press after leaving the screen 290–360 ms (was about 35 ms); later presses 33–38 ms vs 32 ms | Slower first press off screen, accepted by you. Invite links open the app only after the verification file is online; until then they open the web app. Phones without the app go to Play only when playStoreLive is switched on |
 | 2.1.1 (28) | 2 Dec | Voice plays only in a connected headset (BT → wired → SPKR unless switched); speaker key shows BT/headset symbols, tap switches, long press mutes; screen tag shows the symbol or SPKR; Settings → Audio Headset/Loudspeaker; headset beeps capped low; off-screen mic opens without echo cancellation | First press off screen 104 ms (2.1.0: 208 ms); later presses about 52 ms; voice heard 178 ms on screen (183), 161 ms off screen (120–204); listener buffer 65–96 ms | Off screen the Loudspeaker choice can't apply (normal audio mode, no call mode off screen). No echo cancellation off screen. Not yet tried on real headsets or Android 11 and older |
+| 2.1.2 (29) | 2 Dec | No beeps at all on a Bluetooth or wired headset (also off screen with SPKR picked); media-only Bluetooth earbuds and hearing aids now count as a headset | First press off screen 70 ms (2.1.1: 104 ms); later presses median 48 ms (52); voice heard 183 ms on screen (178), 159 ms off screen (161) | No audio cue for incoming voice in a headset (voice itself is the cue). SOS alarm still sounds. Not yet tried on a real headset |
 
 Web and Mac changes in the same period (Activity box, Space-key sound, Mac 2.0.9 DMG) did not touch the audio path.
 
@@ -214,22 +218,22 @@ You chose normal mode off screen and accepted a slower first press; the alarm tr
 
 On screen nothing changed; off screen only the first press is slower. Galaxy S25 emulator, Android 17, local test server.
 
-| Measure | 2.0.9 | 2.1.0 | Next build (local, 2 Dec) |
-| --- | --- | --- | --- |
-| Phone audio mode, app on screen | Call | Call | Call |
-| Phone audio mode, app off screen | Call | Normal | Normal, also while talking. Once took 8–14 s to leave call mode after leaving the app (another time under 2 s) |
-| Press to sending, on screen | about 32 ms | about 33–38 ms | 0–1 ms to on air in the app's own log (mic already open; not the same timing method as the older columns) |
-| First press after leaving the screen | about 35–40 ms | 290–360 ms | 104 ms (mic opened in 82 ms) |
-| Later presses off screen | about 32 ms | 33–38 ms | 34–55 ms |
-| Alarm while radio on, off screen (emulator Google Clock) | Rang | Rang at full sound | Not retested |
-| Samsung Clock alarm on a real phone | Skipped (your Fold 8 and S25 Ultra) | Not yet tested | Not yet tested |
-| Final 2.1.0 build, off screen press to on air (6 presses) | First 2.1.0 build: median 49 ms, first press 217 ms | Median 44 ms, first press 208 ms | Median 52 ms, first press 104 ms (7 presses) |
-| Regression suite (36 checks) and server tests | 36/36 (2.0.9) | 36/36 on the final build; server 44/44 | Not run yet (waiting for the release build) |
-| Voice heard by the other person, on screen (test tone, median) | Not measured | 183 ms | 178 ms |
-| Voice heard by the other person, off screen (test tone, median) | Not measured | 120 ms and 204 ms (two runs) | 161 ms (earlier runs 162–222 ms) |
-| Listener's buffer, real mic, on screen | Not measured | 85 ms | 65–74 ms |
-| Listener's buffer, real mic, off screen | Not measured | 55–64 ms | 70–96 ms |
-| Recheck, listener buffer off screen: the only audio change (echo cancellation off) switched on and off in turn, 3 rounds, same session | — | As 2.1.0 (echo cancellation on): 47–165 ms | Echo cancellation off: 54–171 ms. Same spread both ways; both drifted down over the session. No added delay from this change |
+| Measure | 2.0.9 | 2.1.0 | 2.1.1 (2 Dec) | 2.1.2 (2 Dec): no beeps on a headset |
+| --- | --- | --- | --- | --- |
+| Phone audio mode, app on screen | Call | Call | Call | Call |
+| Phone audio mode, app off screen | Call | Normal | Normal, also while talking. Once took 8–14 s to leave call mode after leaving the app (another time under 2 s) | Not rechecked (no change to modes) |
+| Press to sending, on screen | about 32 ms | about 33–38 ms | 0–1 ms to on air in the app's own log (mic already open; not the same timing method as the older columns) | Not rechecked |
+| First press after leaving the screen | about 35–40 ms | 290–360 ms | 104 ms (mic opened in 82 ms) | 70 ms (mic opened in 56 ms) |
+| Later presses off screen | about 32 ms | 33–38 ms | 34–55 ms | 41–55 ms, median 48 ms |
+| Alarm while radio on, off screen (emulator Google Clock) | Rang | Rang at full sound | Not retested | Not retested |
+| Samsung Clock alarm on a real phone | Skipped (your Fold 8 and S25 Ultra) | Not yet tested | Not yet tested | Not yet tested |
+| Final 2.1.0 build, off screen press to on air (6 presses) | First 2.1.0 build: median 49 ms, first press 217 ms | Median 44 ms, first press 208 ms | Median 52 ms, first press 104 ms (7 presses) | Median 48 ms, first press 70 ms (7 presses) |
+| Regression suite (36 checks) and server tests | 36/36 (2.0.9) | 36/36 on the final build; server 44/44 | Not run yet (waiting for the release build) | Not run (your rule) |
+| Voice heard by the other person, on screen (test tone, median) | Not measured | 183 ms | 178 ms | 183 ms |
+| Voice heard by the other person, off screen (test tone, median) | Not measured | 120 ms and 204 ms (two runs) | 161 ms (earlier runs 162–222 ms) | 159 ms |
+| Listener's buffer, real mic, on screen | Not measured | 85 ms | 65–74 ms | Not rechecked (voice path unchanged) |
+| Listener's buffer, real mic, off screen | Not measured | 55–64 ms | 70–96 ms | Not rechecked (voice path unchanged) |
+| Recheck, listener buffer off screen: the only audio change (echo cancellation off) switched on and off in turn, 3 rounds, same session | — | As 2.1.0 (echo cancellation on): 47–165 ms | Echo cancellation off: 54–171 ms. Same spread both ways; both drifted down over the session. No added delay from this change | — |
 
 ## Bugs found during testing
 
@@ -278,7 +282,7 @@ On screen nothing changed; off screen only the first press is slower. Galaxy S25
 | Item | Owner | State |
 | --- | --- | --- |
 | Test Samsung Clock alarm and Android Auto on a real Samsung phone | You sign in to Samsung Remote Test Lab or Android Device Streaming; I run the test | Waiting |
-| Upload 2.1.0 to Play, test on real phones, roll back to 2.0.9 code (as code 29) if it fails for many users | You decide | Built and pushed; upload is yours |
+| Upload 2.1.0 to Play, test on real phones, roll back to 2.0.9 code (as code 30) if it fails for many users | You decide | Built and pushed; upload is yours |
 | Upload 2.0.9 (code 26) to Play | You | Built and signed |
 | Mac app unable to transmit | Both | Not reproduced |
 | Member map list wraps one word per line on phones | — | Not fixed |
@@ -291,3 +295,4 @@ On screen nothing changed; off screen only the first press is slower. Galaxy S25
 | Intermittent stack-overflow page error seen in testing | Claude | Not reproduced since; watching |
 | Test invite link on your phone once 2.1.0 arrives from Play (2.0.9 opens the web app, as expected) | You | Waiting for 2.1.0 |
 | Upload 2.1.1 (code 28) to Play (Talkwave-PTT-2.1.1.aab); push the commits | You (upload); Claude pushes on your OK | Uploaded by you 2 Dec; in Play review |
+| Upload 2.1.2 (code 29) to Play (Talkwave-PTT-2.1.2.aab) | You | Built, signed, pushed; upload is yours |

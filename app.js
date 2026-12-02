@@ -986,9 +986,9 @@ function soundSteps(kind) {
 }
 let noiseBuffer = null;
 // Settings → Audio → Beep volume, 0 to 1 (default 35%). Voice has its own volume bar.
-// On a wired or Bluetooth headset beeps go right into the ear: there they play at most HEADSET_BEEP_MAX, whatever
-// the slider says (the slider is for the loudspeaker). Voice is not affected.
-const HEADSET_BEEP_MAX = 0.05;
+// On a wired or Bluetooth headset there are no beeps at all: only voice plays in the ear. Beeps come back when the
+// headset is unplugged, or on screen with the SPKR choice (voice on the loudspeaker). Off screen the phone stays in
+// normal audio mode, so sound goes to the headset whatever the choice: no beeps then either. SOS alarm still sounds.
 let voiceRoute = "speaker"; // what is connected: speaker, headset, bluetooth or car (Android tells us)
 const headsetIn = () => voiceRoute === "bluetooth" || voiceRoute === "headset";
 // SPKR key with a headset in: "headset" (default) or "speaker" (voice on the loudspeaker anyway).
@@ -999,13 +999,13 @@ const onHeadset = () => headsetIn() && voiceOut() !== "speaker";
 const onWired = () => voiceRoute === "headset" || (wiredToo && voiceOut() === "wired");
 // Android reports "bluetooth-wired" when both are in.
 function takeRoute(route) { wiredToo = route === "bluetooth-wired"; return wiredToo ? "bluetooth" : route; }
+const beepsInEar = () => headsetIn() && (voiceOut() !== "speaker" || document.hidden);
 function beepSetting() {
   const value = Number(localStorage.getItem("talkwave-beep-volume") ?? 35);
   return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) / 100 : 0.35;
 }
 function beepVolume() {
-  const set = beepSetting();
-  return onHeadset() ? Math.min(set, HEADSET_BEEP_MAX) : set;
+  return beepsInEar() ? 0 : beepSetting();
 }
 function beep(kind, force = false) {
   if (!state.beeps && !force) return;
