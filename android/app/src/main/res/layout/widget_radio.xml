@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Talkwave-PTT radio widget, thin 4x1 strip: power key, two-line LCD with channel keys, talk key.
      Equal 6dp padding on every side and between the two halves; both halves are the same height. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/w_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -72,9 +72,10 @@
         android:layout_height="match_parent"
         android:gravity="center"
         android:orientation="vertical">
-        <ImageView android:id="@+id/w_icon" android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_w_power" android:contentDescription="@null" />
+        <ImageView android:id="@+id/w_icon" android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_w_mic" android:tint="#6f757a" android:contentDescription="@null" tools:ignore="UseAppTint" />
+        <!-- Starting look, also the preview in the widget list: the radio-off TALK key (mic, dimmed), as TalkwaveWidget draws it. -->
         <TextView android:id="@+id/w_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
-            android:textStyle="bold" android:textSize="12sp" android:letterSpacing="0.06" android:maxLines="1" android:textColor="#e8ebe6" android:text="OPEN" />
+            android:textStyle="bold" android:textSize="12sp" android:letterSpacing="0.06" android:maxLines="1" android:textColor="#6f757a" android:text="TALK" />
     </LinearLayout>
     </FrameLayout>
 </LinearLayout>

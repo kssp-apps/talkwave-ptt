@@ -196,6 +196,7 @@ Times are on one machine; real phones add audio hardware and network time.
 - **Trade-off (accepted):** the first press after leaving the screen takes 290 to 360 ms instead of about 35 ms while the mic is set up again; later presses 33 to 38 ms. Off screen the phone's mic is used even with a Bluetooth headset. An alarm-time tracker was considered and rejected.
 - **Verified on the emulator:** normal mode off screen, call mode on screen, an alarm rang at full sound with the radio on, no added delay on screen. The emulator's Google Clock rings even in call mode, so it cannot reproduce the Samsung bug.
 - **Not yet verified:** Samsung Clock and Android Auto on a real phone, a Bluetooth headset off screen, nearby mode with an alarm.
+- **Also in 2.1.0:** invite links open the Android app when it is installed (see release-process.md, "Invite links that open the app"); alone in a channel the display shows **NO ONE ELSE HERE · TAP INVITE** and **ONLY YOU** (app and widget); the widget's starting look (also its preview in the widget list) shows the TALK key instead of a second power key.
 - **Rollback:** if it fails, rebuild 2.0.9's code (commit `6281e2a`) with a higher version code, since Play does not accept a lower one.
 
 ## Emulator closes during voice tests (30 Nov 2026)

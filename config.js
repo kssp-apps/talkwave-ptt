@@ -6,4 +6,7 @@ window.TALKWAVE_CONFIG = Object.freeze({
   displayName: "Guest",
   // Public web address of this app (e.g. https://talkwave.pages.dev). Used for invite links.
   publicUrl: "https://kssp-apps.github.io/talkwave-ptt/",
+  // Invite links on Android phones without the app: false = open the web app; true = open Google Play.
+  // Turn on when Talkwave-PTT is in production on Play (closed testing links only work for testers).
+  playStoreLive: false,
 });

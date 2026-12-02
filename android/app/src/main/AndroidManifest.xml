@@ -32,6 +32,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="app.talkwave.walkie" android:host="auth-callback" />
             </intent-filter>
+            <!-- Invite links open the app (verified app link: needs https://kssp-apps.github.io/.well-known/assetlinks.json).
+                 Only join/ is claimed, so the website and download page still open in the browser. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="kssp-apps.github.io" android:pathPrefix="/talkwave-ptt/join" />
+            </intent-filter>
 
         </activity>
 

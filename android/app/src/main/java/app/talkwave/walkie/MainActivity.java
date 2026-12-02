@@ -57,6 +57,7 @@ public class MainActivity extends BridgeActivity {
         handler.post(carPoll);
         handleAuthIntent(getIntent());
         handleWidgetIntent(getIntent());
+        handleJoinIntent(getIntent());
         // Android 13+: allow the "Talkwave-PTT is on" notification.
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 42);
@@ -136,6 +137,20 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         handleAuthIntent(intent);
         handleWidgetIntent(intent);
+        handleJoinIntent(intent);
+    }
+
+    /** Invite link (https://kssp-apps.github.io/talkwave-ptt/join/?join=CODE&name=NAME) opened in the app.
+     *  Kept until the app takes it: at start (cold start, maybe before sign-in) or on the "talkwavejoin" event. */
+    static volatile String pendingJoinUrl = null;
+
+    private void handleJoinIntent(android.content.Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        android.net.Uri uri = intent.getData();
+        if (!"https".equals(uri.getScheme()) || uri.getPath() == null || !uri.getPath().startsWith("/talkwave-ptt/join")) return;
+        pendingJoinUrl = uri.toString();
+        intent.setData(null); // a later resume or rotation must not join again
+        notifyApp("talkwavejoin");
     }
 
     /** Power key on the widget while the radio was off: open the app and switch the radio on. */

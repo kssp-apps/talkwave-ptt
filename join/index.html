@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Join a channel · TALKWAVE-PTT</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #151615; color: #e8ebe6;
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: center; }
+  main { padding: 24px; max-width: 360px; }
+  a { color: #f08a3c; }
+</style>
+<script src="../config.js"></script>
+</head>
+<body>
+<main>
+  <p>Opening your invite…</p>
+  <p><a id="web" href="../">Continue in the browser</a></p>
+</main>
+<script>
+  // Invite links land here: https://kssp-apps.github.io/talkwave-ptt/join/?join=CODE&name=NAME
+  // Android phones with the app never load this page: the app claims join/ (verified app link) and opens it.
+  // Android without the app: Google Play once the app is public (playStoreLive), otherwise the web app.
+  // iPhone, iPad and computers: the web app.
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var web = new URL("../", location.href);
+    ["join", "name"].forEach(function (k) { if (q.get(k)) web.searchParams.set(k, q.get(k)); });
+    document.getElementById("web").href = web.href;
+    var cfg = window.TALKWAVE_CONFIG || {};
+    var android = /Android/i.test(navigator.userAgent);
+    if (android && cfg.playStoreLive) {
+      location.replace("https://play.google.com/store/apps/details?id=app.talkwave.walkie");
+    } else {
+      location.replace(web.href);
+    }
+  })();
+</script>
+</body>
+</html>

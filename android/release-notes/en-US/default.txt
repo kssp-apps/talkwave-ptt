@@ -1,6 +1,6 @@
 Talkwave 2.1.0
-Fixed: with the radio on, morning alarms could be skipped and Android Auto showed "on call" with no music. The phone now leaves call mode when Talkwave is off screen, so alarms ring and car music plays. You still hear channel voice the whole time.
+Fixed: with the radio on, alarms could be skipped and Android Auto showed "on call" with no music. The phone now leaves call mode when Talkwave is off screen. You still hear channel voice the whole time; the first talk press off screen can take a moment longer.
 
-Off screen, the first talk press can take a moment longer.
+New: invite links open the app. Alone in a channel, the screen says so. The widget preview shows the right keys.
 
-Also in 2.0.9: voice links again by itself after a short connection drop.
+Also: voice links again by itself after a short drop.

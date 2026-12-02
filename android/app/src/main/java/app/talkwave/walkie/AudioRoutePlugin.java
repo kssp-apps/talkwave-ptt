@@ -202,6 +202,16 @@ public class AudioRoutePlugin extends Plugin {
         call.resolve(result);
     }
 
+    // Invite link the app was opened with (see MainActivity.handleJoinIntent); taken once.
+    @PluginMethod
+    public void takeJoinLink(PluginCall call) {
+        JSObject result = new JSObject();
+        String url = MainActivity.pendingJoinUrl;
+        MainActivity.pendingJoinUrl = null;
+        if (url != null) result.put("url", url);
+        call.resolve(result);
+    }
+
     // Home / lock screen widget: what the radio display shows right now.
     @PluginMethod
     public void widget(PluginCall call) {

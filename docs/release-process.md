@@ -33,6 +33,13 @@ Check the bundle points at the live project:
 5. On the internal track: **Promote release → Closed testing → Closed testing - Alpha**, check rollout 100%, Next → Save.
 6. **Publishing overview → Submit changes for review → Send changes for review.** Quick checks take up to 14 minutes; reviews usually take up to 7 days.
 
+## Invite links that open the app
+
+- Invites are `https://kssp-apps.github.io/talkwave-ptt/join/?join=CODE&name=NAME`. The Android app claims only `/talkwave-ptt/join` (verified app link, `AndroidManifest.xml`), so the site and download page still open in the browser.
+- Verification needs `https://kssp-apps.github.io/.well-known/assetlinks.json` (the user-site repo `kssp-apps.github.io`, with `.nojekyll`). The file is kept in `android/app-links/assetlinks.json`; it must list the **Play app-signing** SHA-256 (Play Console → Test and release → App integrity) and the upload key SHA-256 (sideloaded APKs).
+- Check on a phone: `adb shell pm get-app-links app.talkwave.walkie` should say `verified`; `adb shell pm verify-app-links --re-verify app.talkwave.walkie` asks again.
+- Phones without the app open `join/index.html`: Android goes to Google Play when `playStoreLive: true` in `config.js` (turn on at production), otherwise to the web app; iPhone, iPad and computers always get the web app.
+
 ## Google sign-in fingerprints
 
 Every signing certificate that installs the app needs an Android OAuth client (package `app.talkwave.walkie`) in Google Cloud project `talkwave-ptt`:

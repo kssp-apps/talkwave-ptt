@@ -812,6 +812,11 @@ function renderDeskMap() {
 setInterval(renderDeskMap, 4000);
 // Android home / lock screen widget: send the display state when it changes.
 let lastWidget = "";
+// Online and linked, but nobody else is in the channel: READY stays, and the display says so (2.1.0).
+function aloneInChannel() {
+  return !state.offlineMode && state.power && Boolean(backend?.configured() && backend.isConnected()) && state.members.length <= 1;
+}
+
 function syncWidget() {
   if (!audioRoute?.widget) return;
   const index = state.channels.findIndex((c) => c.code === state.current?.code);
@@ -828,7 +833,7 @@ function syncWidget() {
     ch: `CH ${String(Math.max(0, index) + 1).padStart(2, "0")}`,
     main: mode === "busy" ? `RX ◂ ${String(nickFor(first[0], first[1].name)).toUpperCase()}`.slice(0, 18) : mode === "opening" ? "OPENING MIC" : wait || "READY",
     name: String(state.current?.name || "TALKWAVE-PTT").toUpperCase(),
-    count: `${state.members.length || 1} ON${speakerMuted() ? " · MUTE" : ""}`,
+    count: `${aloneInChannel() ? "ONLY YOU" : `${state.members.length || 1} ON`}${speakerMuted() ? " · MUTE" : ""}`,
     txStart: mode === "tx" ? state.talkStarted || Date.now() : 0,
   };
   const key = JSON.stringify(data);
@@ -872,7 +877,7 @@ function render() {
     $("#speaker-name").textContent = "READY";
     $("#speaker-sub").textContent = state.offlineMode
       ? state.offlineStatus === "connected" ? "NEARBY · NO INTERNET" : "FINDING NEARBY DEVICES"
-      : state.audioBlocked ? "TAP SCREEN FOR SOUND" : backend?.configured() ? "HOLD PTT TO TALK" : "DEMO · NO SERVER";
+      : state.audioBlocked ? "TAP SCREEN FOR SOUND" : aloneInChannel() ? "NO ONE ELSE HERE · TAP INVITE" : backend?.configured() ? "HOLD PTT TO TALK" : "DEMO · NO SERVER";
   }
   pttLabel.textContent = state.mode === "talking" ? "ON AIR" : state.mode === "connecting" ? "WAIT" : busy ? "BUSY" : "HOLD TO TALK";
   const modeTag = $("#mode-tag");
@@ -887,7 +892,7 @@ function render() {
   $("#signal").className = `signal s${bars}`;
 
   const count = state.members.length;
-  $("#online-count").textContent = `${count} ON`;
+  $("#online-count").textContent = aloneInChannel() ? "ONLY YOU" : `${count} ON`;
   const talkingIds = new Set(state.talkers.keys());
   const list = $("#member-list");
   const typing = editingNick && document.activeElement?.matches?.(".nick-input");
@@ -1570,7 +1575,8 @@ $("#settings-done").addEventListener("click", () => $("#settings-dialog").close(
 function inviteLink() {
   const { name, code } = state.current;
   const base = config.publicUrl || (location.protocol.startsWith("http") ? `${location.origin}${location.pathname}` : "");
-  return base ? `${base}?join=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}` : "";
+  // join/ is the only path the Android app claims, so the site itself still opens in the browser.
+  return base ? `${base}join/?join=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}` : "";
 }
 function inviteText() {
   const link = inviteLink();
@@ -2272,12 +2278,30 @@ function startApp() {
   saveChannels();
   if (!localStorage.getItem("talkwave-tour-done")) setTimeout(openTour, 600);
   audioRoute?.takeWidgetPowerOn?.().then((r) => { if (r?.on) widgetPowerOn(); }).catch?.(() => {});
+  takeJoinLink();
   if (state.power) { keepAlive(true); warmMic("app start"); }
   else {
     document.documentElement.classList.add("powered-off");
     setPower(false);
   }
 }
+
+// Android: an invite link opened the app (join/?join=CODE&name=NAME). Taken at start (it waits through sign-in)
+// and whenever the running app is opened with one.
+function takeJoinLink() {
+  if (!state.setupComplete) return;
+  audioRoute?.takeJoinLink?.().then((r) => {
+    if (!r?.url) return;
+    let code = "", name = "";
+    try { const url = new URL(r.url); code = cleanCode(url.searchParams.get("join")); name = url.searchParams.get("name") || ""; } catch { return; }
+    if (code.replace(/-/g, "").length < 6) return;
+    document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+    addChannel(name, code);
+    saveChannels();
+    notify(`Joined ${state.current.name}.`);
+  }).catch?.(() => {});
+}
+window.addEventListener("talkwavejoin", takeJoinLink);
 
 /* ---------- channel backup file ---------- */
 // The Android app keeps Documents/Talkwave/talkwave-backup.json up to date with the name and channels,
