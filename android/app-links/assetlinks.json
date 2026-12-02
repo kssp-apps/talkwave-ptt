@@ -5,7 +5,7 @@
       "namespace": "android_app",
       "package_name": "app.talkwave.walkie",
       "sha256_cert_fingerprints": [
-        "PLAY_APP_SIGNING_KEY_SHA256",
+        "C6:2D:17:4E:50:BA:29:8D:39:E6:CD:43:E1:2E:37:AA:AA:DA:AB:CE:D4:AB:E5:FD:32:AD:83:47:E9:3A:ED:BE",
         "04:F0:94:8C:38:3B:82:34:B7:7D:8F:EE:BD:62:25:E1:FA:8C:69:9F:ED:7A:27:87:D8:6C:83:35:55:23:6D:4C"
       ]
     }
