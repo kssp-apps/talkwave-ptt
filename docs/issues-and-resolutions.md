@@ -241,6 +241,13 @@ Times are on one machine; real phones add audio hardware and network time.
 - **Fix:** the release also runs in normal mode. A real phone call or ringing is still left alone. Radio off already released everything.
 - **Verified on the emulator:** before, off screen showed our route client held in normal mode; after, none off screen, and on screen it comes back with call mode. The emulator has no Bluetooth, so a real headset is not tested.
 
+## Music changes when the app opens (3 Dec 2026, real phone on 2.1.6; open, on hold)
+
+- **Problem:** with music playing, bringing Talkwave on screen caused a short transition in the music.
+- **Cause:** on screen the app opened the mic ahead of the first press (so the first press is instant). On a phone an open mic can change how other audio sounds; a Bluetooth headset moves to its call link.
+- **Status:** on hold at the owner's request (don't touch the mic for now). 2.1.7 keeps 2.1.6 audio. The fix that was tried and reverted: Android tells the app when another app's audio plays (and again each time the app comes on screen). While it plays the mic isn't opened ahead, an idle open mic is closed, and after a talk the mic closes in 0.5 s. When the music stops, the mic warms again after 3 s.
+- **Tradeoff of that fix:** the first press while music plays opens the mic at that moment, a short wait like off screen.
+
 ## Removed members could never come back (3 Dec 2026, 2.1.7 and web)
 
 - **Problem:** once a host removed someone, that account could never join the channel again, even with the host's OK.
