@@ -40,7 +40,8 @@ public class AudioRoutePlugin extends Plugin {
     static void setRadioOn(Context context, boolean on) {
         radioOn = on;
         watchRoute(context, on);
-        if (!on) release(context);
+        watchOtherAudio(context, on);
+        if (!on) { CarVoice.duck(context, false); release(context); }
         MainActivity.radioChanged();
     }
 
@@ -63,6 +64,31 @@ public class AudioRoutePlugin extends Plugin {
         appContext = context.getApplicationContext();
         main.removeCallbacks(reassert);
         main.postDelayed(reassert, 120);
+    }
+
+    // Other apps' audio starting or stopping (music, video, podcasts, directions): the screen then leaves or
+    // re-enters call mode, so a Bluetooth headset doesn't switch between its music and call links.
+    private static android.os.HandlerThread watchThread;
+    private static Object playbackWatch; // AudioManager.AudioPlaybackCallback (Object: not loaded on old phones)
+    private static synchronized void watchOtherAudio(Context context, boolean on) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
+        Context app = context.getApplicationContext();
+        AudioManager audio = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) return;
+        if (on && playbackWatch == null) {
+            // Fires on every player start/stop (this app's own voice too): checked on its own thread, never the main one.
+            if (watchThread == null) { watchThread = new android.os.HandlerThread("TalkwaveAudioWatch"); watchThread.start(); }
+            AudioManager.AudioPlaybackCallback callback = new AudioManager.AudioPlaybackCallback() {
+                @Override public void onPlaybackConfigChanged(java.util.List<android.media.AudioPlaybackConfiguration> configs) {
+                    CarVoice.otherAudioChanged(app);
+                }
+            };
+            audio.registerAudioPlaybackCallback(callback, new Handler(watchThread.getLooper()));
+            playbackWatch = callback;
+        } else if (!on && playbackWatch != null) {
+            audio.unregisterAudioPlaybackCallback((AudioManager.AudioPlaybackCallback) playbackWatch);
+            playbackWatch = null;
+        }
     }
 
     private static synchronized void watchRoute(Context context, boolean on) {
@@ -140,17 +166,18 @@ public class AudioRoutePlugin extends Plugin {
                     audio.setCommunicationDevice(target);
                 }
             }
-            // Report what is in the ear even if it can't be a call device (media-only Bluetooth earbuds, hearing
-            // aids): the app then leaves out beeps. Routing above is unchanged.
-            boolean btOut = bluetooth != null, wiredOut = wired != null;
-            for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-                int type = device.getType();
-                if (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || type == AudioDeviceInfo.TYPE_BLE_HEADSET
-                        || type == AudioDeviceInfo.TYPE_HEARING_AID) btOut = true;
-                else if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
-                        || type == AudioDeviceInfo.TYPE_USB_HEADSET) wiredOut = true;
+            String route = bluetooth != null ? (wired != null ? "bluetooth-wired" : "bluetooth") : wired != null ? "headset" : "speaker";
+            // Earbuds Android lists only as media devices (no call profile) or hearing aids: call audio can't use
+            // them, so on screen voice stays where the route says, but off screen (normal mode) sound goes to them.
+            // "-media" tells the app, which then leaves out beeps off screen. Routing is unchanged.
+            if (bluetooth == null) {
+                for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                    int type = device.getType();
+                    if (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                            || type == AudioDeviceInfo.TYPE_HEARING_AID) return route + "-media";
+                }
             }
-            return btOut ? (wiredOut ? "bluetooth-wired" : "bluetooth") : wiredOut ? "headset" : "speaker";
+            return route;
         }
         // Android 11 and older
         boolean bluetoothAvailable = false;
@@ -279,19 +306,78 @@ public class AudioRoutePlugin extends Plugin {
         try { audio.setStreamVolume(stream, index, 0); } catch (SecurityException notAllowed) { /* Do Not Disturb policy */ }
     }
 
-    // App in the background, radio on: the phone's volume keys change the call volume. Voice is media audio, so it
-    // moves by the same amount. The call volume itself is left alone.
-    static void followCallVolume(Context context, android.content.Intent intent) {
-        if (!radioOn || volumeStream != AudioManager.STREAM_MUSIC) return;
+    // Radio on, volume changed outside the app (keys off screen, a headset's own buttons, the system panel): the
+    // other volume is moved to the same level, so media and call volume stay tied.
+    static void followVolume(Context context, android.content.Intent intent) {
+        if (!radioOn) return;
         if (SystemClock.elapsedRealtime() - routedAt < 1500) return; // another output's volume, not a key press
-        if (intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_VOICE_CALL) return;
+        if (SystemClock.elapsedRealtime() - tiedAt < 800) return; // we moved it ourselves
+        int type = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1);
         int now = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1), before = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1);
         AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-        if (audio == null || now < 0 || before < 0 || now == before || audio.getMode() != AudioManager.MODE_IN_COMMUNICATION) return;
-        int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), callMax = Math.max(1, audio.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL));
-        int step = Math.round((now - before) * (float) max / callMax);
-        if (step == 0) step = now > before ? 1 : -1;
-        setIndex(audio, AudioManager.STREAM_MUSIC, Math.max(0, Math.min(max, audio.getStreamVolume(AudioManager.STREAM_MUSIC) + step)));
+        if (audio == null || now < 0 || before < 0 || now == before) return;
+        if (type == volumeStream) { tieVolumes(audio); return; }
+        // In call mode Android gives keys and headset buttons to call volume, but voice is media audio.
+        if (volumeStream == AudioManager.STREAM_MUSIC && type == AudioManager.STREAM_VOICE_CALL) {
+            tiedAt = SystemClock.elapsedRealtime();
+            setIndex(audio, AudioManager.STREAM_MUSIC, sameLevel(audio, AudioManager.STREAM_VOICE_CALL, now, AudioManager.STREAM_MUSIC));
+        }
+    }
+
+    // The bar and the volume keys move media and call volume together, on every output (speaker, headset,
+    // Bluetooth) and in nearby mode. Voice is media audio, nearby voice is call audio, and in call mode a headset's
+    // own volume follows call audio; tied, the bar always changes what is heard.
+    static volatile long tiedAt = 0;
+    static void tieVolumes(AudioManager audio) {
+        int from = volumeStream, to = from == AudioManager.STREAM_MUSIC ? AudioManager.STREAM_VOICE_CALL : AudioManager.STREAM_MUSIC;
+        int level = sameLevel(audio, from, audio.getStreamVolume(from), to);
+        if (audio.getStreamVolume(to) == level) return;
+        tiedAt = SystemClock.elapsedRealtime();
+        setIndex(audio, to, level);
+    }
+
+    /** The index on stream "to" that matches "index" on stream "from" (same place on the scale; only bottom is bottom). */
+    private static int sameLevel(AudioManager audio, int from, int index, int to) {
+        int fmin = minVolume(audio, from), fmax = Math.max(fmin + 1, audio.getStreamMaxVolume(from));
+        int tmin = minVolume(audio, to), tmax = audio.getStreamMaxVolume(to);
+        int level = tmin + Math.round((index - fmin) * (float) (tmax - tmin) / (fmax - fmin));
+        if (index > fmin && level == tmin) level = Math.min(tmax, tmin + 1);
+        return Math.max(tmin, Math.min(tmax, level));
+    }
+
+    // Invite: opens Android's share sheet (WhatsApp, Messages, …) with the text and, when given, the QR code as a
+    // PNG image ("image": base64). The app's web view has no share sheet of its own.
+    @PluginMethod
+    public void shareInvite(PluginCall call) {
+        String text = call.getString("text", "");
+        String image = call.getString("image");
+        try {
+            android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
+            send.putExtra(android.content.Intent.EXTRA_TEXT, text);
+            send.putExtra(android.content.Intent.EXTRA_SUBJECT, call.getString("title", "TALKWAVE-PTT invite"));
+            if (image != null && !image.isEmpty()) {
+                java.io.File dir = new java.io.File(getContext().getCacheDir(), "share");
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("no share folder");
+                java.io.File file = new java.io.File(dir, "talkwave-invite.png");
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                    out.write(android.util.Base64.decode(image, android.util.Base64.DEFAULT));
+                }
+                android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+                send.setType("image/png");
+                send.putExtra(android.content.Intent.EXTRA_STREAM, uri);
+                send.setClipData(android.content.ClipData.newRawUri("", uri)); // lets the chosen app read the image
+                send.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } else {
+                send.setType("text/plain");
+            }
+            android.content.Intent chooser = android.content.Intent.createChooser(send, "Share invite");
+            chooser.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (getActivity() != null) getActivity().startActivity(chooser);
+            else { chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(chooser); }
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Couldn't open sharing: " + error.getMessage());
+        }
     }
 
     // With "level" (0 to 1): sets the phone's volume. Always answers with what it is now.
@@ -304,6 +390,7 @@ public class AudioRoutePlugin extends Plugin {
             int index = min + (int) Math.round(Math.max(0, Math.min(1, level)) * (max - min));
             if (level > 0 && index == min) index = Math.min(max, min + 1); // only 0 is silent
             setIndex(audio, stream, index);
+            tieVolumes(audio);
         }
         call.resolve(volume(getContext()));
     }

@@ -100,7 +100,7 @@ public class OfflineRadioPlugin extends Plugin {
     private long originId;
     private Thread audioThread;
     private AudioRecord recorder;
-    private AudioTrack player;
+    private android.media.audiofx.AcousticEchoCanceler echoOff; // held so the canceller stays off while recording
 
     @PluginMethod
     public void start(PluginCall call) {
@@ -255,9 +255,7 @@ public class OfflineRadioPlugin extends Plugin {
             JSObject event = new JSObject(); event.put("id", who); event.put("name", speakers.getOrDefault(who, "Guest")); event.put("on", kind == 2);
             notifyListeners("talker", event);
         } else if (kind == 1 && body.length > 0) {
-            byte[] pcm = new byte[body.length * 2];
-            for (int i = 0; i < body.length; i++) { short sample = decodeMuLaw(body[i]); pcm[i * 2] = (byte) sample; pcm[i * 2 + 1] = (byte) (sample >> 8); }
-            playPcm(pcm);
+            playFrame(body);
         } else return;
 
         // Explicit hop-by-hop relay makes the Nearby cluster useful beyond one direct link.
@@ -300,6 +298,8 @@ public class OfflineRadioPlugin extends Plugin {
             recorder = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, FRAME_SAMPLES * 4));
         } catch (SecurityException | IllegalArgumentException error) { recorder = null; recording.set(false); return false; }
         if (recorder.getState() != AudioRecord.STATE_INITIALIZED) { recorder.release(); recorder = null; recording.set(false); return false; }
+        // No echo cancellation: push to talk is one way at a time. The call-style source stays for headset mics.
+        try { if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) { android.media.audiofx.AcousticEchoCanceler aec = android.media.audiofx.AcousticEchoCanceler.create(recorder.getAudioSessionId()); if (aec != null) { aec.setEnabled(false); echoOff = aec; } } } catch (Exception ignored) { }
         try { recorder.startRecording(); }
         catch (Exception error) { recorder.release(); recorder = null; recording.set(false); return false; }
         AudioRecord input = recorder;
@@ -328,25 +328,170 @@ public class OfflineRadioPlugin extends Plugin {
         Thread t = audioThread; audioThread = null;
         if (t != null) { t.interrupt(); try { t.join(250); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
         if (input != null) input.release();
+        android.media.audiofx.AcousticEchoCanceler aec = echoOff; echoOff = null;
+        if (aec != null) { try { aec.release(); } catch (Exception ignored) { } }
     }
+
+    // Nearby voice plays on its own thread, not on the main thread where Nearby hands over packets: a busy main
+    // thread (screen, route or volume work) can no longer break the voice or push it behind. A short cushion
+    // (40 ms) is gathered when a talk starts, and when more than 120 ms piles up the oldest is dropped, so the voice
+    // stays real time even when packets arrive in bursts.
+    private static final int CUSHION_FRAMES = 2;
+    private static final int MAX_QUEUED_FRAMES = 6;
+    private final java.util.concurrent.LinkedBlockingDeque<byte[]> playQueue = new java.util.concurrent.LinkedBlockingDeque<>();
+    private volatile Thread playThread;
+    private volatile AudioTrack playTrack;
+    private volatile long playWritten = 0; // samples written to playTrack
+    private final java.util.concurrent.atomic.AtomicLong framesIn = new java.util.concurrent.atomic.AtomicLong(), framesDropped = new java.util.concurrent.atomic.AtomicLong(), breaks = new java.util.concurrent.atomic.AtomicLong();
+    private volatile int mostQueued = 0;
 
     private synchronized void stopPlayer() {
-        if (player != null) { try { player.pause(); player.flush(); player.stop(); } catch (Exception ignored) { } player.release(); player = null; }
+        Thread t = playThread; playThread = null;
+        if (t != null) { t.interrupt(); try { t.join(300); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
+        playQueue.clear();
     }
 
-    private synchronized void playPcm(byte[] pcm) {
+    private void playFrame(byte[] muLaw) {
         if (muted) return;
-        ensurePlayer();
-        if (player != null) player.write(pcm, 0, pcm.length);
+        framesIn.incrementAndGet();
+        playQueue.offerLast(muLaw);
+        int queued = playQueue.size();
+        if (queued > mostQueued) mostQueued = queued;
+        // Fallen behind (packets came in a burst): drop the oldest audio, back to the cushion.
+        if (queued > MAX_QUEUED_FRAMES) while (playQueue.size() > CUSHION_FRAMES && playQueue.pollFirst() != null) framesDropped.incrementAndGet();
+        if (playThread == null) startPlayer();
     }
 
-    private synchronized void ensurePlayer() {
-        if (player != null) return;
+    private synchronized void startPlayer() {
+        if (playThread != null) return;
+        Thread t = new Thread(this::playLoop, "Talkwave-nearby-play");
+        t.setPriority(Thread.MAX_PRIORITY);
+        playThread = t;
+        t.start();
+    }
+
+    private AudioTrack buildTrack() {
         int min = AudioTrack.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        if (min <= 0) return;
-        player = new AudioTrack(android.media.AudioManager.STREAM_VOICE_CALL, SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, Math.max(min, SAMPLE_RATE), AudioTrack.MODE_STREAM);
-        if (player.getState() == AudioTrack.STATE_INITIALIZED) player.play(); else { player.release(); player = null; }
+        if (min <= 0) return null;
+        try {
+            AudioTrack.Builder builder = new AudioTrack.Builder()
+                    .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION) // call audio, as before
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setAudioFormat(new AudioFormat.Builder().setSampleRate(SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                    .setBufferSizeInBytes(Math.max(min, FRAME_SAMPLES * 2 * 3))
+                    .setTransferMode(AudioTrack.MODE_STREAM);
+            if (Build.VERSION.SDK_INT >= 26) builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY);
+            AudioTrack track = builder.build();
+            if (track.getState() == AudioTrack.STATE_INITIALIZED) return track;
+            track.release();
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    private void playLoop() {
+        AudioTrack track = buildTrack();
+        if (track == null) { playThread = null; return; }
+        playTrack = track; playWritten = 0;
+        int minBytes = AudioTrack.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        long fillSamples = Math.max(FRAME_SAMPLES * 2L, minBytes / 2); // at least 40 ms, or what the phone needs
+        try {
+            track.play();
+            byte[] pcm = new byte[FRAME_SAMPLES * 2];
+            boolean idle = true;
+            long lastFrame = 0, behindSince = 0;
+            while (playThread == Thread.currentThread()) {
+                byte[] frame;
+                if (idle) {
+                    frame = playQueue.pollFirst(1, java.util.concurrent.TimeUnit.SECONDS);
+                    if (frame == null) continue;
+                    long gap = android.os.SystemClock.elapsedRealtime() - lastFrame;
+                    if (lastFrame > 0 && gap < 1000) breaks.incrementAndGet(); // voice stopped and came back within a talk
+                    long until = android.os.SystemClock.elapsedRealtime() + 20L * CUSHION_FRAMES;
+                    while (playQueue.size() < CUSHION_FRAMES - 1 && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(4);
+                    idle = false;
+                } else {
+                    frame = playQueue.pollFirst(60, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    if (frame == null) { idle = true; continue; }
+                }
+                lastFrame = android.os.SystemClock.elapsedRealtime();
+                // Still behind after a burst (more than the cushion waiting for 400 ms): catch up to the cushion.
+                if (playQueue.size() > CUSHION_FRAMES) {
+                    if (behindSince == 0) behindSince = lastFrame;
+                    else if (lastFrame - behindSince > 400) {
+                        while (playQueue.size() > CUSHION_FRAMES - 1 && playQueue.pollFirst() != null) framesDropped.incrementAndGet();
+                        behindSince = 0;
+                    }
+                } else behindSince = 0;
+                if (muted) continue;
+                int n = Math.min(frame.length, FRAME_SAMPLES);
+                for (int i = 0; i < n; i++) { short sample = decodeMuLaw(frame[i]); pcm[i * 2] = (byte) sample; pcm[i * 2 + 1] = (byte) (sample >> 8); }
+                // Keep the speaker buffer at its minimum fill: any backlog waits in the queue, where it is trimmed.
+                while (playThread == Thread.currentThread() && playWritten - (track.getPlaybackHeadPosition() & 0xffffffffL) > fillSamples) Thread.sleep(2);
+                int w = track.write(pcm, 0, n * 2);
+                if (w > 0) playWritten += w / 2;
+            }
+        } catch (InterruptedException ignored) {
+        } finally {
+            playTrack = null;
+            try { track.pause(); track.flush(); track.stop(); } catch (Exception ignored) { }
+            track.release();
+        }
+    }
+
+    /** Diagnostics: how nearby voice is playing (frames heard, dropped to stay real time, breaks, delay now). */
+    @PluginMethod
+    public void stats(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("peers", endpoints.size()); r.put("framesIn", framesIn.get()); r.put("dropped", framesDropped.get());
+        r.put("breaks", breaks.get()); r.put("mostQueuedMs", mostQueued * 20); r.put("delayMs", playDelayMs());
+        call.resolve(r);
+    }
+
+    /** Audio queued and in the speaker buffer right now, in ms. */
+    private int playDelayMs() {
+        AudioTrack t = playTrack;
+        long inTrack = 0;
+        if (t != null) { try { inTrack = Math.max(0, playWritten - (t.getPlaybackHeadPosition() & 0xffffffffL)); } catch (Exception ignored) { } }
+        return (int) ((inTrack * 1000 / SAMPLE_RATE) + playQueue.size() * 20L);
+    }
+
+    // Test builds only: play a tone through the nearby player as if packets came in, with an optional stall of the
+    // main thread, and report the delay. Not available in release builds.
+    @PluginMethod
+    public void testFeed(PluginCall call) {
+        if ((getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) { call.reject("Not available."); return; }
+        int frames = call.getInt("frames", 150), stallAt = call.getInt("stallAt", -1), stallMs = call.getInt("stallMs", 0);
+        boolean legacy = Boolean.TRUE.equals(call.getBoolean("legacy", false));
+        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        byte[] tone = new byte[FRAME_SAMPLES];
+        for (int i = 0; i < FRAME_SAMPLES; i++) tone[i] = encodeMuLaw((short) (8000 * Math.sin(2 * Math.PI * 500 * i / SAMPLE_RATE)));
+        final AudioTrack[] old = new AudioTrack[1]; final long[] oldWritten = new long[1];
+        if (legacy) {
+            int min = AudioTrack.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            old[0] = new AudioTrack(android.media.AudioManager.STREAM_VOICE_CALL, SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, SAMPLE_RATE), AudioTrack.MODE_STREAM);
+            old[0].play();
+        }
+        long start = android.os.SystemClock.uptimeMillis();
+        List<Integer> delays = new ArrayList<>();
+        for (int k = 0; k < frames; k++) {
+            final int i = k;
+            main.postAtTime(() -> {
+                if (i == stallAt && stallMs > 0) android.os.SystemClock.sleep(stallMs); // the main thread is busy
+                if (legacy) { // 2.1.2 and older: decode and write on the main thread into a 500 ms buffer
+                    byte[] pcm = new byte[FRAME_SAMPLES * 2];
+                    for (int j = 0; j < FRAME_SAMPLES; j++) { short v = decodeMuLaw(tone[j]); pcm[j * 2] = (byte) v; pcm[j * 2 + 1] = (byte) (v >> 8); }
+                    old[0].write(pcm, 0, pcm.length); oldWritten[0] += FRAME_SAMPLES;
+                } else playFrame(tone);
+                if (i % 10 == 9) delays.add(legacy ? (int) ((oldWritten[0] - (old[0].getPlaybackHeadPosition() & 0xffffffffL)) * 1000 / SAMPLE_RATE) : playDelayMs());
+            }, start + 20L * k);
+        }
+        main.postAtTime(() -> {
+            if (old[0] != null) { old[0].stop(); old[0].release(); }
+            JSObject r = new JSObject(); r.put("delays", new org.json.JSONArray(delays)); r.put("dropped", framesDropped.get()); r.put("breaks", breaks.get());
+            call.resolve(r);
+        }, start + 20L * frames + 400);
     }
 
     private void stopNetwork() {

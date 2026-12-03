@@ -250,7 +250,7 @@ const makeTalkwaveBackend = (options = {}) => {
     async renderGoogleButton(container, onSignedIn, onError) {
       await loadGis();
       const nonce = await makeNonce();
-      google.accounts.id.initialize({
+      window.google.accounts.id.initialize({
         client_id: GOOGLE_CLIENT_ID,
         nonce: nonce.hashed,
         ux_mode: "popup",
@@ -261,7 +261,7 @@ const makeTalkwaveBackend = (options = {}) => {
         },
       });
       container.innerHTML = "";
-      google.accounts.id.renderButton(container, { theme: "filled_black", size: "large", shape: "pill", text: "continue_with", width: Math.min(360, container.clientWidth || 320) });
+      window.google.accounts.id.renderButton(container, { theme: "filled_black", size: "large", shape: "pill", text: "continue_with", width: Math.min(360, container.clientWidth || 320) });
     },
     async signInWithEmail(email, password) {
       const c = await getClient();
@@ -866,6 +866,8 @@ const makeTalkwaveBackend = (options = {}) => {
     roster = new Map((result.data?.members || []).map((m) => [m.id, { role: m.role || "member", muted: Boolean(m.muted), teamName: String(m.team_name || "").slice(0, 24) }]));
     roomOwnerId = result.data?.host || roomOwnerId;
     roomLocked = Boolean(result.data?.locked);
+    // The removed list can shrink too (let back in): voice links follow it from the next sync.
+    if (Array.isArray(result.data?.banned)) banned = new Set(result.data.banned.filter((id) => typeof id === "string"));
     applyAudible();
     if (transmitting && silenced(clientId) && roomOwnerId !== clientId) callbacks.onSilenced?.();
     emitPresence(channel);
@@ -904,13 +906,39 @@ const makeTalkwaveBackend = (options = {}) => {
     const channel = activeChannel;
     const snapshot = roomSnapshot(channel);
     if (managerLevel() === 0) throw new Error("Only the host or a co-host can remove members.");
-    if (!targetId || targetId === clientId || !snapshot.entries.some(({ id }) => id === targetId)) throw new Error("That member is no longer in the channel.");
-    const result = await client.rpc("remove_member", { p_topic: channel.subTopic || channel.topic.replace(/^realtime:/, ""), p_user: targetId });
+    const entry = snapshot.entries.find(({ id }) => id === targetId);
+    if (!targetId || targetId === clientId || !entry) throw new Error("That member is no longer in the channel.");
+    // The name kept for the host's removed list (team name first, as the host saw it).
+    const shown = String(roster.get(targetId)?.teamName || entry.meta?.name || "").slice(0, 32);
+    const result = await client.rpc("remove_member", { p_topic: channel.subTopic || channel.topic.replace(/^realtime:/, ""), p_user: targetId, p_name: shown || null });
     if (result.error) throw new Error(rpcError(result.error) === "not_host" ? "Only the host can remove that member." : result.error.message);
     banned.add(targetId);
     dropPeer(targetId);
     emitPresence(channel);
     await channel.send({ type: "broadcast", event: "remove-member", payload: { senderId: clientId, targetId } });
+  }
+
+  // Removed people of this channel, newest first (host and co-hosts): [{ id, name, at }].
+  async function removedMembers() {
+    if (!activeChannel || !roomConnected) throw new Error("Join the channel first.");
+    if (managerLevel() === 0) throw new Error("Only the host or a co-host can see who was removed.");
+    const channel = activeChannel;
+    const result = await client.rpc("removed_members", { p_topic: channel.subTopic || channel.topic.replace(/^realtime:/, "") });
+    if (result.error) throw new Error(rpcError(result.error) === "not_host" ? "Only the host or a co-host can see who was removed." : result.error.message);
+    return (Array.isArray(result.data) ? result.data : []).filter((m) => m && typeof m.id === "string")
+      .map((m) => ({ id: m.id, name: String(m.name || "Member").slice(0, 32), at: m.at || null }));
+  }
+
+  // Let a removed person back in: they can join again with the same code.
+  async function letBackIn(targetId) {
+    if (!activeChannel || !roomConnected) throw new Error("Join the channel first.");
+    if (managerLevel() === 0) throw new Error("Only the host or a co-host can let someone back in.");
+    const channel = activeChannel;
+    const result = await client.rpc("let_back_in", { p_topic: channel.subTopic || channel.topic.replace(/^realtime:/, ""), p_user: targetId });
+    if (result.error) throw new Error(rpcError(result.error) === "not_host" ? "Only the host or a co-host can let someone back in." : result.error.message);
+    banned.delete(targetId);
+    await loadRoster(channel);
+    await channel.send({ type: "broadcast", event: "room-control", payload: { senderId: clientId, locked: roomLocked } });
   }
 
   /* ---------- microphone and talking ---------- */
@@ -1017,6 +1045,28 @@ const makeTalkwaveBackend = (options = {}) => {
     return out;
   }
 
+  // Diagnostics: where voice delay goes on this phone. For each member we hear: the jitter buffer (average ms
+  // held before playing), arrival jitter and round trip; plus this phone's audio engine delay (base and output).
+  async function voiceDelay() {
+    const ms = (v) => (Number.isFinite(v) ? Math.round(v * 1000) : null);
+    const out = { engine: voiceContext ? { base: ms(voiceContext.baseLatency), out: ms(voiceContext.outputLatency) } : null, members: [] };
+    for (const [id, peer] of peers) {
+      if (peer.pc.connectionState !== "connected") continue;
+      const report = await peer.pc.getStats();
+      let buf = null, target = null, jitter = null, rtt = null;
+      report.forEach((s) => {
+        if (s.type === "inbound-rtp" && s.kind === "audio" && s.jitterBufferEmittedCount > 0) {
+          buf = ms(s.jitterBufferDelay / s.jitterBufferEmittedCount);
+          if (s.jitterBufferTargetDelay) target = ms(s.jitterBufferTargetDelay / s.jitterBufferEmittedCount);
+          jitter = ms(s.jitter);
+        }
+        if (s.type === "candidate-pair" && s.nominated && s.state === "succeeded") rtt = ms(s.currentRoundTripTime);
+      });
+      out.members.push({ id: id.slice(0, 6), buf, target, jitter, rtt });
+    }
+    return out;
+  }
+
   // Opt-in live location for the member map. Sent only while sharing is on, never stored by the server.
   async function sendLocation({ lat, lon, acc = null, stop = false }) {
     if (!activeChannel || !roomConnected) return;
@@ -1041,6 +1091,8 @@ const makeTalkwaveBackend = (options = {}) => {
     disconnect,
     setRoomLocked,
     removeMember,
+    removedMembers,
+    letBackIn,
     setMemberRole,
     setMemberMuted,
     setTeamName,
@@ -1051,6 +1103,7 @@ const makeTalkwaveBackend = (options = {}) => {
     links,
     linkStats,
     linkHealth,
+    voiceDelay,
     sendLocation,
     relayAvailable: () => relayAvailable,
     resumeAudio,

@@ -433,6 +433,14 @@ button.settings-link:last-child{border-bottom:0}
 .channel-lock button:disabled{opacity:.45}
 .room-controls button:disabled{opacity:.45}
 .members .channel-lock{margin:4px 0 10px}
+.channel-lock.removed-row{margin-top:8px}
+.removed-list{list-style:none;margin:8px 0 4px;padding:0;display:flex;flex-direction:column;gap:8px}
+.removed-list li{display:grid;grid-template-columns:32px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid #33373b;border-radius:12px;background:#1c1f21}
+.removed-list .ra{width:32px;height:32px;border-radius:50%;background:#33373b;display:grid;place-items:center;font-weight:800;font-size:13px}
+.removed-list b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.removed-list small{font-size:12px;color:#9aa0a6}
+.removed-list button{height:38px;padding:0 12px;border:1px solid var(--ptt);border-radius:10px;background:#2c3034;color:#f0a26a;font-weight:800;font-size:12px;letter-spacing:.6px}
+.removed-list .none{display:block;border:0;background:none;color:#9aa0a6;font-size:14px;padding:6px 2px}
 .link-button.inline{display:inline;padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 .channel-manager .saved-channel-edit{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;color:#9aa0a6;cursor:pointer}
 .channel-manager .saved-channel-edit svg{width:16px;height:16px}
@@ -470,6 +478,7 @@ html.high-contrast dialog,html.high-contrast .panel{background:#000}
 html.high-contrast small,html.high-contrast .member-name small,html.high-contrast .console-list .ch-status{color:#e6e6e6}
 .tour-never{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:8px;font-size:14px;color:#b6bbc0;cursor:pointer}.tour-never input{flex:none;width:18px!important;height:18px;margin:0;accent-color:var(--ptt)}
 #tour-never-row[hidden],#tour-skip[hidden],.invite-qr[hidden]{display:none}
+.invite-link-row{justify-content:center!important}
 
 /* ---------- emergency SOS ---------- */
 .sos-key{flex:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;box-sizing:border-box;min-width:max-content;margin-left:auto;margin-right:0;min-height:30px;height:auto;padding:4px 10px 4px 11px;line-height:1;border-radius:15px;border:1px solid #7a2a24;background:#3a1d1a;color:#ff8a7e;font:800 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.2px;touch-action:none;-webkit-user-select:none;user-select:none;position:relative;overflow:hidden}
@@ -661,8 +670,10 @@ body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
 @keyframes scanline{to{top:83%}}
 @media(prefers-reduced-motion:reduce){.scan-view .scan-line{animation:none;top:50%}}
 .scan-close{position:absolute;right:8px;top:8px;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:#000a;color:#e6e8ea;font-size:15px;display:grid;place-items:center;cursor:pointer}
-.scan-view small{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:12px;color:#cfd6cf;text-shadow:0 1px 2px #000}
+.scan-view small{position:absolute;left:0;right:0;bottom:48px;text-align:center;font-size:12px;color:#cfd6cf;text-shadow:0 1px 2px #000}
 .code-hint{font-size:12px;color:#9aa3a8}
+.scan-photo{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;height:30px;padding:0 14px;border:0;border-radius:999px;background:#ffffff26;color:#e6e8ea;font-size:12px;white-space:nowrap;cursor:pointer}
+.scan-photo svg{width:15px;height:15px}
 .scan-found{font-size:13px;font-weight:700;color:var(--lcd)}
 /* Phones: keep channel names readable next to the drag grip */
 @media(max-width:480px){
@@ -851,3 +862,5 @@ body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
 #voice-out-row .mm-seg button{border:0;border-radius:7px;background:transparent;color:#9aa0a6;font:600 14px/1 inherit;cursor:pointer;width:auto;height:auto;padding:0}
 #voice-out-row .mm-seg button[aria-checked="true"]{background:var(--ptt);color:#1b1208;box-shadow:0 1px 3px #0006}
 #voice-out-row .mm-label{font-weight:700;color:#e8ebe6}
+
+.removed-row[hidden] { display: none; }

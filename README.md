@@ -3,7 +3,7 @@
 Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, iPad and Mac. Hold the on-screen button, a volume key, a headset button or Space to talk to everyone in the same channel. Voice is live only: there is no recording, text chat or message history.
 
 - Website: <https://kssp-apps.github.io/talkwave-ptt/>
-- Android: Google Play (internal and closed testing), current version **2.1.2 (code 29)**
+- Android: Google Play (internal and closed testing), current version **2.1.7 (code 34)**
 - Mac: a Mac window running this web app; iPhone and iPad: SwiftUI app (both in `native/`, plus a Capacitor wrapper in `ios/`)
 
 ## Features
@@ -24,8 +24,8 @@ Talkwave-PTT is a live push-to-talk walkie-talkie for the web, Android, iPhone, 
 - **Desk console:** on screens 1024 px and wider with a mouse, the panels under the radio fill the screen height; swipe (or click the dots) to switch In channel ⇄ Member map and Activity ⇄ Keyboard.
 - **Volume bar:** the slim bar under the display sets the volume of all app audio, 0 (mute) to 10. On Android it is the phone's own volume, both ways (bar and phone keys). It does not depend on the channel.
 - **Direct PTT:** in USERS, hold the orange mic button next to a person to talk only to them; let go to return to the channel.
-- **User menu (⋯ in USERS):** on your own row, set your name for that channel (everyone there sees it). On others: a private Nickname, and for hosts Mute, Role, Team Name and Remove.
-- **Scan to join:** in CHNL → Join With Code, the QR icon inside the code field opens a camera viewfinder in place; an INVITE QR code fills in the code and joins. The camera runs only while the viewfinder is open.
+- **User menu (⋯ in USERS):** on your own row, set your name for that channel (everyone there sees it). On others: a private Nickname, and for hosts Mute, Role, Team Name and Remove. A removed person can come back: under the members, **Removed → SHOW → LET BACK IN**.
+- **Scan to join:** in CHNL → Join With Code, the QR icon inside the code field opens a camera viewfinder in place; an INVITE QR code fills in the code and joins. The camera runs only while the viewfinder is open. **From photos** under the viewfinder reads the QR from a picture on the phone (a shared invite image or a screenshot); it also works when the camera is not allowed.
 - **Home screen widget (Android):** power, channel keys, status and tap to talk; opacity in Settings → Widget.
 - **Reorder channels:** drag the ⠿ grip on the Channels screen (or use the arrow keys on it).
 - **Dispatcher keys:** on a computer, hold 1–9 to talk on that channel.

@@ -14,7 +14,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Talkwave-PTT" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="stylesheet" href="styles.css?v=ae93e96342" />
+    <link rel="stylesheet" href="styles.css?v=f962fcc409" />
   </head>
   <body>
     <main class="radio" id="radio">
@@ -180,7 +180,7 @@
             <li>Tap <b>CHNL</b> to create a new channel or join one with a code.</li>
             <li>Use <b>◀ CH</b> and <b>CH ▶</b> (or the <kbd>←</kbd> <kbd>→</kbd> keys) to switch channels.</li>
             <li>In <b>CHNL</b>, tap <b>LISTEN</b> next to a channel to also hear it (up to 5) while you talk on your current one.</li>
-            <li>To invite people, tap <b>INVITE</b>. They can scan the QR code or open the link.</li>
+            <li>To invite people, tap <b>INVITE</b>. They can scan the QR code, or tap <b>Share</b> to send the QR code and invite code by WhatsApp, Messages or any app. Tick <b>Share web link too</b> to add the link. To join from a QR picture someone sent you: CHNL, <b>Join with code</b>, QR icon, then <b>From photos</b>.</li>
             <li>Computer: hold <kbd>1</kbd>–<kbd>9</kbd> to talk straight on channel 1 to 9 (dispatcher mode).</li>
             <li>Voice always plays out loud, on the loudspeaker or a connected headset. Tap <b>SPKR</b> to mute the channel voice (the key shows <b>MUTE</b>); tap again to hear it.</li>
             <li>The <b>volume bar</b> under the display sets the volume of everything the app plays, on every channel. On Android it is the phone's own volume.</li>
@@ -234,6 +234,15 @@
         </form>
       </dialog>
 
+      <dialog id="removed-dialog" class="name-setup-dialog removed-dialog" aria-labelledby="removed-title">
+        <form method="dialog">
+          <h2 id="removed-title">Removed</h2>
+          <p>They can join again with the same code. You can remove them again later.</p>
+          <ul class="removed-list" id="removed-list"></ul>
+          <div class="dialog-actions"><button value="close" class="ghost">Close</button></div>
+        </form>
+      </dialog>
+
       <dialog id="members-dialog" class="members">
         <form method="dialog">
           <div class="members-head"><span>IN CHANNEL</span><button value="close" class="close">✕</button></div>
@@ -242,6 +251,10 @@
             <button type="button" id="room-lock-toggle" disabled>LOCK</button>
           </div>
           <ul class="member-list" id="member-list"></ul>
+          <div class="channel-lock removed-row" id="room-removed" hidden>
+            <span class="channel-lock-text"><b>Removed</b><small class="removed-count"></small></span>
+            <button type="button" class="removed-show">SHOW</button>
+          </div>
           <button type="button" class="panel-button" id="map-button">Member map</button>
           <h3 class="activity-head">Activity</h3>
           <ul class="activity-list" id="activity-list"></ul>
@@ -264,10 +277,11 @@
       <dialog id="invite-dialog" class="name-setup-dialog invite-dialog" aria-labelledby="invite-title">
         <form method="dialog">
           <h2 id="invite-title">Invite to channel</h2>
-          <p class="invite-sub">Scan with a phone camera, or share the link.</p>
+          <p class="invite-sub">Scan with a phone camera, or share.</p>
           <div class="invite-qr" id="invite-qr" role="img" aria-label="QR code for the invite link"></div>
           <div class="invite-code"><small>Invite code</small><b id="invite-code">—</b></div>
-          <div class="dialog-actions even"><button type="button" class="ghost" id="invite-copy">Copy link</button><button type="button" id="invite-share">Share link</button></div>
+          <label class="tour-never invite-link-row"><input type="checkbox" id="invite-weblink" /> Share web link too</label>
+          <div class="dialog-actions even"><button type="button" class="ghost" id="invite-copy">Copy link</button><button type="button" id="invite-share">Share</button></div>
           <button type="button" class="ghost invite-close" id="invite-close">Close</button>
         </form>
       </dialog>
@@ -336,6 +350,8 @@
               <i class="sc sc1"></i><i class="sc sc2"></i><i class="sc sc3"></i><i class="sc sc4"></i><i class="scan-line"></i>
               <button type="button" class="scan-close" id="scan-stop" aria-label="Stop scanning">✕</button>
               <small id="scan-note">Point at the INVITE QR code</small>
+              <button type="button" class="scan-photo" id="scan-photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm1 2v8.6l4-4 3 3 2-2 5 5V7H5Zm10.5 1.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Z"/></svg>From photos</button>
+              <input type="file" id="scan-file" accept="image/*" hidden />
             </div>
             <small class="code-hint" id="code-hint" hidden>Type the code, or tap the QR icon to scan an INVITE code.</small>
             <small class="scan-found" id="scan-found" hidden></small>
@@ -464,10 +480,10 @@
     </dialog>
 
     <div id="toast" class="toast" role="status"></div>
-    <script src="config.js?v=ae93e96342"></script>
+    <script src="config.js?v=f962fcc409"></script>
     <script src="vendor/qrcode.js"></script>
-    <script src="backend.js?v=ae93e96342"></script>
-    <script src="app.js?v=ae93e96342"></script>
+    <script src="backend.js?v=f962fcc409"></script>
+    <script src="app.js?v=f962fcc409"></script>
     <script src="analytics.js"></script>
   </body>
 </html>

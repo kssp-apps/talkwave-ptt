@@ -188,6 +188,81 @@ Times are on one machine; real phones add audio hardware and network time.
 - **Verified locally:** forced blips during four setup steps: stuck for 45 s before, linked again in 5 s after. Hung steps on the answering side: stuck before, linked again in about 10 s after. 36 emulator regression checks.
 - **Not yet verified:** the S25 and iPad where it was seen (no logs from them, so the cause there is inferred), Safari.
 
+## Silent first talks after turning the radio on; invite only copied (2 Dec 2026, 2.1.3)
+
+- **Seen:** on your phone with 2.1.2, right after turning the radio off and on, pressing talk went on air at once, but the other person heard nothing for the first 7 seconds or more, for the first two talks. From the third talk it was fine. Separately, Share link in the invite only copied the text.
+- **Cause, silent talks:** a press only checked that the channel was connected, not the voice links to the others. After radio on the channel is back within a second, but the voice links take a few seconds more (longer on mobile data), so the app went on air with no one linked.
+- **Fix (`app.js`):** when no voice link is up yet, a press shows LINKING · KEEP HOLDING while the mic opens, and goes on air (start beep) the moment a link is up. If none comes up within 10 s it shows NO VOICE LINK · TRY AGAIN. It waits only when no link at all is up, so one member with a failing link can't slow every press. Copy diagnostics records how long the links took after radio on.
+- **Measured (emulator, link setup slowed by 4 s to act like mobile data):** before, talk 1 said on air at 14 ms but was heard at 3,660 ms; after, it showed LINKING, went on air at 3.4 s and was heard 0.35 s later. Talks 2 and 3: heard in 90 to 160 ms (before 170 ms). With links already up, no change to press time.
+- **Also seen, not fixed:** in 2 of about 20 emulator power cycles the links dropped and rebuilt about 7 s after radio on; not reproduced in 14 later tries. The new diagnostics line will show it if it happens on a phone.
+- **Fix, invite (`app.js`, `index.html`, `styles.css`, `AudioRoutePlugin.java`):** the app's web view has no share sheet, so Share fell back to copying. Share now opens Android's share sheet (WhatsApp, Messages and others) with the QR code as an image (channel name and code under it) and the invite code. The web link is added only when **Share web link too** is ticked (off each time the dialog opens). On the web, browsers that can share files get the image too. Checked on the emulator: share sheet opens with image and text, link only when ticked, the image's QR code decodes to the invite link.
+- **Not yet verified:** a real phone over mobile data, and sharing into WhatsApp itself.
+
+## Nearby voice late and breaking up; volume bar dead on a headset (2 Dec 2026, 2.1.3)
+
+- **Seen:** on your phones with 2.1.1, Nearby voice was late, broke up and lagged, no longer real time. With a Bluetooth or wired headset, the volume bar did not change the headset volume.
+- **Cause, Nearby:** incoming voice was written to the speaker on the main thread into a half-second buffer. Each stall left voice further behind, and nothing ever caught it up, so the lag only grew.
+- **Fix, Nearby (`OfflineRadioPlugin.java`):** incoming voice goes into a small queue played by its own thread, through a low-latency call-audio player. It keeps 40 ms in hand and drops back to that if voice piles up (more than 6 frames, or behind for 400 ms). Copy diagnostics shows Nearby counters (frames, dropped, breaks). Internet mode is untouched.
+- **Cause, volume:** on screen with a headset the phone is in call mode, and the headset follows call volume, but the bar and keys only moved media volume.
+- **Fix, volume (`AudioRoutePlugin.java`, `MainActivity.java`):** the bar and volume keys now set media and call volume together, on every output and in Nearby. A change made outside the app (keys off screen, headset buttons) moves the other volume to match.
+- **Also fixed:** with media-only Bluetooth earbuds, the screen showed the Bluetooth symbol while voice was on the loudspeaker (2.1.2). Copy diagnostics adds a voice delay line.
+- **Measured (emulator):** Nearby playback delay 82 to 102 ms steady (old player 470 to 490 ms), back to about 100 ms within a second after 300 and 600 ms stalls (old player stayed up to 490 ms behind). Internet, vs 2.1.2 measured the same day: first press off screen median 292 ms (283 ms), later presses median 57 ms (56 ms); voice heard 144 ms on screen (183 ms in the 2.1.2 test), 110 ms off screen (159 ms). Regression 36 of 36 (twice), server tests 44 of 44, ESLint 0 errors.
+- **Not yet verified:** Nearby between two real phones, and a real Bluetooth or wired headset with the volume bar.
+
+## Join from a QR picture (2 Dec 2026, 2.1.3)
+
+- **Asked:** when the invite QR is already on the phone (a shared picture), let the scanner open the files to read it.
+- **Change (`index.html`, `styles.css`, `app.js`):** a **From photos** button under the viewfinder opens Android's photo picker; the picture's QR is read with the same barcode reader and joins like a camera scan. If the camera is not allowed, the viewfinder stays open with "Camera not allowed · pick a QR picture".
+- **Verified (emulator):** the shared invite picture filled in the code and joined; a picture without a QR showed "No TALKWAVE-PTT invite QR code in that picture".
+- **Not yet verified:** a real phone; the camera-not-allowed path.
+
+## Joined channel stuck on Connecting (3 Dec 2026, web)
+
+- **Symptom:** on the web (iPad), a newly joined channel showed Connecting… for good, and the display tag read REMOVE.
+- **Cause:** the server's `join_room` answered `removed`: the channel's host had removed this account earlier (a removal can't be undone). The app stopped trying, but the list still said Connecting… and the tag cut "Removed" to six letters; the reason was only a short notice.
+- **Fix (`app.js`):** the display shows **REMOVED** / THE HOST REMOVED YOU (or **LOCKED** / LOCKED BY THE HOST), the tag **OUT**, and the channel list "Removed by the host" / "Locked by the host".
+- **Verified in the browser** by simulating the server's answer. Live on the web after a push.
+
+## Music changed when opening the app; no ducking for voice (3 Dec 2026, 2.1.5)
+
+- **Symptom:** with music playing from another app on a Bluetooth headset, opening Talkwave made the music drop out and come back at another level and quality. When someone talked, the music stayed at full level over the voice.
+- **Cause:** on screen the app switches the phone to call mode (for Instant talk). That moves a Bluetooth headset from its music link to its call link. Voice also never asked other apps to turn down.
+- **Fix (`CarVoice.java`, `AudioRoutePlugin.java`):**
+  - While another app plays music, a video, a podcast or directions, the screen stays in normal mode, like off screen, so the audio is the same in and out of the app. When that audio stops, call mode returns after 3 s (a quick pause or skip doesn't switch twice). Other apps' audio is told apart from Talkwave's own by its content type (Talkwave's web view sound is "unknown"); Android 11 and newer.
+  - While voice flows (someone talks, or you do), Talkwave asks for ducking audio focus, so Android turns the other app down; it comes back when the channel goes quiet.
+- **Verified on the emulator** (music player in a floating window over the app): normal mode while music plays; music ducked while voice is on and restored after; call mode back 3 s after pausing; normal mode again on resume; talking during music stayed in normal mode, on air 8 ms after the press.
+- **Trimmed after 2.1.5:** the other-audio watcher runs on its own thread (it fires on every player start/stop, Talkwave's own voice too), and (briefly) ducking was only for someone else's voice. 2.1.6 keeps the thread and ducks for your own talk too, so full-volume music doesn't get into the mic on the loudspeaker (2.1.6 vs 2.1.5 off screen: 120/140/137/149 vs 120/174/180/132 ms). Off screen, 4 runs each: trimmed 153/150/113/132 ms vs 2.1.5 200/228/121/144 ms; 2.1.5 vs 2.1.4 was already even (104/129/108/147 vs 145/112/153/122).
+- **Limits:** browser audio (YouTube in Chrome) is marked "unknown" like Talkwave's own, so it isn't detected: opening the app still switches to call mode then. With music playing, the Bluetooth headset's mic isn't used on screen (the phone's mic is, as off screen). Real Bluetooth headset not tested.
+
+## Other apps couldn't play on the Bluetooth headset (3 Dec 2026, 2.1.4)
+
+- **Symptom:** with a Bluetooth headset connected, other apps couldn't play audio on it while Talkwave was running, even with Talkwave not on screen.
+- **Cause (`CarVoice.java`):** off screen the phone goes back to normal audio mode (2.1.0), but the release step ran only if the phone was still in call mode. The web view often puts the mode back to normal by itself when the mic closes, so the release was skipped and the app kept its call route (`setCommunicationDevice`). On a Bluetooth headset that keeps the headset's call link open, which blocks other apps' music.
+- **Fix:** the release also runs in normal mode. A real phone call or ringing is still left alone. Radio off already released everything.
+- **Verified on the emulator:** before, off screen showed our route client held in normal mode; after, none off screen, and on screen it comes back with call mode. The emulator has no Bluetooth, so a real headset is not tested.
+
+## Removed members could never come back (3 Dec 2026, 2.1.7 and web)
+
+- **Problem:** once a host removed someone, that account could never join the channel again, even with the host's OK.
+- **Resolution:** new migration 20261203000000_let_back_in.sql. The members list shows a Removed row under the members (hidden when nobody is removed) with a list and LET BACK IN. The removed person sees ASK THE HOST TO LET YOU BACK IN, and gets back in by tapping the channel or within 60 s. Also fixed: the row showed "0 people" because a CSS rule overrode `hidden`.
+- **Status:** tested on local Supabase. The migration must be applied to the live server before the web push or the 2.1.7 build.
+
+## Web Share invite always failed (2 Dec 2026, 2.1.3 web)
+
+- **Cause:** the web Share read the QR picture with `fetch()` on a `data:` address, which the page's `connect-src` policy blocks, so every web share fell into the error path and only showed the invite code.
+- **Fix (`app.js`):** the picture is decoded in the page (`atob`) instead of fetched. Phone browsers get the share list with the QR picture; desktop browsers without a share list copy the invite text and the QR picture together (`ClipboardItem`), or the text only where pictures can't be copied.
+- **Verified in the browser:** share data holds the text and the 21 KB picture; the desktop copy holds text/plain and image/png; From photos joined from an invite picture; with the camera blocked the viewfinder stays open for a picture.
+- **Then (3 Dec):** Safari, Firefox and Windows Chrome have no built-in QR reader, so the QR icon and From photos were hidden there. Now the jsQR library (`vendor/jsQR.js`, 1.4.0, Apache-2.0) is loaded the first time it's needed in those browsers; Android and Chrome keep their built-in reader. Checked with the built-in reader hidden: a tilted QR in a 3000×4000 photo joined, a picture without a QR showed the message, a camera frame reads in 24–45 ms. Real Safari and Firefox not tested.
+- **Android:** not affected (it uses Android's own share); the built 2.1.3 AAB does not include this change.
+
+## Echo cancellation off everywhere (2 Dec 2026, 2.1.3)
+
+- **Asked:** remove echo cancellation so the listener's delay is less.
+- **Change (`app.js`, `OfflineRadioPlugin.java`):** the mic opens without echo cancellation on screen, off screen and on the web (off screen it was already off since 2.1.1). Nearby turns off the phone's echo canceller. Noise reduction and level stay on.
+- **Measured (emulator, real mic, builds alternating, 3 rounds of 4 talks each):** listener buffer with echo cancellation 31–103 ms (median 85), without 41–89 ms (median 72). Within the session's spread: no clear gain or loss. Echo cancellation runs on the talker's phone; the listener's delay is its jitter buffer and the network. (A first run was void: the test build had the wrong signature and never installed.)
+- **Trade-off:** echo is possible only when voices overlap (replying over someone on the loudspeaker).
+- **Not yet verified:** echo on real phones on the loudspeaker; the Bluetooth headset mic on screen.
+
 ## Beeps still loud in a headset (2 Dec 2026, 2.1.2)
 
 - **Seen:** on your phone with 2.1.1, receiving beeps in the headset were still very loud.

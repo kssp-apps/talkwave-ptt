@@ -1,4 +1,4 @@
-Talkwave 2.1.2
-Fixed: beeps were too loud in a headset. With a Bluetooth or wired headset there are now no beeps, only voice. Beeps come back on the loudspeaker.
-
-Also: more Bluetooth earbuds are recognised as a headset.
+Talkwave 2.1.7
+New: a host can let a removed member back in. Open the members list, tap SHOW under Removed, then LET BACK IN.
+Fixed: a removed member now sees REMOVED and why, instead of being stuck on Connecting.
+New: scan an invite QR from a picture on more phones and browsers.

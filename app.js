@@ -155,11 +155,24 @@ function renderChannels() {
   }));
 }
 
+// Removed or locked out: try once more (the host may have let you back in, or unlocked).
+function retryBlocked() {
+  if (!blockedHere() || !state.power) return;
+  state.connectionBlockedCode = null;
+  state.blockedReason = "";
+  connect();
+  render();
+}
+function blockedHere() {
+  return !state.offlineMode && Boolean(state.connectionBlockedCode) && state.connectionBlockedCode === state.current?.code;
+}
 // Status line for a channel on the wide console: members, who talks, who only listens, who transmits.
 function channelStatus(channel) {
   const current = channel.code === state.current?.code;
   const entry = monitors?.get(channel.code); // var: may run before the listen code below is set up
   if (!current && !entry) return { mode: "off", text: "Not connected", live: false };
+  // The host removed you, or locked the channel: say so instead of "Connecting…" (no retry happens).
+  if (current && blockedHere()) return { mode: "off", text: state.blockedReason === "removed" ? "Removed by the host" : "Locked by the host", live: false };
   const members = current ? state.members : entry.members || [];
   const talkerIds = current ? [...state.talkers.keys()].concat(state.mode === "talking" ? ["self"] : []) : [...entry.talkers.keys()];
   const connected = current ? backend?.isConnected() : entry.conn.isConnected();
@@ -175,7 +188,6 @@ function channelStatus(channel) {
   return { mode: current ? "talk" : "listen", text: `${parts.join(" · ")} · ${activity}`, live: talkerIds.length > 0 };
 }
 
-const PENCIL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25Zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z"/></svg>';
 // One handler per member list (USERS dialog and the wide console): nickname pencil, save, remove.
 function bindMemberList(list) {
   if (!list) return;
@@ -302,12 +314,16 @@ function stepChannel(delta) {
 
 function selectChannel(code) {
   const channel = state.channels.find((c) => c.code === code);
-  if (!channel || channel.code === state.current?.code) return;
+  if (!channel) return;
+  if (channel.code === state.current?.code) { if (blockedHere()) retryBlocked(); return; } // tap again: maybe let back in
   stopTalking();
   state.current = channel;
   if (state.connectionBlockedCode !== code) state.connectionBlockedCode = null;
   state.roomLocked = false;
   state.roomAdmin = false;
+  state.removed = [];
+  removedFor = "";
+  renderRemoved();
   localStorage.setItem("talkwave-last-channel", code);
   state.talkers.forEach((t) => clearTimeout(t.timer));
   state.talkers.clear();
@@ -380,6 +396,8 @@ function connect() {
       state.roomHost = Boolean(room.isHost);
       state.selfRole = room.selfRole || "member";
       state.selfMuted = Boolean(room.selfMuted);
+      if (state.roomAdmin && removedFor !== state.current?.code) loadRemoved();
+      else if (!state.roomAdmin && state.removed.length) { state.removed = []; removedFor = ""; renderRemoved(); }
       if (state.directTo && !members.some((m) => m.id === state.directTo)) endDirect("left the channel");
       // A speaker who left the channel no longer holds it.
       const ids = new Set(members.map((m) => m.id));
@@ -388,6 +406,7 @@ function connect() {
     },
     onAccessDenied: (message) => {
       state.connectionBlockedCode = state.current?.code || null;
+      state.blockedReason = "locked";
       state.roomLocked = true;
       state.roomAdmin = false;
       state.members = [];
@@ -397,9 +416,10 @@ function connect() {
     },
     onRemovedFromChannel: () => {
       state.connectionBlockedCode = state.current?.code || null;
+      state.blockedReason = "removed";
       state.roomAdmin = false;
       state.members = [];
-      setStatus("warn", "Removed");
+      setStatus("warn", "Out");
       render();
       notify("The channel host removed you from this channel.");
     },
@@ -408,7 +428,7 @@ function connect() {
       return on ? addTalker(senderId, name, at, 4000, direct) : releaseTalker(senderId);
     },
     onSilenced: () => { stopTalking(); notify(state.selfMuted ? "The host muted you." : "You're listen-only on this channel."); },
-    onLinks: () => renderSoon(),
+    onLinks: () => { noteLinksUp(); renderSoon(); },
     // Low-level connection errors mean nothing to users; the app reconnects by itself.
     onError: (message) => notify(/key|jwt|token|socket|realtime|fetch|network|timed out|closed/i.test(String(message)) ? "Connection problem. Reconnecting…" : message),
     onVoicePlaybackBlocked: () => { state.audioBlocked = true; renderSoon(); },
@@ -831,7 +851,7 @@ function syncWidget() {
     multi: state.channels.length > 1,
     ready: state.setupComplete,
     ch: `CH ${String(Math.max(0, index) + 1).padStart(2, "0")}`,
-    main: mode === "busy" ? `RX ◂ ${String(nickFor(first[0], first[1].name)).toUpperCase()}`.slice(0, 18) : mode === "opening" ? "OPENING MIC" : wait || "READY",
+    main: mode === "busy" ? `RX ◂ ${String(nickFor(first[0], first[1].name)).toUpperCase()}`.slice(0, 18) : mode === "opening" ? (state.linking ? "LINKING" : "OPENING MIC") : wait || "READY",
     name: String(state.current?.name || "TALKWAVE-PTT").toUpperCase(),
     count: `${aloneInChannel() ? "ONLY YOU" : `${state.members.length || 1} ON`}${speakerMuted() ? " · MUTE" : ""}`,
     txStart: mode === "tx" ? state.talkStarted || Date.now() : 0,
@@ -858,7 +878,7 @@ function render() {
   if (state.mode === "talking") {
     $("#speaker-name").textContent = state.directTo ? `DIRECT ▸ ${name(nickFor(state.directTo))}`.slice(0, 24) : `TX ▸ ${name(state.name)}`;
   } else if (state.mode === "connecting") {
-    $("#speaker-name").textContent = "OPENING MIC";
+    $("#speaker-name").textContent = state.linking ? "LINKING" : "OPENING MIC";
     $("#speaker-sub").textContent = "KEEP HOLDING";
   } else if (busy) {
     $("#speaker-name").textContent = `RX ◂ ${name(nickFor([...state.talkers.keys()][0], others[0].name))}`;
@@ -873,6 +893,10 @@ function render() {
     const index = state.channels.findIndex((c) => c.code === scan.code);
     $("#speaker-name").textContent = `RX ◂ ${name(scan.name)}`;
     $("#speaker-sub").textContent = state.audioBlocked ? "TAP SCREEN FOR SOUND" : `ON CH ${String(index + 1).padStart(2, "0")} · ${name(scan.channel?.name || "")}`.slice(0, 32);
+  } else if (blockedHere()) {
+    const removed = state.blockedReason === "removed";
+    $("#speaker-name").textContent = removed ? "REMOVED" : "LOCKED";
+    $("#speaker-sub").textContent = removed ? "ASK THE HOST TO LET YOU BACK IN" : "LOCKED BY THE HOST";
   } else {
     $("#speaker-name").textContent = "READY";
     $("#speaker-sub").textContent = state.offlineMode
@@ -997,9 +1021,16 @@ const voiceOut = () => ({ speaker: "speaker", wired: "wired" })[localStorage.get
 const onHeadset = () => headsetIn() && voiceOut() !== "speaker";
 // Which headset voice is in: Bluetooth first, then wired, unless wired was picked on the key.
 const onWired = () => voiceRoute === "headset" || (wiredToo && voiceOut() === "wired");
-// Android reports "bluetooth-wired" when both are in.
-function takeRoute(route) { wiredToo = route === "bluetooth-wired"; return wiredToo ? "bluetooth" : route; }
-const beepsInEar = () => headsetIn() && (voiceOut() !== "speaker" || document.hidden);
+// Android reports "bluetooth-wired" when both are in, and adds "-media" for earbuds it lists only as media
+// devices (no call profile): voice can't use them on screen, but off screen sound goes to them.
+let mediaEarbuds = false;
+function takeRoute(route) {
+  mediaEarbuds = route.endsWith("-media");
+  const base = mediaEarbuds ? route.slice(0, -6) : route;
+  wiredToo = base === "bluetooth-wired";
+  return wiredToo ? "bluetooth" : base;
+}
+const beepsInEar = () => (headsetIn() && (voiceOut() !== "speaker" || document.hidden)) || (mediaEarbuds && document.hidden);
 function beepSetting() {
   const value = Number(localStorage.getItem("talkwave-beep-volume") ?? 35);
   return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) / 100 : 0.35;
@@ -1070,18 +1101,16 @@ async function getMic() {
   if (!micPromise) { micAsked = performance.now(); dlog(`mic opening (stream ${state.stream ? "not live" : "none"})`); }
   if (micPromise) return micPromise;
   const gen = micGen;
-  // Android off screen (widget or notification Talk): no echo cancellation. Push to talk is one way at a time,
-  // and without it the phone can skip its slower call-style mic path (normal audio mode off screen).
-  // Noise reduction and level stay on. On screen and on the web it stays on.
-  const echoCancellation = !(audioRoute && document.hidden);
-  const opening = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation, noiseSuppression: true, autoGainControl: true, channelCount: 1, latency: 0 } })
+  // No echo cancellation, on screen, off screen and on the web: push to talk is one way at a time, so there is
+  // no echo to remove, and without it the voice skips that processing step. Noise reduction and level stay on.
+  const opening = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1, latency: 0 } })
     .then(async (stream) => {
       if (gen !== micGen) { // closed while it was still opening (app left the screen, radio off)
         stream.getTracks().forEach((t) => t.stop());
         dlog("mic closed: released while opening");
         throw new DOMException("Microphone released while opening", "AbortError");
       }
-      dlog(`mic opened in ${Math.round(performance.now() - micAsked)}ms${echoCancellation ? "" : " (no echo cancel)"}`);
+      dlog(`mic opened in ${Math.round(performance.now() - micAsked)}ms`);
       state.stream = stream;
       ensureVoiceRoute(); // opening the mic can move call audio to the earpiece
       // First time the mic is allowed: restart the radio service with microphone rights, so Talk works in the background.
@@ -1163,6 +1192,38 @@ function stopMeter() {
 
 /* ---------- push to talk ---------- */
 let talkPress = 0;
+// Voice links to the others: after radio on or a reconnect the channel is up a few seconds before the links are
+// (longer on mobile data). Going on air then sends to no one, so a press waits for them (mic opens meanwhile).
+function linkingToSomeone() {
+  if (!backend?.configured?.() || !backend.links || state.offlineMode) return false;
+  const links = new Map(backend.links().map((l) => [l.id, l.state]));
+  const others = state.members.filter((m) => !m.self && (!state.directTo || m.id === state.directTo));
+  return others.some((m) => { const s = links.get(m.id); return !s || s === "new" || s === "connecting"; });
+}
+function anyVoiceLink() {
+  const links = backend?.links?.() || [];
+  return links.some((l) => l.state === "connected" && (!state.directTo || l.id === state.directTo));
+}
+// Wait only while no link is up at all (radio just turned on, network back): one member whose link keeps failing
+// must not hold up every press.
+const mustWaitForLinks = () => linkingToSomeone() && !anyVoiceLink();
+const LINK_WAIT_MS = 10000;
+async function waitForVoiceLinks(press) {
+  const start = performance.now();
+  while (mustWaitForLinks()) {
+    if (press !== talkPress || !state.holding) return;
+    if (performance.now() - start > LINK_WAIT_MS) throw Object.assign(new Error("no voice link"), { name: "NoLinkError" });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  }
+  if (performance.now() - start > 40) dlog(`waited ${Math.round(performance.now() - start)}ms for voice links`);
+}
+// Diagnostics: how long voice links take to come up after radio on (real phones, mobile data).
+let radioOnAt = 0;
+function noteLinksUp() {
+  if (!radioOnAt || !anyVoiceLink()) return;
+  dlog(`voice link up ${Math.round(performance.now() - radioOnAt)}ms after radio on`);
+  radioOnAt = 0;
+}
 async function beginTalking() {
   if (!state.setupComplete) return;
   if (state.mode !== "idle") return;
@@ -1200,7 +1261,11 @@ async function beginTalking() {
     notify("This browser can't use the microphone. Use HTTPS or the TALKWAVE-PTT app.");
     return;
   }
-  if (state.connectionBlockedCode === state.current?.code) { showBlock("CHANNEL LOCKED", "ASK THE HOST TO UNLOCK"); return; }
+  if (state.connectionBlockedCode === state.current?.code) {
+    if (state.blockedReason === "removed") showBlock("REMOVED", "ASK THE HOST TO LET YOU BACK IN");
+    else showBlock("CHANNEL LOCKED", "ASK THE HOST TO UNLOCK");
+    return;
+  }
   if (!state.roomHost && state.selfMuted && !state.offlineMode) { showBlock("MUTED BY HOST", "YOU CAN STILL LISTEN"); return; }
   if (!state.roomHost && state.selfRole === "listener" && !state.offlineMode) { showBlock("LISTEN ONLY", "ASK THE HOST TO TALK"); return; }
   if (backend?.configured() && !backend.isConnected()) { showBlock("NOT CONNECTED", "RECONNECTING · TRY AGAIN"); return; }
@@ -1209,12 +1274,14 @@ async function beginTalking() {
   const pressAt = performance.now();
   const press = ++talkPress;
   dlog(`press (mic ${micLive() ? "warm" : "cold"}, audio ${audioContext?.state || "none"})`);
-  if (!micLive()) {
+  state.linking = mustWaitForLinks();
+  if (!micLive() || state.linking) {
     state.mode = "connecting";
     render();
   }
   try {
-    const stream = await getMic();
+    const [stream] = await Promise.all([getMic(), state.linking ? waitForVoiceLinks(press) : null]);
+    state.linking = false;
     if (press !== talkPress) return; // a newer press has taken over
     if (!state.holding) { dlog("released before mic was ready"); state.mode = "idle"; releaseMicLater(); render(); return; }
     // Go live first, before any UI work, so the first word is not lost.
@@ -1231,11 +1298,18 @@ async function beginTalking() {
     render();
     $("#speaker-sub").textContent = `0:00 · max ${formatTime(MAX_TALK_SECONDS)}`;
   } catch (error) {
+    state.linking = false;
     if (press !== talkPress) return;
     state.mode = "idle";
     state.holding = false;
     render();
     if (error.name === "AbortError") return; // closed on purpose while opening
+    if (error.name === "NoLinkError") {
+      releaseMicLater();
+      showBlock("NO VOICE LINK", "STILL LINKING · TRY AGAIN");
+      notify("Couldn't reach the others yet. Try again in a moment.");
+      return;
+    }
     if (error.name === "NotAllowedError") {
       showBlock("NO MIC ACCESS", "TAP HERE TO ALLOW", () => getMic().then(() => { releaseMicLater(); notify("Microphone allowed. Hold to talk."); }).catch(() => notify("Allow the microphone for TALKWAVE-PTT in your phone or browser settings.")));
       notify("Allow microphone access to talk.");
@@ -1450,7 +1524,7 @@ document.addEventListener("keyup", (event) => {
   stopTalking();
 });
 $("#ch-down").addEventListener("click", () => stepChannel(-1));
-$("#members-key").addEventListener("click", () => { render(); $("#members-dialog").showModal(); });
+$("#members-key").addEventListener("click", () => { render(); $("#members-dialog").showModal(); if (state.roomAdmin) loadRemoved(); });
 $("#channel-lock-toggle").addEventListener("click", () => $("#room-lock-toggle").click());
 $("#room-lock-toggle").addEventListener("click", async () => {
   try {
@@ -1599,9 +1673,34 @@ function inviteLink() {
   // join/ is the only path the Android app claims, so the site itself still opens in the browser.
   return base ? `${base}join/?join=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}` : "";
 }
-function inviteText() {
+// Shared invites carry the QR code and the code; the web link only when "Share web link too" is ticked.
+function inviteText(withLink = true) {
+  const link = withLink ? inviteLink() : "";
+  return `Join "${state.current.name}" on TALKWAVE-PTT. Invite code: ${state.current.code}. In the app: CHNL, then Join with code, and scan this QR code or type the code.${link ? `\n${link}` : ""}`;
+}
+// The QR code as a PNG with the channel name and code under it, for messaging apps.
+function inviteQrPng() {
   const link = inviteLink();
-  return `Join "${state.current.name}" on TALKWAVE-PTT — invite code: ${state.current.code}${link ? `\n${link}` : ""}`;
+  if (!link || typeof window.qrcode !== "function") return null;
+  const qr = window.qrcode(0, "M");
+  qr.addData(unescape(encodeURIComponent(link)));
+  qr.make();
+  const n = qr.getModuleCount(), cell = 12, quiet = 4, size = (n + quiet * 2) * cell, foot = 96;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size + foot;
+  const g = canvas.getContext("2d");
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.fillStyle = "#000";
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) g.fillRect((x + quiet) * cell, (y + quiet) * cell, cell, cell);
+  g.textAlign = "center";
+  g.font = "bold 30px system-ui, sans-serif";
+  g.fillText(`TALKWAVE-PTT · ${String(state.current.name).toUpperCase()}`.slice(0, 34), size / 2, size + 26, size - 24);
+  g.fillStyle = "#333";
+  g.font = "28px ui-monospace, Menlo, monospace";
+  g.fillText(`CODE ${state.current.code}`, size / 2, size + 68, size - 24);
+  return canvas.toDataURL("image/png");
 }
 // QR code drawn as SVG (vendor/qrcode.js, MIT), so it stays sharp at any size and needs no images.
 function drawQr(text) {
@@ -1622,12 +1721,28 @@ $("#invite-button").addEventListener("click", () => {
   $("#invite-title").textContent = `Invite to ${state.current.name}`;
   $("#invite-code").textContent = state.current.code;
   drawQr(inviteLink());
+  $("#invite-weblink").checked = false; // the web link goes out only when asked for, each time
   $("#invite-dialog").showModal();
 });
 $("#invite-share").addEventListener("click", async () => {
+  const text = inviteText($("#invite-weblink").checked);
+  const png = inviteQrPng();
   try {
-    if (navigator.share) await navigator.share({ title: "TALKWAVE-PTT invite", text: inviteText() });
-    else { await navigator.clipboard.writeText(inviteText()); notify("Invite copied."); }
+    // Android app: the system share sheet (WhatsApp, Messages, …) with the QR image.
+    if (audioRoute?.shareInvite) { await audioRoute.shareInvite({ title: "TALKWAVE-PTT invite", text, image: png ? png.split(",")[1] : "" }); return; }
+    // Web: the picture is decoded here, not fetched (the page's connect-src does not allow data: URLs).
+    const blob = png ? new Blob([Uint8Array.from(atob(png.split(",")[1]), (c) => c.charCodeAt(0))], { type: "image/png" }) : null;
+    const file = blob ? new File([blob], "talkwave-invite.png", { type: "image/png" }) : null;
+    if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ title: "TALKWAVE-PTT invite", text, files: [file] });
+    else if (navigator.share) await navigator.share({ title: "TALKWAVE-PTT invite", text });
+    else {
+      // Desktop browsers without a share list: copy the invite text and the QR picture together.
+      try {
+        if (!blob || !window.ClipboardItem) throw new Error("no picture copy");
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }), "image/png": blob })]);
+        notify("Invite and QR picture copied. Paste into a chat or email.");
+      } catch { await navigator.clipboard.writeText(text); notify("Invite copied."); }
+    }
   } catch (error) {
     if (error.name !== "AbortError") notify(`Invite code: ${state.current.code}`);
   }
@@ -1686,12 +1801,44 @@ function setAddMode(join) {
   if (typeof stopScan === "function") stopScan();
 }
 /* ---------- scan an INVITE QR code to join (QR icon in the code field) ---------- */
-// Uses the browser's built-in barcode reader (Android, Chrome). The camera is used only while the viewfinder is open; nothing is saved.
+// Uses the browser's built-in barcode reader where there is one (Android, Chrome on Mac). Elsewhere (Safari, Firefox,
+// Chrome on Windows) the jsQR library is loaded the first time it's needed. The camera is used only while the viewfinder
+// is open; nothing is saved. From photos works in every browser, with or without a camera.
 let scanStream = null;
 let scanTimer = null;
-const canScan = "BarcodeDetector" in window && Boolean(navigator.mediaDevices?.getUserMedia);
+const builtInQr = "BarcodeDetector" in window;
+let qrDetector = null;
+let jsQrLoading = null;
+function loadJsQr() {
+  if (window.jsQR) return Promise.resolve(window.jsQR);
+  return (jsQrLoading ||= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "vendor/jsQR.js";
+    script.onload = () => (window.jsQR ? resolve(window.jsQR) : reject(new Error("QR reader missing")));
+    script.onerror = () => { jsQrLoading = null; reject(new Error("QR reader not loaded")); };
+    document.head.append(script);
+  }));
+}
+const qrCanvas = document.createElement("canvas");
+// Reads one QR code from a video frame or a picture; "" when there is none.
+async function readQr(source, width, height, thorough = false) {
+  if (builtInQr) {
+    qrDetector ||= new window.BarcodeDetector({ formats: ["qr_code"] });
+    return (await qrDetector.detect(source))[0]?.rawValue || "";
+  }
+  const jsQR = await loadJsQr();
+  if (!width || !height) return "";
+  const scale = Math.min(1, 1024 / Math.max(width, height));
+  const w = Math.round(width * scale), h = Math.round(height * scale);
+  qrCanvas.width = w;
+  qrCanvas.height = h;
+  const ctx = qrCanvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(source, 0, 0, w, h);
+  const found = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: thorough ? "attemptBoth" : "dontInvert" });
+  return found?.data || "";
+}
 function syncScanUi() {
-  const show = canScan && addJoining && !editingCode;
+  const show = addJoining && !editingCode;
   $("#scan-join").hidden = !show;
   $("#code-hint").hidden = !show || !$("#scan-box").hidden;
 }
@@ -1729,7 +1876,7 @@ function joinFromScan(text) {
 }
 async function startScan() {
   try {
-    const detector = new BarcodeDetector({ formats: ["qr_code"] });
+    if (!builtInQr) await loadJsQr();
     scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
     const video = $("#scan-video");
     video.srcObject = scanStream;
@@ -1742,17 +1889,38 @@ async function startScan() {
     const look = async () => {
       if (!scanStream) return;
       try {
-        const codes = await detector.detect(video);
-        if (codes.length && joinFromScan(codes[0].rawValue)) return;
+        const text = await readQr(video, video.videoWidth, video.videoHeight);
+        if (text && joinFromScan(text)) return;
       } catch { /* frame not ready */ }
       scanTimer = setTimeout(look, 250);
     };
     look();
-  } catch {
-    stopScan();
-    notify("Allow the camera for TALKWAVE-PTT to scan an invite, or type the code.");
+  } catch (error) {
+    // No camera (not allowed, none, or busy): keep the viewfinder open so a QR picture can still be picked.
+    scanStream?.getTracks().forEach((t) => t.stop());
+    scanStream = null;
+    $("#scan-note").textContent = error?.name === "NotAllowedError" ? "Camera not allowed · pick a QR picture" : "No camera here · pick a QR picture";
+    $("#code-row").hidden = true;
+    $("#scan-box").hidden = false;
+    $("#scan-found").hidden = true;
+    syncScanUi();
   }
 }
+// From photos: read the invite QR from a picture on the phone (a shared invite image, a screenshot).
+$("#scan-photo").addEventListener("click", (event) => { event.preventDefault(); $("#scan-file").value = ""; $("#scan-file").click(); });
+$("#scan-file").addEventListener("change", async () => {
+  const file = $("#scan-file").files?.[0];
+  if (!file) return;
+  $("#scan-note").textContent = "Reading the picture…";
+  try {
+    const image = await createImageBitmap(file);
+    const text = await readQr(image, image.width, image.height, true);
+    image.close?.();
+    if (text && joinFromScan(text)) return;
+    if (text) return; // joinFromScan already said it is not an invite
+  } catch { /* not a picture the phone can read */ }
+  $("#scan-note").textContent = "No TALKWAVE-PTT invite QR code in that picture";
+});
 $("#scan-join").addEventListener("click", (event) => { event.preventDefault(); startScan(); });
 $("#scan-stop").addEventListener("click", stopScan);
 $("#new-channel-code").addEventListener("input", () => { $("#code-row").classList.remove("found"); $("#scan-found").hidden = true; syncScanUi(); });
@@ -1814,6 +1982,7 @@ $("#add-channel").addEventListener("click", () => {
   setAddMode(false);
   renderChannelManager();
   dialog.showModal();
+  if (state.roomAdmin) loadRemoved();
   document.activeElement?.blur();
 });
 $("#channel-cancel").addEventListener("click", () => {
@@ -1921,9 +2090,47 @@ $("#menu-remove")?.addEventListener("click", () => {
   const m = state.members.find((x) => x.id === menuMemberId);
   if (!m || !window.confirm(`Remove ${memberName(m)} from this channel?`)) return;
   $("#member-menu").close();
-  menuAction((id) => backend.removeMember(id), `${memberName(m)} was removed from the channel.`);
+  menuAction((id) => backend.removeMember(id), `${memberName(m)} was removed from the channel.`).then(loadRemoved);
 });
 $("#menu-close")?.addEventListener("click", () => $("#member-menu").close());
+
+/* ---------- removed people: the host or a co-host can let them back in ---------- */
+state.removed = [];
+let removedFor = "";
+async function loadRemoved() {
+  const code = state.current?.code || "";
+  if (!state.roomAdmin || state.offlineMode || !backend?.isConnected?.()) { state.removed = []; removedFor = ""; renderRemoved(); return; }
+  removedFor = code;
+  try { const list = await backend.removedMembers(); if (state.current?.code === code) state.removed = list; } catch { state.removed = []; }
+  renderRemoved();
+}
+function renderRemoved() {
+  const n = state.removed.length;
+  const show = n > 0 && state.roomAdmin && !state.offlineMode && backend?.isConnected?.();
+  for (const id of ["#room-removed"]) {
+    const row = $(id);
+    if (!row) continue;
+    row.hidden = !show;
+    row.querySelector(".removed-count").textContent = `${n} ${n === 1 ? "person can't" : "people can't"} join`;
+  }
+  const list = $("#removed-list");
+  if (!list) return;
+  const day = (at) => { const d = at ? new Date(at) : null; return d && !isNaN(d) ? `Removed ${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "Removed"; };
+  list.innerHTML = n ? state.removed.map((m) => `<li><span class="ra">${escapeHTML((m.name[0] || "?").toUpperCase())}</span><span><b>${escapeHTML(m.name)}</b><small>${escapeHTML(day(m.at))}</small></span><button type="button" data-let-in="${escapeHTML(m.id)}">LET BACK IN</button></li>`).join("")
+    : `<li class="none">Nobody is removed from this channel.</li>`;
+}
+document.querySelectorAll(".removed-show").forEach((b) => b.addEventListener("click", async () => { await loadRemoved(); $("#removed-dialog").showModal(); }));
+$("#removed-list").addEventListener("click", async (event) => {
+  const b = event.target.closest("[data-let-in]");
+  if (!b) return;
+  const m = state.removed.find((x) => x.id === b.dataset.letIn);
+  b.disabled = true;
+  try {
+    await backend.letBackIn(b.dataset.letIn);
+    notify(`${m?.name || "They"} can join again with the same code.`);
+  } catch (error) { notify(error.message || "Couldn't let them back in."); }
+  await loadRemoved();
+});
 
 // Direct call: your talk key reaches one member only, until either of you presses END (or one leaves).
 function startDirect(id, incoming = false) {
@@ -1950,7 +2157,6 @@ function endDirect(reason = "", tell = true) {
   if (reason.startsWith("ended by")) notify(`${who} ended the direct call.`);
   render();
 }
-const PHONE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8Z"/></svg>';
 const MIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>';
 // Direct PTT: hold the mic button beside a person to talk only to them; release and you're back on the channel.
 let directHold = null;
@@ -2782,10 +2988,11 @@ if (audioRoute?.widgetOpacity) {
 // Where voice plays changed (headset connected/disconnected), sent by the Android app.
 let lastRoute = null;
 window.addEventListener("audioroutechange", (event) => {
-  const route = event.route || event.detail?.route;
+  let route = event.route || event.detail?.route;
   if (!route) return;
   if (route !== lastRoute) dlog(`audio route ${route}`);
   voiceRoute = takeRoute(route);
+  route = voiceRoute === "bluetooth" && wiredToo ? "bluetooth-wired" : voiceRoute; // "-media" only changes beeps
   // A headset just connected: use it (Bluetooth first). A wired pick ends when the wired headset is unplugged.
   if (lastRoute && lastRoute !== route && headsetIn() && voiceOut() !== "headset") setVoiceOut("headset");
   showSpeaker();
@@ -2851,6 +3058,7 @@ function setPower(on, { fromNotification = false } = {}) {
     state.connectionBlockedCode = null;
     audioAwake(true);
     beep("in");
+    radioOnAt = performance.now();
     if (state.offlineMode) restartOfflineChannel();
     else connect();
     syncMonitors();
@@ -2885,7 +3093,11 @@ window.addEventListener("poweroff", () => { if (!state.setupComplete) return; if
 // Stay connected: reconnect after the network comes back or when the app returns to the screen.
 function ensureConnected() {
   // Give a connection attempt 20 s before retrying.
-  if (state.setupComplete && state.power && backend?.configured() && !backend.isConnected() && Date.now() - (state.connectAt || 0) > 20000) connect();
+  if (state.setupComplete && state.power && backend?.configured() && !backend.isConnected() && Date.now() - (state.connectAt || 0) > 20000) {
+    // Removed or locked out: ask again once a minute, so being let back in (or an unlock) gets you in by itself.
+    if (blockedHere()) { if (Date.now() - (state.connectAt || 0) > 60000) retryBlocked(); return; }
+    connect();
+  }
 }
 window.addEventListener("online", ensureConnected);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) ensureConnected(); });
@@ -2910,7 +3122,9 @@ document.getElementById("copy-diagnostics")?.addEventListener("click", async () 
   const head = [`Talkwave-PTT diagnostics`, navigator.userAgent, `app ${audioRoute ? "android" : "web"}, beeps ${state.beeps}, power ${state.power}, listening to ${monitors.size} more (${[...monitors.values()].filter((m) => m.conn.isConnected()).length} connected)`];
   let voice = "";
   try { voice = `voice ${JSON.stringify(backend?.voiceLevels?.() || {})} links ${JSON.stringify(backend?.links?.().map((l) => l.state) || [])}`; } catch { /* optional */ }
-  const text = [...head, voice, ...diag].join("\n");
+  let delay = "";
+  try { delay = state.offlineMode ? `nearby ${JSON.stringify(await offlineRadio?.stats?.())}` : `voice delay ${JSON.stringify(await backend?.voiceDelay?.())}`; } catch { /* optional */ }
+  const text = [...head, voice, delay, ...diag].join("\n");
   try { await navigator.clipboard.writeText(text); notify("Diagnostics copied. Paste them to support."); }
   catch { window.prompt("Copy these diagnostics:", text); }
 });

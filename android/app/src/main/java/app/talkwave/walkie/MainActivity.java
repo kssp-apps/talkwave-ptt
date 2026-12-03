@@ -101,7 +101,7 @@ public class MainActivity extends BridgeActivity {
     private final android.content.BroadcastReceiver volumeReceiver = new android.content.BroadcastReceiver() {
         @Override
         public void onReceive(android.content.Context context, android.content.Intent intent) {
-            AudioRoutePlugin.followCallVolume(context, intent);
+            AudioRoutePlugin.followVolume(context, intent);
             sendVolume();
         }
     };
@@ -357,6 +357,7 @@ public class MainActivity extends BridgeActivity {
                 try {
                     audioManager.adjustStreamVolume(AudioRoutePlugin.volumeStream,
                             event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+                    AudioRoutePlugin.tieVolumes(audioManager); // media and call volume move together
                 } catch (SecurityException notAllowed) { /* Do Not Disturb policy */ }
             }
             return true;
