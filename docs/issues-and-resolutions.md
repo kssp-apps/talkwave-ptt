@@ -245,7 +245,7 @@ Times are on one machine; real phones add audio hardware and network time.
 
 - **Problem:** once a host removed someone, that account could never join the channel again, even with the host's OK.
 - **Resolution:** new migration 20261203000000_let_back_in.sql. The members list shows a Removed row under the members (hidden when nobody is removed) with a list and LET BACK IN. The removed person sees ASK THE HOST TO LET YOU BACK IN, and gets back in by tapping the channel or within 60 s. Also fixed: the row showed "0 people" because a CSS rule overrode `hidden`.
-- **Status:** tested on local Supabase. The migration must be applied to the live server before the web push or the 2.1.7 build.
+- **Status:** tested on local Supabase and the emulator. Migration applied to the live project (SQL Editor); web pushed in 405701b; 2.1.7 (code 34) built for Play.
 
 ## Web Share invite always failed (2 Dec 2026, 2.1.3 web)
 
