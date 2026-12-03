@@ -343,6 +343,14 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
   .console .panel{overflow:auto;max-height:min(280px,34dvh);height:100%;box-sizing:border-box;align-self:stretch}
   .console>.panel:nth-child(2){flex:none}
 }
+/* desk console footer: a thin line of links under the console */
+.console-foot{display:none}
+.native-app .console-foot{display:none!important}
+@media (min-width:760px) and (min-height:480px){
+  .console-foot{display:block;margin:-8px 0 0;font-size:12px;letter-spacing:.3px;color:#7d868c;text-align:center}
+  .console-foot a{color:#9aa3a8;text-decoration:none}
+  .console-foot a:hover,.console-foot a:focus-visible{color:#f0a35e;text-decoration:underline}
+}
 /* tighter screens (iPad portrait, small laptops): drop the tray's keyboard panel first */
 @media (min-width:760px) and (max-width:1023px) and (min-height:480px){
   .device{grid-template-columns:minmax(130px,.8fr) minmax(0,.5fr) minmax(200px,1.5fr) minmax(130px,.8fr);padding:16px 18px 18px;gap:14px}

@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Talkwave-PTT · Push-to-talk walkie-talkie for your team</title>
+<meta name="description" content="Talkwave-PTT is a live push-to-talk walkie-talkie for Android, Mac and the web. Channels with invite codes and QR, member map, SOS and Nearby mode. Voice is live only, never recorded.">
+<link rel="canonical" href="https://kssp-apps.github.io/talkwave-ptt/about/">
+<meta name="theme-color" content="#0f1112">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Talkwave-PTT">
+<meta property="og:title" content="Talkwave-PTT · Hold to talk, everyone hears you live">
+<meta property="og:description" content="A live push-to-talk walkie-talkie for teams, families and trips. Android, Mac and the web.">
+<meta property="og:url" content="https://kssp-apps.github.io/talkwave-ptt/about/">
+<meta property="og:image" content="https://kssp-apps.github.io/talkwave-ptt/icon-512.png">
+<meta name="twitter:card" content="summary">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'self'; form-action 'none'">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<link rel="stylesheet" href="about.css?v=2">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Talkwave-PTT","applicationCategory":"CommunicationApplication","operatingSystem":"Android, macOS, Web","url":"https://kssp-apps.github.io/talkwave-ptt/about/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"kssp-apps","url":"https://kssp-apps.github.io/"}}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><img src="../icon-192.png" alt="" width="30" height="30">TALKWAVE-PTT</a>
+  <button class="menu-btn" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <nav class="nav" id="nav" aria-label="Main">
+    <a href="#features">Features</a><a href="#how">How it works</a><a href="#get">Get the app</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a>
+    <a class="btn ptt small" href="../">Open web app</a>
+  </nav>
+</div></header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <div class="kicker reveal"><span class="led"></span>Push-to-talk walkie-talkie</div>
+      <h1 class="reveal">Hold to talk.<br><em>Everyone hears you, live.</em></h1>
+      <p class="lead reveal">Talkwave-PTT turns phones and computers into walkie-talkies for your team, family or trip. Make a channel, share the code, and talk with one press. Voice is live only and never recorded.</p>
+      <div class="cta reveal">
+        <a class="btn ptt" href="../">Open web app</a>
+        <a class="btn" href="../download/">Get the apps</a>
+      </div>
+      <div class="chips reveal" aria-label="Works on">
+        <span class="chip">Android</span><span class="chip">Mac</span><span class="chip">Web</span>
+      </div>
+    </div>
+
+    <div class="radio-wrap reveal" id="radio">
+      <div class="waves" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="radio">
+        <div class="antenna" aria-hidden="true"></div>
+        <div class="grill" aria-hidden="true"></div>
+        <div class="screen" aria-live="polite">
+          <div class="row"><span id="lcd-state">RX · 4 IN CHANNEL</span><span id="lcd-time">0:00</span></div>
+          <div class="big" id="lcd-big">TEAM ALPHA</div>
+          <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="keys" aria-hidden="true"><span>◀ CH</span><span>MEMBERS</span><span>CH ▶</span></div>
+        <button class="talk" id="talk" type="button" aria-pressed="false" aria-label="Demo: hold to talk">HOLD TO TALK<small>DEMO · NO SOUND</small></button>
+      </div>
+      <p class="hint">Try it: press and hold the orange button.</p>
+    </div>
+  </div>
+</section>
+
+<section id="features" class="band">
+  <div class="wrap">
+    <div class="head reveal">
+      <div class="eyebrow">Features</div>
+      <h2>Everything a radio needs, and more</h2>
+      <p>Pick a feature to see what it does.</p>
+    </div>
+    <div class="explorer reveal">
+      <div class="tabs" role="tablist" aria-label="Features" aria-orientation="vertical">
+        <button class="tab" role="tab" id="t-ch" aria-controls="p-ch" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h3M21 18v3"/></svg>Channels and QR invites</button>
+        <button class="tab" role="tab" id="t-talk" aria-controls="p-talk" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Instant talk</button>
+        <button class="tab" role="tab" id="t-map" aria-controls="p-map" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Member map</button>
+        <button class="tab" role="tab" id="t-sos" aria-controls="p-sos" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.01"/></svg>SOS alerts</button>
+        <button class="tab" role="tab" id="t-nb" aria-controls="p-nb" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>Nearby mode</button>
+        <button class="tab" role="tab" id="t-host" aria-controls="p-host" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>Host controls</button>
+        <button class="tab" role="tab" id="t-con" aria-controls="p-con" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Widget and desk console</button>
+      </div>
+
+      <div>
+        <div class="panel" role="tabpanel" id="p-ch" aria-labelledby="t-ch">
+          <div><h3>Channels and QR invites</h3><p>Make a channel for each group and share it with a short code, a link, or a QR picture. People scan it with the camera, or from a photo or screenshot, and they're in.</p>
+          <ul><li>TALK on one channel and LISTEN to up to five more</li><li>Share the invite with its QR picture in any chat</li><li>Lock a channel so only known members can come in</li></ul></div>
+          <div class="mini" aria-hidden="true"><div class="screen"><div class="line">INVITE CODE</div><div class="big">8RP7-DBMF</div></div><span class="k">SCAN QR</span></div>
+        </div>
+        <div class="panel" role="tabpanel" id="p-talk" aria-labelledby="t-talk" hidden>
+          <div><h3>Instant talk</h3><p>Press and you're on air. The app keeps the radio ready while it's on screen, so the first word isn't cut off.</p>
+          <ul><li>Hold the on-screen button, a volume key or Space</li><li>On a computer, hold 1 to 9 to talk on that channel</li><li>Direct talk: hold the mic next to one person to talk only to them</li></ul></div>
+          <div class="mini" aria-hidden="true"><div class="screen"><div class="line">● TX ON AIR</div><div class="big">YOU TALK</div></div><span class="k">HOLD</span></div>
+        </div>
+        <div class="panel" role="tabpanel" id="p-map" aria-labelledby="t-map" hidden>
+          <div><h3>Member map</h3><p>When you turn on location sharing, the people in your channel see where you are, so a group can find each other at an event, on a trail or in a big building.</p>
+          <ul><li>Off until you turn it on</li><li>Shared only with your channel</li><li>Stops when you turn the radio off</li></ul></div>
+          <div class="mini" aria-hidden="true"><div class="screen"><div class="line">MAP · 3 SHARING</div><div class="big">◉ ◎ ◉</div></div><span class="k">MEMBER MAP</span></div>
+        </div>
+        <div class="panel" role="tabpanel" id="p-sos" aria-labelledby="t-sos" hidden>
+          <div><h3>SOS alerts</h3><p>Send an emergency alert to everyone in your channel with a loud tone they can't miss. If you allow it, your position goes with it so people can reach you.</p>
+          <ul><li>One press from the radio</li><li>Location only if you turned it on</li><li>Plays loud even when the volume is low</li></ul></div>
+          <div class="mini" aria-hidden="true"><div class="screen"><div class="line">!! ALERT</div><div class="big">SOS · RAJ</div></div><span class="k">SOS</span></div>
+        </div>
+        <div class="panel" role="tabpanel" id="p-nb" aria-labelledby="t-nb" hidden>
+          <div><h3>Nearby mode</h3><p>No signal? On Android, phones close to each other can still talk directly over Bluetooth and Wi-Fi, without the internet.</p>
+          <ul><li>For hikes, basements, festivals and remote places</li><li>Phone to phone, no mobile data needed</li><li>Switch back to normal channels any time</li></ul></div>
+          <div class="mini" aria-hidden="true"><div class="screen"><div class="line">NEARBY · 2 PHONES</div><div class="big">DIRECT</div></div><span class="k">NEARBY</span></div>
+        </div>
+        <div class="panel" role="tabpanel" id="p-host" aria-labelledby="t-host" hidden>
+          <div><h3>Host controls</h3><p>The person who makes a channel runs it. Hosts and co-hosts keep it calm and safe.</p>
+          <ul><li>Mute, set roles and team names</li><li>Lock the channel or remove someone</li><li>Changed your mind? Let a removed member back in</li></ul></div>
+          <div class="mini" aria-hidden="true"><div class="screen"><div class="line">HOST · 6 MEMBERS</div><div class="big">LOCKED</div></div><span class="k">LET BACK IN</span></div>
+        </div>
+        <div class="panel" role="tabpanel" id="p-con" aria-labelledby="t-con" hidden>
+          <div><h3>Widget and desk console</h3><p>Talk from the home screen without opening the app, or run Talkwave on a desk screen as a dispatcher console.</p>
+          <ul><li>Home-screen widget with power, channel keys and talk</li><li>Desk console layout on wide screens</li><li>Layouts for phones, foldables, tablets and cars</li></ul></div>
+          <div class="mini" aria-hidden="true"><div class="screen"><div class="line">CONSOLE · 3 CH</div><div class="big">DISPATCH</div></div><span class="k">1 2 3</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <div class="head reveal"><div class="eyebrow">How it works</div><h2>On air in under a minute</h2></div>
+    <ol class="steps">
+      <li class="reveal"><h3>Make a channel</h3><p>Sign in, tap CHNL and create a channel for your group.</p><span class="code">TEAM ALPHA</span></li>
+      <li class="reveal"><h3>Share the code</h3><p>Send the invite code, link or QR picture. Friends join from the app or a browser.</p><span class="code">8RP7-DBMF</span></li>
+      <li class="reveal"><h3>Hold and talk</h3><p>Press, speak, let go. Everyone in the channel hears you right away.</p><span class="code">● ON AIR</span></li>
+    </ol>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <div class="head reveal"><div class="eyebrow">Made for</div><h2>Groups that need to talk now</h2></div>
+    <div class="grid">
+      <div class="card reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20a6 6 0 0 1 12 0M14 20a4.5 4.5 0 0 1 7.5-3.4"/></svg></div><h3>Teams and crews</h3><p>Event staff, warehouses, security and field crews on one channel.</p></div>
+      <div class="card reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg></div><h3>Families</h3><p>Find each other at the mall, the park or a crowded station.</p></div>
+      <div class="card reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4"/><path d="M4 4h13l-2 4 2 4H4"/></svg></div><h3>Events</h3><p>Stewards, volunteers and staff across a venue, one channel per team.</p></div>
+      <div class="card reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 20 6-12 4 7 3-4 5 9z"/></svg></div><h3>Outdoors</h3><p>Hikes and treks, with Nearby mode when the signal drops.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="get">
+  <div class="wrap">
+    <div class="head reveal"><div class="eyebrow">Get the app</div><h2>Your phone, your Mac, any browser</h2></div>
+    <div class="plats">
+      <div class="plat reveal"><div class="top-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg><h3 style="margin:0">Android</h3></div><p>The full radio: volume-key talk, widget and Nearby mode. Android 7 or later.</p><a class="btn ptt small" href="../download/">Download for Android</a></div>
+      <div class="plat reveal"><div class="top-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg><h3 style="margin:0">Mac</h3></div><p>A Mac window for your desk, with dispatcher keys and the console layout.</p><a class="btn small" href="../download/">Download for Mac</a></div>
+      <div class="plat reveal"><div class="top-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><h3 style="margin:0">Web</h3></div><p>Nothing to install. Open it in Chrome, Safari, Edge or Firefox and join with a code.</p><a class="btn small" href="../">Open web app</a></div>
+    </div>
+  </div>
+</section>
+
+<section id="privacy" class="band">
+  <div class="wrap privacy">
+    <div class="reveal">
+      <div class="eyebrow">Privacy</div>
+      <h2>Live voice. Nothing kept.</h2>
+      <p style="color:var(--ink-2)">Talkwave is a radio, not a recorder. What you say goes to the people in your channel as you say it, and then it's gone.</p>
+      <p><a href="../privacy/">Read the privacy policy</a> · <a href="../terms/">Terms of use</a></p>
+    </div>
+    <div class="facts">
+      <div class="fact reveal"><span class="dot"></span><div><b>Never recorded.</b> <span>No voice messages, history or transcripts are stored.</span></div></div>
+      <div class="fact reveal"><span class="dot"></span><div><b>Location is your choice.</b> <span>The map and SOS share your position only when you turn it on.</span></div></div>
+      <div class="fact reveal"><span class="dot"></span><div><b>Only your channel.</b> <span>People hear you only in the channels you joined. Hosts can lock a channel.</span></div></div>
+      <div class="fact reveal"><span class="dot"></span><div><b>Delete any time.</b> <span>Remove your account and data from the app or by email.</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap" style="max-width:840px">
+    <div class="head reveal"><div class="eyebrow">FAQ</div><h2>Questions</h2></div>
+    <div class="reveal">
+      <details><summary>Is Talkwave-PTT free?</summary><p>Yes. The Android app, the Mac app and the web app are free.</p></details>
+      <details><summary>Is my voice recorded?</summary><p>No. Voice is live only. There are no voice messages, no history and no transcripts.</p></details>
+      <details><summary>Who can join my channel?</summary><p>Anyone with the channel's code can join, so share it only with people you trust. Hosts can lock a channel, mute people, or remove someone, and let them back in later.</p></details>
+      <details><summary>Does it work without the internet?</summary><p>Normal channels need mobile data or Wi-Fi. On Android, Nearby mode lets phones close to each other talk directly over Bluetooth and Wi-Fi with no internet.</p></details>
+      <details><summary>How do I delete my account?</summary><p>See the <a href="../privacy/">privacy policy</a>, or email <a href="mailto:kssp.apps@gmail.com?subject=Talkwave-PTT%20account%20deletion">kssp.apps@gmail.com</a>.</p></details>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:20px">
+  <div class="wrap">
+    <div class="closing reveal">
+      <h2>Ready to go on air?</h2>
+      <p>Open Talkwave in your browser now, or get the app for your phone or Mac.</p>
+      <div class="cta"><a class="btn ptt" href="../">Open web app</a><a class="btn" href="../download/">Get the apps</a></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer><div class="wrap">
+  <a class="parent" href="https://kssp-apps.github.io/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x=".5" y=".5" width="31" height="31" rx="7.5" fill="#2C2C2A" stroke="#ffffff" stroke-opacity=".14"/><g opacity=".6"><rect x="4" y="4" width="11.5" height="11.5" rx="3" fill="#f0997b"/><rect x="16.5" y="4" width="11.5" height="11.5" rx="3" fill="#5dcaa5"/><rect x="4" y="16.5" width="11.5" height="11.5" rx="3" fill="#afa9ec"/><rect x="16.5" y="16.5" width="11.5" height="11.5" rx="5.75" fill="#85b7eb"/></g><path d="M12.5 7.3H10v17.4h2.5" stroke="#16161a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M22.6 7.8 15.6 16l7 8.2" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>A kssp-apps app</a>
+  <nav aria-label="Footer"><a href="../">Web app</a><a href="../download/">Downloads</a><a href="../privacy/">Privacy</a><a href="../terms/">Terms</a><a href="https://kssp-apps.github.io/contact.html?app=Talkwave-PTT">Contact</a></nav>
+  <span>&copy; <span id="year">2026</span> kssp-apps</span>
+</div></footer>
+
+<script src="about.js?v=1" defer></script>
+</body>
+</html>

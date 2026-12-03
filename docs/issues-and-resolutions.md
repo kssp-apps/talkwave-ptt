@@ -252,7 +252,7 @@ Times are on one machine; real phones add audio hardware and network time.
 
 - **Problem:** once a host removed someone, that account could never join the channel again, even with the host's OK.
 - **Resolution:** new migration 20261203000000_let_back_in.sql. The members list shows a Removed row under the members (hidden when nobody is removed) with a list and LET BACK IN. The removed person sees ASK THE HOST TO LET YOU BACK IN, and gets back in by tapping the channel or within 60 s. Also fixed: the row showed "0 people" because a CSS rule overrode `hidden`.
-- **Status:** tested on local Supabase and the emulator. Migration applied to the live project (SQL Editor); web pushed in 405701b; 2.1.7 (code 34) built for Play.
+- **Status:** tested on local Supabase and the emulator. Migration applied to the live project (SQL Editor); web pushed in 405701b; 2.1.7 (code 34) uploaded to Play on 3 Dec, in review.
 
 ## Web Share invite always failed (2 Dec 2026, 2.1.3 web)
 
@@ -305,3 +305,8 @@ Times are on one machine; real phones add audio hardware and network time.
 
 - **Cause:** the emulator's Mac audio driver deadlocks when mic and speaker start or stop together; its watchdog then ends it.
 - **Fix:** run it without Mac audio: `emulator -avd <name> -audio none -no-snapshot`. Voice levels can still be read with `talkwaveBackend.voiceLevels()` (idle noise reads 1).
+
+## Site page: every feature card showed at once (3 Dec 2026)
+
+- **Cause:** `.panel { display: grid }` in about/about.css beat the `hidden` attribute, so all the feature cards showed instead of the one picked.
+- **Fix:** added `.panel[hidden] { display: none; }`. Checked in the browser on desktop and at 375 px: one card at a time.
