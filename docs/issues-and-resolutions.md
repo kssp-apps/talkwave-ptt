@@ -310,3 +310,8 @@ Times are on one machine; real phones add audio hardware and network time.
 
 - **Cause:** `.panel { display: grid }` in about/about.css beat the `hidden` attribute, so all the feature cards showed instead of the one picked.
 - **Fix:** added `.panel[hidden] { display: none; }`. Checked in the browser on desktop and at 375 px: one card at a time.
+
+## Site page scrolled sideways on tablets (3 Dec 2026)
+
+- **Cause:** the hero's background glow (`.hero::before`, inset -20%) reached past both sides of the screen, so at 768 px the page was 921 px wide.
+- **Fix:** `.hero { overflow-x: clip }`, and `.explorer > * { min-width: 0 }` so the feature tabs scroll inside their row. Checked at 375, 768, 1024 and 1440 px.

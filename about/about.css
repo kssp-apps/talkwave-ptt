@@ -46,7 +46,7 @@ p { margin: 0 0 1em; }
 .btn.small { padding: 8px 14px; font-size: .88rem; border-radius: 10px; }
 
 /* hero */
-.hero { position: relative; padding: 70px 0 90px; }
+.hero { position: relative; padding: 70px 0 90px; overflow-x: clip; }
 .hero::before { content: ""; position: absolute; inset: -20% -20% auto; height: 760px; background: radial-gradient(closest-side at 70% 40%, rgba(232,113,29,.18), transparent 70%), radial-gradient(closest-side at 20% 20%, rgba(61,220,106,.08), transparent 70%); pointer-events: none; }
 .hero .wrap { position: relative; display: grid; grid-template-columns: 1.15fr .85fr; gap: 50px; align-items: center; }
 @media (max-width: 900px) { .hero .wrap { grid-template-columns: 1fr; text-align: center; } .hero .cta, .hero .chips { justify-content: center; } .hero p.lead { margin-left: auto; margin-right: auto; } }
@@ -58,26 +58,12 @@ p { margin: 0 0 1em; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 26px; }
 .chip { font-size: .8rem; color: var(--ink-2); background: var(--panel); border: 1px solid var(--line); padding: 5px 11px; border-radius: 99px; }
 
-/* the radio */
-.radio-wrap { justify-self: center; position: relative; }
-.radio { position: relative; width: min(300px, 78vw); padding: 22px 20px 24px; border-radius: 40px; background: linear-gradient(165deg, #33383d, #1b1d1f 60%); border: 1px solid var(--line-2); box-shadow: 0 40px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08); user-select: none; -webkit-user-select: none; touch-action: none; }
-.radio .antenna { position: absolute; top: -54px; left: 46px; width: 18px; height: 70px; border-radius: 9px 9px 4px 4px; background: linear-gradient(90deg, #2a2e32, #3a3f44); border: 1px solid var(--line-2); }
-.radio .grill { height: 54px; border-radius: 14px; margin-bottom: 14px; background: radial-gradient(circle, #0c0d0e 1.6px, transparent 2px) 0 0/9px 9px, #1d2023; border: 1px solid var(--line); }
+/* LCD screens (feature cards) and the wave rings behind the hero phone */
 .screen { position: relative; height: 94px; border-radius: 12px; padding: 10px 12px; background: linear-gradient(170deg, #cfe0ab, var(--lcd)); color: var(--lcd-ink); box-shadow: inset 0 2px 8px rgba(0,0,0,.35), 0 0 0 4px #0d0f10; overflow: hidden; }
 .screen .row { display: flex; justify-content: space-between; font: 800 11px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1px; }
 .screen .big { font: 800 22px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1px; margin-top: 6px; }
-.bars { position: absolute; left: 12px; right: 12px; bottom: 9px; height: 18px; display: flex; gap: 3px; align-items: flex-end; }
-.bars i { flex: 1; height: 3px; background: var(--lcd-ink); opacity: .35; border-radius: 1px; transition: height .08s; }
-.radio .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0; }
-.radio .keys span { height: 30px; border-radius: 9px; background: linear-gradient(180deg, #3a3f44, #2a2e32); border: 1px solid var(--line-2); font: 800 10px ui-monospace, Menlo, monospace; color: var(--muted); display: grid; place-items: center; letter-spacing: 1px; }
-.talk { width: 100%; height: 118px; border: 0; border-radius: 26px; cursor: pointer; background: linear-gradient(180deg, var(--ptt-hi), var(--ptt) 55%, #b4520f); color: var(--ptt-ink); font: 900 17px/1.15 -apple-system, "Segoe UI", sans-serif; letter-spacing: 2px; box-shadow: 0 10px 0 #7a360a, 0 18px 30px rgba(0,0,0,.45), inset 0 2px 0 rgba(255,255,255,.35); transition: transform .08s, box-shadow .08s; }
-.talk small { display: block; font-size: 10px; letter-spacing: 1.5px; opacity: .7; margin-top: 4px; }
-.talk.down { transform: translateY(8px); box-shadow: 0 2px 0 #7a360a, 0 8px 18px rgba(0,0,0,.45), inset 0 2px 0 rgba(255,255,255,.25); }
 .waves { position: absolute; inset: 0; pointer-events: none; }
 .waves i { position: absolute; left: 50%; top: 58%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid var(--ptt); opacity: 0; }
-.radio-wrap.live .waves i { animation: ring 1.6s ease-out infinite; }
-.radio-wrap.live .waves i:nth-child(2) { animation-delay: .4s; }
-.radio-wrap.live .waves i:nth-child(3) { animation-delay: .8s; }
 @keyframes ring { 0% { transform: scale(.8); opacity: .55; } 100% { transform: scale(3.4); opacity: 0; } }
 .hint { text-align: center; color: var(--muted); font-size: .82rem; margin-top: 26px; }
 
@@ -90,6 +76,7 @@ section { padding: 86px 0; position: relative; }
 
 /* feature explorer */
 .explorer { display: grid; grid-template-columns: 330px 1fr; gap: 22px; align-items: start; }
+.explorer > * { min-width: 0; }
 @media (max-width: 900px) { .explorer { grid-template-columns: 1fr; } }
 .tabs { display: grid; gap: 6px; }
 .tab { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid transparent; background: transparent; color: var(--ink-2); font: inherit; font-weight: 650; cursor: pointer; transition: background .15s, border-color .15s; }
@@ -174,7 +161,50 @@ footer a { color: var(--ink-2); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .reveal { opacity: 1; transform: none; transition: none; }
-  .radio-wrap.live .waves i { animation: none; }
   .panel { animation: none; }
 }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* hero demo: the real app screen, pressable. The live LCD lines sit exactly over the screenshot's
+   READY / HOLD PTT TO TALK / meter rows (x 56–484, y 342–420 of the 540×960 picture). */
+.demo { justify-self: center; position: relative; display: grid; justify-items: center; gap: 14px; }
+.phone { position: relative; z-index: 1; width: min(300px, 74vw); border-radius: 42px; padding: 10px; background: linear-gradient(160deg, #3a3f44, #16181a 60%); box-shadow: 0 0 0 2px #2c3034, 0 40px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.12); }
+.real { position: relative; aspect-ratio: 9 / 16; border-radius: 33px; overflow: hidden; background: #0b0c0d; container-type: inline-size; }
+.real img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-select: none; user-select: none; pointer-events: none; }
+.lcd-live { text-align: left; position: absolute; left: 10.4%; width: 79.2%; top: 35.6%; height: 8.1%; overflow: hidden; background: linear-gradient(180deg, #b9cc90, #b2c78c); color: #1c2611; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 800; }
+.lcd-live[hidden] { display: none; }
+.lcd-live .st, .lcd-live .sub, .lcd-live .meter { position: absolute; left: 1.4cqw; right: 1.4cqw; }
+/* rows placed on the picture's own rows: status y 347, hint y 383, meter y 403–418 (1 cqw = 5.4 px of the picture) */
+.lcd-live .st { top: .2cqw; font-size: 5.6cqw; line-height: 1; letter-spacing: .3cqw; }
+.lcd-live .sub { top: 6.9cqw; display: flex; justify-content: space-between; font-size: 2.9cqw; line-height: 1; letter-spacing: .25cqw; }
+.lcd-live .meter { top: 11.3cqw; height: 2.8cqw; display: flex; gap: .55cqw; }
+.lcd-live .meter i { flex: 1; height: 100%; background: #1c2611; opacity: .22; }
+.lcd-live .meter i.lit { opacity: .85; }
+/* the real HOLD TO TALK button with its lip: x 45–485, y 663–917 of the 540×960 picture */
+.press { position: absolute; left: 8.3%; width: 81.5%; top: 69.1%; height: 26.5%; border: 0; padding: 0; border-radius: 6cqw; background: transparent; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; transition: transform .08s, box-shadow .15s, background .15s; }
+.press:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+/* on air, as in the app (styles.css .radio.talking .ptt): the button turns red and reads ON AIR */
+.press .air { position: absolute; inset: -1px; border-radius: 5.4cqw 5.4cqw 6.6cqw 6.6cqw; background: linear-gradient(180deg, #ff6a55, #ff3b2f 45%, #b31f15); box-shadow: 0 0 26px #ff3b2f88, inset 0 2px 0 #ffffff44; opacity: 0; transition: opacity .08s; }
+/* ribs and label sit where the picture's own are: ribs y 677–703, label y 783–803 (of 663–917) */
+.press .air i { position: absolute; top: 5.5%; height: 10.2%; left: 10.9%; right: 10.9%; border-radius: .8cqw; background: repeating-linear-gradient(90deg, #0000 0 1.9cqw, #0000002a 1.9cqw 2.7cqw); }
+.press .air b { position: absolute; left: 0; right: 0; top: 47.2%; height: 7.9%; display: flex; align-items: center; justify-content: center; font: 900 5.2cqw/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; letter-spacing: .45cqw; color: #2a1405; }
+.press.down { transform: translateY(3px); }
+.press.down .air { opacity: 1; }
+/* someone else talking, as in the app (.radio.busy .ptt): the orange button goes grey and reads BUSY */
+.demo.rx .press .air { opacity: 1; background: linear-gradient(180deg, #f58a3c, #e8711d 45%, #b4520f); box-shadow: none; filter: grayscale(.85) brightness(.75); }
+/* the LCD's RX tag turns TX while you talk (x 168–203, y 247–265 of the picture) */
+.txtag { position: absolute; left: 31.1%; width: 6.6%; top: 25.7%; height: 2%; display: grid; place-items: center; border-radius: .6cqw; background: #1f2a12; color: #b7cc8f; font: 800 2.5cqw/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .2cqw; opacity: 0; }
+.demo.live .txtag { opacity: 1; }
+.demo.live .waves i { animation: ring 1.6s ease-out infinite; }
+.demo.live .waves i:nth-child(2) { animation-delay: .4s; }
+.demo.live .waves i:nth-child(3) { animation-delay: .8s; }
+.demo .waves i { top: 45%; }
+.demo .hint { margin: 0; }
+/* sound: the app's own beeps, made in the browser; off until you turn it on or press the button */
+.sound { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); font: 600 12px/1 inherit; font-family: inherit; cursor: pointer; }
+.sound svg { width: 16px; height: 16px; }
+.sound .on-ic, .sound[aria-pressed="true"] .off-ic { display: none; }
+.sound[aria-pressed="true"] .on-ic { display: inline; }
+.sound[aria-pressed="true"] { color: var(--ptt); border-color: rgba(232,113,29,.5); }
+.sound:focus-visible { outline: 2px solid var(--ptt); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .demo.live .waves i { animation: none; } .press { transition: none; } }

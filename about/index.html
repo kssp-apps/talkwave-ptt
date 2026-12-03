@@ -17,7 +17,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'self'; form-action 'none'">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../icon-192.png">
-<link rel="stylesheet" href="about.css?v=2">
+<link rel="stylesheet" href="about.css?v=15">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Talkwave-PTT","applicationCategory":"CommunicationApplication","operatingSystem":"Android, macOS, Web","url":"https://kssp-apps.github.io/talkwave-ptt/about/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"kssp-apps","url":"https://kssp-apps.github.io/"}}</script>
 </head>
 <body>
@@ -49,20 +49,19 @@
       </div>
     </div>
 
-    <div class="radio-wrap reveal" id="radio">
+    <div class="demo reveal" id="demo">
       <div class="waves" aria-hidden="true"><i></i><i></i><i></i></div>
-      <div class="radio">
-        <div class="antenna" aria-hidden="true"></div>
-        <div class="grill" aria-hidden="true"></div>
-        <div class="screen" aria-live="polite">
-          <div class="row"><span id="lcd-state">RX · 4 IN CHANNEL</span><span id="lcd-time">0:00</span></div>
-          <div class="big" id="lcd-big">TEAM ALPHA</div>
-          <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="phone">
+        <div class="real">
+          <img src="img/radio.jpg" width="540" height="960" alt="The Talkwave-PTT radio on channel 01, FAMILY: the screen reads READY, with the orange HOLD TO TALK button">
+          <div class="lcd-live" id="lcd-live" hidden><div class="st" id="lcd-st">TALKING</div><div class="sub"><span id="lcd-sub">● TX ON AIR</span><span id="lcd-time">0:00</span></div><div class="meter" aria-hidden="true"></div></div>
+          <p class="sr-only" id="lcd-say" aria-live="polite"></p>
+          <span class="txtag" aria-hidden="true">TX</span>
+          <button type="button" class="press" id="talk" aria-label="Demo: hold to talk" aria-pressed="false"><span class="air" aria-hidden="true"><i></i><b>ON AIR</b></span></button>
         </div>
-        <div class="keys" aria-hidden="true"><span>◀ CH</span><span>MEMBERS</span><span>CH ▶</span></div>
-        <button class="talk" id="talk" type="button" aria-pressed="false" aria-label="Demo: hold to talk">HOLD TO TALK<small>DEMO · NO SOUND</small></button>
       </div>
-      <p class="hint">Try it: press and hold the orange button.</p>
+      <button type="button" class="sound" id="demo-sound" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on-ic" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="off-ic" d="M16 9l5 6M21 9l-5 6"/></svg><span>Sound off</span></button>
+      <p class="hint">The real app screen. Press and hold the orange button.</p>
     </div>
   </div>
 </section>
@@ -208,6 +207,6 @@
   <span>&copy; <span id="year">2026</span> kssp-apps</span>
 </div></footer>
 
-<script src="about.js?v=1" defer></script>
+<script src="about.js?v=6" defer></script>
 </body>
 </html>
