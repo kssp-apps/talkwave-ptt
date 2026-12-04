@@ -325,3 +325,8 @@ Times are on one machine; real phones add audio hardware and network time.
 
 - **Cause (likely):** when Android lists earbuds only as media devices (some earbuds, or briefly while they connect), the app gets route `speaker-media`. Beeps were left out only off screen, so on screen they played and could reach the earbuds.
 - **Fix:** no beeps at all while media earbuds are present, unless Settings, Audio, Beeps on Bluetooth is on. Not tested with real earbuds.
+
+## Hold to talk button changed size on press (3 Dec 2026)
+
+- **Cause:** pressing HOLD TO TALK moved the button down 5 px and shrank its shadow, and the side talk key widened from 14 to 18 px, so it grew and shrank with each press.
+- **Fix:** both keep one size; the side key stays at the larger 18 px. Colour still changes to red ON AIR.
