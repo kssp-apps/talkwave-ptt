@@ -872,3 +872,5 @@ body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
 #voice-out-row .mm-label{font-weight:700;color:#e8ebe6}
 
 .removed-row[hidden] { display: none; }
+/* status line keeps one height: the ▸/◂ arrows come from a taller fallback font and used to grow it on air */
+.lcd-status{line-height:1.4;height:1.4em;min-height:0}

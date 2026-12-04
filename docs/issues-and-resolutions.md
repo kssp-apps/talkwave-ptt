@@ -330,3 +330,4 @@ Times are on one machine; real phones add audio hardware and network time.
 
 - **Cause:** pressing HOLD TO TALK moved the button down 5 px and shrank its shadow, and the side talk key widened from 14 to 18 px, so it grew and shrank with each press.
 - **Fix:** both keep one size; the side key stays at the larger 18 px. Colour still changes to red ON AIR.
+- **Second cause (from your screenshots):** the ▸/◂ arrow in TX ▸ NAME and RX ◂ NAME comes from a taller fallback font, so the status line grew about 5 px on air and moved everything below it. Now the status line has one fixed height (the on-air size). Checked in the browser: READY, TX and RX all 37 px.
