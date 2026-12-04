@@ -313,6 +313,36 @@ const makeTalkwaveBackend = (options = {}) => {
     },
   };
 
+  // Account channel list (Settings → Channels): the same channels on every device signed in to this account.
+  let channelFeed = null;
+  const accountChannels = {
+    async list() {
+      const session = await currentSession();
+      if (!session) return null;
+      const c = await getClient();
+      const { data, error } = await c.from("account_channels").select("code,name,my_name,position,deleted,updated_at").eq("user_id", session.user.id);
+      if (error) throw error;
+      return data || [];
+    },
+    async save(rows) {
+      const session = await currentSession();
+      if (!session || !rows.length) return;
+      const c = await getClient();
+      const { error } = await c.from("account_channels").upsert(rows.map((r) => ({ ...r, user_id: session.user.id })), { onConflict: "user_id,code" });
+      if (error) throw error;
+    },
+    /** Calls back whenever another device changes the list. */
+    async watch(callback) {
+      const session = await currentSession();
+      if (!session) return;
+      const c = await getClient();
+      if (channelFeed) c.removeChannel(channelFeed);
+      channelFeed = c.channel(`account-channels-${session.user.id}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "account_channels", filter: `user_id=eq.${session.user.id}` }, () => callback())
+        .subscribe();
+    },
+  };
+
   async function ensureUser() {
     const session = await currentSession();
     if (!session) throw new Error("Sign in with Google to use Talkwave.");
@@ -1109,6 +1139,7 @@ const makeTalkwaveBackend = (options = {}) => {
   return {
     refreshName,
     auth,
+    accountChannels,
     configured,
     connect,
     disconnect,

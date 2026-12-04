@@ -132,7 +132,92 @@ function loadChannels() {
 function newKey() { return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
 function withKey(channel) { if (!channel.key || String(channel.key).length < 16) channel.key = newKey(); return channel; }
 window.TALKWAVE_NAME_FOR = (code) => state.channels.find((c) => c.code === code)?.myName || "";
-function saveChannels() { localStorage.setItem("talkwave-channels", JSON.stringify(state.channels)); scheduleBackup(); }
+function saveChannels() { localStorage.setItem("talkwave-channels", JSON.stringify(state.channels)); scheduleBackup(); pushChannelsSoon(); }
+
+/* ---------- account channel sync: the same channels on every device signed in to one account ---------- */
+// The server keeps one row per channel (name, your name in it, order); a removal stays as a "deleted" row so
+// other devices remove it too. Keys, listening and every other setting stay on each device.
+let syncUser = null;         // signed-in account id, once sync has started
+let syncKnown = new Map();   // code → the row as the server last had it
+let syncPushTimer = null, syncPullTimer = null, syncPushing = null;
+const syncRow = (c, i) => ({ code: c.code, name: String(c.name || "").slice(0, 64), my_name: String(c.myName || "").slice(0, 64), position: i, deleted: false });
+const sameRow = (a, b) => a && b && a.name === b.name && a.my_name === b.my_name && a.position === b.position && Boolean(a.deleted) === Boolean(b.deleted);
+function syncStore() { if (syncUser) localStorage.setItem(`talkwave-channel-sync-${syncUser}`, JSON.stringify([...syncKnown.values()])); }
+function pushChannelsSoon() {
+  if (!syncUser) return;
+  clearTimeout(syncPushTimer);
+  syncPushTimer = setTimeout(() => { pushChannels().catch((e) => dlog(`channel sync: save failed ${e?.message || e}`)); }, 600);
+}
+async function pushChannels() {
+  if (!syncUser) return;
+  if (syncPushing) await syncPushing.catch(() => {});
+  const rows = state.channels.map(syncRow).filter((r) => !sameRow(r, syncKnown.get(r.code)));
+  const here = new Set(state.channels.map((c) => c.code));
+  for (const [code, row] of syncKnown) if (!row.deleted && !here.has(code)) rows.push({ ...row, deleted: true });
+  if (!rows.length) return;
+  syncPushing = backend.accountChannels.save(rows);
+  try { await syncPushing; } finally { syncPushing = null; }
+  rows.forEach((r) => syncKnown.set(r.code, r));
+  syncStore();
+  dlog(`channel sync: saved ${rows.length}`);
+}
+async function pullChannels() {
+  if (!syncUser) return;
+  clearTimeout(syncPushTimer);
+  const firstSync = !syncKnown.size;
+  if (!firstSync) await pushChannels(); // this device's own changes first, so they aren't undone
+  const rows = await backend.accountChannels.list();
+  if (!rows) return;
+  const server = new Map(rows.map((r) => [r.code, { code: r.code, name: r.name, my_name: r.my_name, position: r.position, deleted: r.deleted }]));
+  let changed = false;
+  // A new device starts with one empty "My channel": when the account already has channels, use those instead.
+  const live = rows.filter((r) => !r.deleted);
+  if (firstSync && live.length && state.channels.length === 1 && state.channels[0].name === "My channel" && !server.has(state.channels[0].code)) {
+    state.channels = [];
+    changed = true;
+  }
+  // Removed on another device.
+  const before = state.channels.length;
+  state.channels = state.channels.filter((c) => !server.get(c.code)?.deleted);
+  if (state.channels.length !== before) changed = true;
+  // Added or renamed on another device.
+  for (const row of server.values()) {
+    if (row.deleted) continue;
+    const local = state.channels.find((c) => c.code === row.code);
+    if (!local) { state.channels.push(withKey({ name: row.name || `Channel ${row.code.slice(0, 4)}`, code: row.code, ...(row.my_name ? { myName: row.my_name } : {}) })); changed = true; continue; }
+    if (row.name && local.name !== row.name) { local.name = row.name; changed = true; }
+    if ((local.myName || "") !== row.my_name) { if (row.my_name) local.myName = row.my_name; else delete local.myName; changed = true; }
+  }
+  // The account's order; channels only on this device go last (and are saved next).
+  const pos = (c) => server.get(c.code)?.deleted === false ? server.get(c.code).position : 1e6 + state.channels.indexOf(c);
+  const sorted = [...state.channels].sort((a, b) => pos(a) - pos(b));
+  if (sorted.some((c, i) => c !== state.channels[i])) { state.channels = sorted; changed = true; }
+  syncKnown = server;
+  syncStore();
+  if (!state.channels.length) state.channels.push(withKey({ name: "My channel", code: newCode() }));
+  localStorage.setItem("talkwave-channels", JSON.stringify(state.channels));
+  scheduleBackup();
+  await pushChannels(); // channels only on this device
+  if (!changed) return;
+  dlog("channel sync: updated from account");
+  syncMonitors();
+  renderChannels();
+  if (state.current && !state.channels.some((c) => c.code === state.current.code)) { state.current = null; selectChannel(state.channels[0].code); }
+  else if (state.current) { const cur = state.channels.find((c) => c.code === state.current.code); if (cur) { state.current = cur; $("#channel-name").textContent = cur.name.toUpperCase(); } render(); }
+}
+function pullChannelsSoon(ms = 300) {
+  if (!syncUser) return;
+  clearTimeout(syncPullTimer);
+  syncPullTimer = setTimeout(() => { pullChannels().catch((e) => dlog(`channel sync: load failed ${e?.message || e}`)); }, ms);
+}
+function startChannelSync(user) {
+  if (!user?.id || !backend?.accountChannels || syncUser === user.id) return;
+  syncUser = user.id;
+  try { syncKnown = new Map((JSON.parse(localStorage.getItem(`talkwave-channel-sync-${user.id}`) || "[]")).map((r) => [r.code, r])); } catch { syncKnown = new Map(); }
+  pullChannelsSoon(0);
+  backend.accountChannels.watch(() => pullChannelsSoon()).catch(() => {});
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pullChannelsSoon(); });
 
 function renderChannels() {
   const index = state.channels.findIndex((c) => c.code === state.current?.code);
@@ -293,7 +378,7 @@ function enableReorder(list) {
 
 function deleteChannel(code) {
   const channel = state.channels.find((item) => item.code === code);
-  if (!channel || !window.confirm(`Delete “${channel.name}” from this device?`)) return;
+  if (!channel || !window.confirm(`Delete “${channel.name}”? It is removed from all devices signed in to your account.`)) return;
   const wasCurrent = state.current?.code === code;
   stopMonitor(code);
   if (editingCode === code) setAddMode(false);
@@ -2705,6 +2790,7 @@ $("#name-setup-form").addEventListener("submit", (event) => {
   state.setupComplete = true;
   nameSetupDialog.close();
   startApp();
+  backend?.auth?.user?.().then(startChannelSync).catch(() => {});
 });
 function updateAccountControls(user) {
   $("#account-email").textContent = user?.email ? `Signed in as ${user.email}` : "Not signed in";
@@ -2735,6 +2821,7 @@ function continueAfterLogin(user, { googleSignIn = false } = {}) {
   if (localStorage.getItem("talkwave-display-name")) {
     window.TALKWAVE_DISPLAY_NAME = state.name;
     if (!state.setupComplete) startApp();
+    startChannelSync(user);
   } else {
     nameSetupDialog.showModal();
     window.setTimeout(() => { nameSetupInput.focus(); nameSetupInput.select(); }, 100);

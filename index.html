@@ -14,7 +14,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Talkwave-PTT" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="stylesheet" href="styles.css?v=7c02d284c5" />
+    <link rel="stylesheet" href="styles.css?v=6e4024eebb" />
   </head>
   <body>
     <main class="radio" id="radio">
@@ -424,7 +424,7 @@
         </details>
         <details class="settings-section">
           <summary>Channels &amp; backup</summary>
-          <small>Your channels and name are saved to Documents/Talkwave on this device. After a fresh install, restore them from that file.</small>
+          <small>Your channels are saved to your account: every phone or browser you sign in on gets the same list, order and names, and changes show on the others within seconds. A backup file is also kept in Documents/Talkwave on this device.</small>
           <div class="settings-actions stacked"><button type="button" id="settings-channels">Manage saved channels</button><button type="button" id="backup-export">Save backup file</button><button type="button" id="backup-import">Restore from backup file</button></div>
         </details>
         <details class="settings-section" id="offline-radio-settings" hidden>
@@ -461,7 +461,7 @@
           <div class="settings-actions"><button type="button" id="account-name-cancel" class="ghost">Cancel</button><button type="button" id="account-name-save">Save name</button></div>
         </div>
         <div class="settings-actions"><button type="button" id="account-signin">Sign in</button><button type="button" id="sign-out">Sign out</button><button type="button" id="delete-account" class="danger">Delete account</button></div>
-        <small>Deleting your account removes your Google sign-in and channel memberships from our server. Channels and backups on this device stay until you remove them.</small>
+        <small>Deleting your account removes your Google sign-in, channel memberships and saved channel list from our server. Channels and backups on this device stay until you remove them.</small>
         <div class="dialog-actions"><button type="button" id="account-done">Done</button></div>
       </form>
     </dialog>
@@ -485,10 +485,10 @@
     </dialog>
 
     <div id="toast" class="toast" role="status"></div>
-    <script src="config.js?v=7c02d284c5"></script>
+    <script src="config.js?v=6e4024eebb"></script>
     <script src="vendor/qrcode.js"></script>
-    <script src="backend.js?v=7c02d284c5"></script>
-    <script src="app.js?v=7c02d284c5"></script>
+    <script src="backend.js?v=6e4024eebb"></script>
+    <script src="app.js?v=6e4024eebb"></script>
     <script src="analytics.js"></script>
   </body>
 </html>

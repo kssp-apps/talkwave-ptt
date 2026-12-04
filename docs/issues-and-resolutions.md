@@ -400,3 +400,10 @@ Not covered: iPad/iPhone (tested by you), Bluetooth, real phones' mics, Android 
 
 - **Cause:** since voice plays through the page's audio element on iPad/iPhone (fix above), Apple ignores the volume a page sets on it.
 - **Fix (your choice):** the bar stays; it sets beeps, and fully left mutes voice too. A one-time note points to the device's volume buttons for voice. Not tested on an iPad yet.
+
+## Channels didn't appear on a second phone with the same account (4 Dec 2026)
+
+- **Cause:** the channel list lived only on each device (plus a backup file).
+- **Fix:** the list is saved to the account (new account_channels table, owner-only) and kept in step on every signed-in device; removals sync everywhere. Tested locally with two windows on one account.
+- **Found in testing:** a brand-new device pushed its empty default "My channel" into the account; the first sync on a device now drops it when the account already has channels.
+- **Live:** migration applied to the live project on 4 Dec. Still to do: update Play's Data safety form before the next Android release.
