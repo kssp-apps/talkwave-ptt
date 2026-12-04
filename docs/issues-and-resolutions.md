@@ -417,5 +417,5 @@ Not covered: iPad/iPhone (tested by you), Bluetooth, real phones' mics, Android 
 ## Anyone could create an account (4 Dec 2026)
 
 - **Wanted:** only the admin creates accounts and sends the sign-in details.
-- **Fix:** sign-ups turned off in Supabase; the app hides New account and says Talkwave is invite only with the admin email kssp.apps@gmail.com (also when the server refuses a new Google account). Web pushed; Android in 2.2.3 (code 40), not uploaded.
+- **Fix:** sign-ups turned off in Supabase; the app hides New account and says Talkwave is invite only with the admin email kssp.apps@gmail.com (also when the server refuses a new Google account). Web pushed; Android in 2.2.4 (code 41), sent for review on 4 Dec (2.2.3 went up without the email and was replaced).
 
