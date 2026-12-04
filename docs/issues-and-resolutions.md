@@ -362,4 +362,9 @@ Times are on one machine; real phones add audio hardware and network time.
 
 - **Evidence:** the Fold sent its mic to the iPad (2,181 packets) and the iPad received them (2,501 in, decoding buffer 140 ms), but the iPad's speaker level for the Fold stayed 0.
 - **Likely cause (not confirmed):** Safari's Web Audio engine can play incoming WebRTC voice as silence once the mic is in Apple's voice mode, which the 4 Dec mic fix turned on.
-- **Fix (web, iPad and iPhone only):** incoming voice plays through the page's audio element instead of Web Audio; Web Audio only measures the level for diagnostics. Android and desktop unchanged. Waiting for your test on the iPad.
+- **Fix (web, iPad and iPhone only):** incoming voice plays through the page's audio element instead of Web Audio; Web Audio only measures the level for diagnostics. Android and desktop unchanged. Confirmed working on your iPad on 4 Dec (pushed b94a537).
+
+## iPad web: level bar doesn't move while talking, though phones hear the iPad (4 Dec 2026)
+
+- **Cause:** Safari only runs audio nodes that lead to the speaker. The level meter (and the speaker-level reading in diagnostics) wasn't connected to it, so it read 0.
+- **Fix (web, iPad and iPhone only):** both meters feed a zero-volume path to the speaker; nothing extra is heard. Android unchanged. Waiting for your test.

@@ -1188,6 +1188,12 @@ function startMeter(stream) {
     analyser.fftSize = 256;
     const source = audioContext.createMediaStreamSource(stream);
     source.connect(analyser);
+    // Safari only runs nodes that lead to the speaker: feed the meter into a silent (zero-volume) path.
+    if (appleTouch) {
+      const sink = audioContext.createGain();
+      sink.gain.value = 0;
+      analyser.connect(sink).connect(audioContext.destination);
+    }
     const data = new Uint8Array(analyser.fftSize);
     const bar = $("#level-bar");
     const tick = () => {

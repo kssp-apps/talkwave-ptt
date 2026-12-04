@@ -368,7 +368,7 @@ const makeTalkwaveBackend = (options = {}) => {
   }
   function routeVoice(peer, stream) {
     const ctx = getVoiceContext();
-    try { peer.voiceSource?.disconnect(); peer.voiceGain?.disconnect(); } catch { /* already gone */ }
+    try { peer.voiceSource?.disconnect(); peer.voiceGain?.disconnect(); peer.voiceSink?.disconnect(); } catch { /* already gone */ }
     peer.voiceSource = null;
     peer.voiceGain = null;
     if (!ctx) { peer.audio.muted = false; return; } // no Web Audio: fall back to the element
@@ -379,7 +379,11 @@ const makeTalkwaveBackend = (options = {}) => {
       peer.voiceSource = ctx.createMediaStreamSource(stream);
       peer.voiceMeter = ctx.createAnalyser();
       peer.voiceMeter.fftSize = 256;
-      peer.voiceSource.connect(peer.voiceMeter);
+      peer.voiceGain = null;
+      const sink = ctx.createGain(); // Safari only runs nodes that lead to the speaker: silent path
+      sink.gain.value = 0;
+      peer.voiceSource.connect(peer.voiceMeter).connect(sink).connect(ctx.destination);
+      peer.voiceSink = sink;
       return;
     }
     peer.voiceSource = ctx.createMediaStreamSource(stream);
@@ -522,7 +526,7 @@ const makeTalkwaveBackend = (options = {}) => {
     peer.pc.onconnectionstatechange = null;
     peer.pc.close();
     peer.drop();
-    try { peer.voiceSource?.disconnect(); peer.voiceGain?.disconnect(); } catch { /* already gone */ }
+    try { peer.voiceSource?.disconnect(); peer.voiceGain?.disconnect(); peer.voiceSink?.disconnect(); } catch { /* already gone */ }
     peer.audio?.remove();
     peers.delete(peerId);
     callbacks.onLinks?.();
