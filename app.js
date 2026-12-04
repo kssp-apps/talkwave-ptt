@@ -1104,6 +1104,7 @@ function playSteps(steps, volume = beepVolume() * masterVolume()) {
 }
 
 /* ---------- microphone ---------- */
+const appleTouch = !audioRoute && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 const micLive = () => Boolean(state.stream?.getAudioTracks().some((t) => t.readyState === "live"));
 // Open the microphone only while transmitting. RX/listening mode never captures audio.
 let micPromise = null;
@@ -1116,7 +1117,11 @@ async function getMic() {
   const gen = micGen;
   // No echo cancellation, on screen, off screen and on the web: push to talk is one way at a time, so there is
   // no echo to remove, and without it the voice skips that processing step. Noise reduction and level stay on.
-  const opening = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1, latency: 0 } })
+  // iPad and iPhone (every browser there runs Apple's engine): ask for Apple's own voice mic and no latency setting.
+  // With echo cancellation off and latency 0, Apple could hand back a live mic that records only silence.
+  const opening = navigator.mediaDevices.getUserMedia({ audio: appleTouch
+    ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    : { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1, latency: 0 } })
     .then(async (stream) => {
       if (gen !== micGen) { // closed while it was still opening (app left the screen, radio off)
         stream.getTracks().forEach((t) => t.stop());
@@ -1189,6 +1194,7 @@ function startMeter(stream) {
       analyser.getByteTimeDomainData(data);
       let peak = 0;
       for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
+      state.meter.max = Math.max(state.meter.max || 0, peak);
       bar.style.width = `${Math.min(100, (peak / 64) * 100)}%`;
       state.meter.frame = requestAnimationFrame(tick);
     };
@@ -1203,6 +1209,27 @@ function stopMeter() {
   $("#level-bar").style.width = "0";
 }
 
+// iPad and iPhone: if the mic gives pure silence for the first moments on air, open it again once, on this press.
+function checkSilentMic(press, retried) {
+  audioContext?.resume?.().catch(() => {}); // the level meter needs running audio to read the mic
+  setTimeout(async () => {
+    if (press !== talkPress || state.mode !== "talking" || !state.meter || state.meter.max > 0) return;
+    if (retried) {
+      dlog("mic still silent after reopening");
+      showBlock("MIC SILENT", "TAP TO FIX", () => { releaseMic("tap to fix"); getMic().then(() => notify("Microphone reopened. Hold to talk.")).catch(() => notify("Couldn't open the microphone.")); });
+      return;
+    }
+    dlog("mic silent on air: reopening");
+    releaseMic("silent mic");
+    try {
+      const stream = await getMic();
+      if (press !== talkPress || state.mode !== "talking") return;
+      stopMeter();
+      startMeter(stream);
+      checkSilentMic(press, true);
+    } catch (error) { dlog(`mic reopen failed: ${error.name}`); }
+  }, 800);
+}
 /* ---------- push to talk ---------- */
 let talkPress = 0;
 // Voice links to the others: after radio on or a reconnect the channel is up a few seconds before the links are
@@ -1307,6 +1334,7 @@ async function beginTalking() {
     beep("start");
     buzz(30);
     startMeter(stream);
+    if (appleTouch) checkSilentMic(press, false);
     $("#speaker-sub").textContent = "0:00";
     startTalkTimer();
     render();
