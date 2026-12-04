@@ -55,10 +55,19 @@
         .downloads, .steps { grid-template-columns: 1fr; }
         .features { grid-template-columns: 1fr 1fr; }
       }
-    </style>
+    
+/* Invite-only notice (Dec 2026) */
+.invite-banner{padding:14px 16px 0}
+.invite-inner{max-width:1140px;margin:0 auto;display:flex;gap:12px;align-items:flex-start;background:#23272a;border:1px solid #e8711d;border-radius:12px;padding:12px 16px;color:#c9cdd1;font-size:15px;line-height:1.55}
+.invite-inner svg{color:#ff8a33;flex:none;margin-top:2px}
+.invite-inner p{margin:0}
+.invite-inner strong{color:#e8ebe6;font-weight:600}
+.invite-inner a{color:#ff8a33;text-decoration:underline;text-underline-offset:2px}
+</style>
   </head>
   <body>
     <main>
+<aside class="invite-banner" role="note" aria-label="Invite only"><div class="invite-inner"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6a5 5 0 1 1 7.5 6.6z"/></svg><p><strong>Thank you, Talkwave took off.</strong> Keeping a real-time radio running costs money, and we're a small independent team, so for now Talkwave is invite only. With funding, we'll open it to the public. Interested? Email <a href="mailto:kssp.apps@gmail.com?subject=TALKWAVE-PTT%20invite">kssp.apps@gmail.com</a>.</p></div></aside>
       <section class="hero">
         <img src="../icon-512.png" alt="Talkwave-PTT app icon: a black walkie-talkie with a green screen" width="220" height="220" />
         <div>
