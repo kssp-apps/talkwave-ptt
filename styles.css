@@ -404,7 +404,8 @@ button.settings-link:last-child{border-bottom:0}
 /* Settings symmetry: equal-width buttons in every row, same order (description, then actions). */
 #settings-dialog .settings-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 #settings-dialog .settings-actions button{width:100%;padding:10px 12px}
-#settings-dialog .settings-actions.ptt-keys{grid-template-columns:repeat(3,1fr)}
+#settings-dialog .settings-actions.ptt-keys{grid-template-columns:repeat(2,1fr)}
+#settings-dialog .ptt-keys.is-off button{opacity:.4}
 #settings-dialog .ptt-keys button{padding:10px 6px}
 #settings-dialog #offline-radio-toggle{width:100%;border:1px solid #44494e;background:#2c3034;color:var(--key-ink);border-radius:16px;padding:10px 12px;font:700 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 #settings-dialog .settings-actions.stacked{grid-template-columns:1fr}

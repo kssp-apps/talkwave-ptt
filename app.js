@@ -1686,16 +1686,24 @@ function renderSoundDialog() {
 }
 // Android app: pick which volume key works as push-to-talk.
 let pttKey = localStorage.getItem("talkwave-ptt-key") || "down";
+// The key used when the switch is on (kept while it is off, so turning it back on restores it).
+let pttSide = pttKey === "off" ? localStorage.getItem("talkwave-ptt-side") || "down" : pttKey;
 function renderPttKey() {
-  document.querySelectorAll("#ptt-key-choice button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.key === pttKey)));
+  const on = pttKey !== "off";
+  $("#ptt-key-on").checked = on;
+  document.querySelector("#ptt-key-choice .ptt-keys").classList.toggle("is-off", !on);
+  document.querySelectorAll("#ptt-key-choice .ptt-keys button").forEach((b) => b.setAttribute("aria-pressed", String(on && b.dataset.key === pttSide)));
 }
-document.querySelectorAll("#ptt-key-choice button").forEach((button) => button.addEventListener("click", async () => {
-  pttKey = button.dataset.key;
-  localStorage.setItem("talkwave-ptt-key", pttKey);
+async function setPttKey(key) {
+  pttKey = key;
+  if (key !== "off") { pttSide = key; localStorage.setItem("talkwave-ptt-side", key); }
+  localStorage.setItem("talkwave-ptt-key", key);
   renderPttKey();
-  try { await audioRoute?.setPttKey?.({ key: pttKey }); } catch { /* older app */ }
-  notify(pttKey === "off" ? "Volume keys change the volume again." : `Volume ${pttKey} is now push-to-talk.`);
-}));
+  try { await audioRoute?.setPttKey?.({ key }); } catch { /* older app */ }
+  notify(key === "off" ? "Volume keys change the volume again." : `Volume ${key} is now push-to-talk.`);
+}
+$("#ptt-key-on").addEventListener("change", (event) => setPttKey(event.target.checked ? pttSide : "off"));
+document.querySelectorAll("#ptt-key-choice .ptt-keys button").forEach((button) => button.addEventListener("click", () => setPttKey(button.dataset.key)));
 if (audioRoute) audioRoute.setPttKey?.({ key: pttKey }).catch?.(() => {});
 $("#settings-key").addEventListener("click", () => {
   renderSoundDialog();
@@ -2471,6 +2479,11 @@ if (volRange) {
     } else {
       localStorage.setItem("talkwave-volume", String(level));
       applyVolumes();
+      // iPad/iPhone: a web page can't change voice loudness there; say so once.
+      if (appleTouch && !localStorage.getItem("talkwave-apple-vol-tip")) {
+        localStorage.setItem("talkwave-apple-vol-tip", "1");
+        notify("Voice volume: use the device's volume buttons. This bar sets beeps; fully left mutes voice too.");
+      }
     }
     buzz(8);
     renderVolBar();

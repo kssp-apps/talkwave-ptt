@@ -368,3 +368,35 @@ Times are on one machine; real phones add audio hardware and network time.
 
 - **Cause:** Safari only runs audio nodes that lead to the speaker. The level meter (and the speaker-level reading in diagnostics) wasn't connected to it, so it read 0.
 - **Fix (web, iPad and iPhone only):** both meters feed a zero-volume path to the speaker; nothing extra is heard. Android unchanged. Waiting for your test.
+
+## End-to-end test (4 Dec 2026)
+
+Local test servers: two web clients on the current code, and the Android emulator as host (installed app 2.1.8, not 2.1.9). Test tone as the mic on the web clients.
+
+| Check | Result |
+|---|---|
+| Talk both ways, web ↔ web and web ↔ Android | Pass |
+| Remove, then LET BACK IN; voice afterwards all ways | Pass |
+| SOS reaches host and other member; voice afterwards all ways | Pass |
+| SOS sent 2 s after let back in, while still rejoining | Refused with SOS NOT SENT · NOT CONNECTED (correct) |
+| Direct talk: only the chosen person hears; replies per press | Pass |
+| Listen channels: hear the other channel, they don't hear you, switch back | Pass |
+| Android app in background 20 s, then back; stays on loudspeaker | Pass |
+| Web tab hidden 20 s, then back | Pass |
+
+Not covered: iPad/iPhone (tested by you), Bluetooth, real phones' mics, Android 2.1.9 on the emulator.
+
+## Push to talk setting: "Off" button was confusing (4 Dec 2026)
+
+- **Fix:** a "Volume key talks" switch replaces the Off button; Down and Up stay as two equal buttons below it and fade when the switch is off. Checked on the local test site with the Android layout. Ships with the next Android build.
+
+## Open: Kotlin messages during the release build (4 Dec 2026)
+
+- **What:** the release code check (lintVitalAnalyzeRelease) prints "Module was compiled with an incompatible version of Kotlin" for play-services-nearby 19.5.1 (built with Kotlin 2.4; the checker reads up to 2.2).
+- **Impact:** none on the app. The app is Java, the build succeeds, and the library is packaged unchanged; the checker only skips those library files.
+- **Plan:** after 2.2.0 is out, upgrade the Android build tools (Gradle plugin) so the checker reads newer Kotlin, then test a full build on a phone. Not doing it before the release.
+
+## iPad web: volume bar didn't change voice (4 Dec 2026)
+
+- **Cause:** since voice plays through the page's audio element on iPad/iPhone (fix above), Apple ignores the volume a page sets on it.
+- **Fix (your choice):** the bar stays; it sets beeps, and fully left mutes voice too. A one-time note points to the device's volume buttons for voice. Not tested on an iPad yet.

@@ -408,7 +408,7 @@ const makeTalkwaveBackend = (options = {}) => {
     peers.forEach((peer, id) => {
       const audible = !outputMuted && !(audibleIds.size > 0 && !audibleIds.has(id)) && !(silenced(id) && id !== roomOwnerId);
       if (peer.voiceGain) peer.voiceGain.gain.value = audible ? outputVolume : 0;
-      else if (peer.audio) { peer.audio.muted = !audible; peer.audio.volume = outputVolume; }
+      else if (peer.audio) { peer.audio.muted = !audible || outputVolume === 0; peer.audio.volume = outputVolume; } // iPad/iPhone ignore volume: fully left mutes
     });
   }
   let outputMuted = false;
