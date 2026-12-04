@@ -1037,7 +1037,12 @@ function takeRoute(route) {
   wiredToo = base === "bluetooth-wired";
   return wiredToo ? "bluetooth" : base;
 }
-const beepsInEar = () => (headsetIn() && (voiceOut() !== "speaker" || document.hidden)) || (mediaEarbuds && document.hidden);
+// Settings → Audio → Beeps on Bluetooth (Android app, off by default): on, beeps play in Bluetooth earphones too.
+const btBeepsOn = () => localStorage.getItem("talkwave-bt-beeps") === "on";
+const btBeepsAllowed = () => btBeepsOn() && ((voiceRoute === "bluetooth" && !onWired()) || mediaEarbuds);
+const beepsInEar = () => !btBeepsAllowed() && ((headsetIn() && (voiceOut() !== "speaker" || document.hidden)) || mediaEarbuds);
+// Media earbuds: no beeps on screen either. Phone sound can go to them, and while earbuds connect Android can
+// list them only as media for a moment: beeps then played in the ear on screen (heard now and then on 2.1.7).
 function beepSetting() {
   const value = Number(localStorage.getItem("talkwave-beep-volume") ?? 35);
   return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) / 100 : 0.35;
@@ -2353,13 +2358,14 @@ function applyDisplayPrefs() {
   $("#large-text").checked = root.classList.contains("large-text");
   $("#high-contrast").checked = root.classList.contains("high-contrast");
   $("#vibrate-on").checked = vibrateOn();
+  $("#bt-beeps").checked = btBeepsOn();
   $("#instant-talk").checked = instantTalkOn();
   $("#direct-buttons").checked = directButtonsOn();
   root.classList.toggle("no-direct-ptt", !directButtonsOn());
 }
 // Settings: show or hide the hold-to-talk direct buttons in USERS (on by default).
 function directButtonsOn() { return localStorage.getItem("talkwave-direct-buttons") !== "off"; }
-for (const [id, key] of [["#large-text", "talkwave-large-text"], ["#high-contrast", "talkwave-contrast"], ["#vibrate-on", "talkwave-vibrate"], ["#instant-talk", "talkwave-instant-talk"], ["#direct-buttons", "talkwave-direct-buttons"]]) {
+for (const [id, key] of [["#large-text", "talkwave-large-text"], ["#high-contrast", "talkwave-contrast"], ["#vibrate-on", "talkwave-vibrate"], ["#bt-beeps", "talkwave-bt-beeps"], ["#instant-talk", "talkwave-instant-talk"], ["#direct-buttons", "talkwave-direct-buttons"]]) {
   $(id).addEventListener("change", (event) => {
     localStorage.setItem(key, event.target.checked ? "on" : "off");
     applyDisplayPrefs();
@@ -2932,6 +2938,8 @@ function showVoiceOut() {
   document.querySelectorAll("#voice-out-row [data-out]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.out === (voiceOut() === "speaker" ? "speaker" : "headset"))));
 }
 if (audioRoute) {
+  $("#bt-beeps-row").hidden = false;
+  $("#bt-beeps-note").hidden = false;
   $("#voice-out-row").hidden = false;
   $("#voice-out-note").hidden = false;
   document.querySelectorAll("#voice-out-row [data-out]").forEach((b) => b.addEventListener("click", () => {

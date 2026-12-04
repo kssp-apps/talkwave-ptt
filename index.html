@@ -14,7 +14,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Talkwave-PTT" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="stylesheet" href="styles.css?v=12dc8fca96" />
+    <link rel="stylesheet" href="styles.css?v=ed3dee9e31" />
   </head>
   <body>
     <main class="radio" id="radio">
@@ -108,7 +108,7 @@
             <button type="button" id="resend-confirm" class="link-button">Send the email again</button>
           </div>
           <p class="login-note" id="login-status" role="status"></p>
-          <p class="site-links"><a href="https://kssp-apps.github.io/talkwave-ptt/about/" target="_blank" rel="noopener">About</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a> · <button type="button" class="link-button inline" id="login-diagnostics">Copy diagnostics</button></p>
+          <p class="site-links"><a href="privacy/">Privacy</a> · <a href="terms/">Terms</a> · <button type="button" class="link-button inline" id="login-diagnostics">Copy diagnostics</button></p>
         </form>
       </dialog>
 
@@ -154,7 +154,7 @@
           <p><kbd>←</kbd> <kbd>→</kbd> change channel</p>
           <p><kbd>1</kbd>–<kbd>9</kbd> hold to talk on that channel</p>
           <p><kbd>N</kbd> channels · <kbd>I</kbd> invite · <kbd>B</kbd> sound effects</p>
-          <p class="site-links"><a href="https://kssp-apps.github.io/talkwave-ptt/about/" target="_blank" rel="noopener">About</a> · <a href="download/">Get the apps</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a></p>
+          <p class="site-links"><a href="download/">Get the apps</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a></p>
         </section>
         </div>
       </aside>
@@ -258,7 +258,7 @@
           <button type="button" class="panel-button" id="map-button">Member map</button>
           <h3 class="activity-head">Activity</h3>
           <ul class="activity-list" id="activity-list"></ul>
-          <p class="site-links"><a href="https://kssp-apps.github.io/talkwave-ptt/about/" target="_blank" rel="noopener">About</a> · <a href="download/">Get the apps</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a></p>
+          <p class="site-links"><a href="download/">Get the apps</a> · <a href="privacy/">Privacy</a> · <a href="terms/">Terms</a></p>
         </form>
       </dialog>
 
@@ -377,7 +377,9 @@
           <label class="switch-row"><span>Radio sound effects</span><input type="checkbox" id="sounds-on" role="switch" /></label>
           <small>Play a tone when the radio starts, stops, or changes channel.</small>
           <label class="opacity-row"><span>Beep volume</span><input type="range" id="beep-volume" min="0" max="100" step="5" value="35" /><output id="beep-volume-value" for="beep-volume">35%</output></label>
-          <small>How loud the radio beeps and tones are, next to the voice. The volume bar on the radio changes both. On a headset there are no beeps: only voice plays in your ear.</small>
+          <small>How loud the radio beeps and tones are, next to the voice. The volume bar on the radio changes both. On a wired headset there are no beeps: only voice plays in your ear.</small>
+          <label class="switch-row" id="bt-beeps-row" hidden><span>Beeps on Bluetooth</span><input type="checkbox" id="bt-beeps" role="switch" /></label>
+          <small id="bt-beeps-note" hidden>Off: only voice plays in your Bluetooth earphones. Turn on to hear the radio beeps there too.</small>
           <div class="mm-row" id="voice-out-row" hidden><span class="mm-label">When a headset is connected</span><span class="mm-seg" role="radiogroup" aria-label="When a headset is connected"><button type="button" role="radio" data-out="headset">Headset</button><button type="button" role="radio" data-out="speaker">Loudspeaker</button></span></div>
           <small id="voice-out-note" hidden>Headset: voice plays only in your earphones, Bluetooth first, then wired. Loudspeaker: voice plays out loud with earphones in (while the app is on screen). The SPKR key switches this too.</small>
           <details class="tone-options"><summary>Customize radio tones</summary><div id="sound-groups"></div></details>
@@ -482,10 +484,10 @@
     </dialog>
 
     <div id="toast" class="toast" role="status"></div>
-    <script src="config.js?v=12dc8fca96"></script>
+    <script src="config.js?v=ed3dee9e31"></script>
     <script src="vendor/qrcode.js"></script>
-    <script src="backend.js?v=12dc8fca96"></script>
-    <script src="app.js?v=12dc8fca96"></script>
+    <script src="backend.js?v=ed3dee9e31"></script>
+    <script src="app.js?v=ed3dee9e31"></script>
     <script src="analytics.js"></script>
   </body>
 </html>

@@ -320,3 +320,8 @@ Times are on one machine; real phones add audio hardware and network time.
 
 - **Cause:** after the host let a removed person back in, that person's app didn't rejoin. It still showed REMOVED and only asked the server again once a minute or when they tapped the channel, so pressing talk sent nothing. The server and voice links were fine: after a rejoin, everyone heard them.
 - **Fix:** while removed or locked out, the app quietly asks again every 15 s, and pressing talk asks at once; once let in it says You're back in the channel. Tested on local Supabase with three users (web and Android).
+
+## Beeps sometimes heard in Bluetooth earbuds while receiving (3 Dec 2026)
+
+- **Cause (likely):** when Android lists earbuds only as media devices (some earbuds, or briefly while they connect), the app gets route `speaker-media`. Beeps were left out only off screen, so on screen they played and could reach the earbuds.
+- **Fix:** no beeps at all while media earbuds are present, unless Settings, Audio, Beeps on Bluetooth is on. Not tested with real earbuds.
