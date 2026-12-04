@@ -412,5 +412,5 @@ Not covered: iPad/iPhone (tested by you), Bluetooth, real phones' mics, Android 
 
 - **Seen:** 888,044 of 2,000,000 free monthly messages used 7 days into the cycle, with a peak of only 12 online.
 - **Cause:** a voice link that never connects was retried every 8 s forever; each retry sent an offer and one message per network address, and every member received each one (about 13,000 messages an hour per stuck link in a 3-person channel).
-- **Fix:** retries back off to at most every 2 min, and network addresses go in one message to members on the new version. Local test with one member that can never connect: 601 setup messages in 8 min before, 96 after. Old and new versions still connect both ways. Not released yet.
+- **Fix:** retries back off to at most every 2 min, and network addresses go in one message to members on the new version. Local test with one member that can never connect: 601 setup messages in 8 min before, 96 after. Old and new versions still connect both ways. Web live on 4 Dec (a647e7a); Android in 2.2.2 (code 39), built, not uploaded.
 
