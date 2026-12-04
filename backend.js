@@ -358,6 +358,7 @@ const makeTalkwaveBackend = (options = {}) => {
   // While someone holds the channel only they are audible (stops anyone streaming over the lock).
   // When the channel is clear everyone is audible, so the first syllable is never cut off waiting for a signal.
   let voiceContext = null;
+  const appleWeb = !window.Capacitor?.isNativePlatform?.() && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
   function getVoiceContext() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
@@ -371,6 +372,16 @@ const makeTalkwaveBackend = (options = {}) => {
     peer.voiceSource = null;
     peer.voiceGain = null;
     if (!ctx) { peer.audio.muted = false; return; } // no Web Audio: fall back to the element
+    // iPad/iPhone web: Safari's Web Audio can play remote voice as silence once the mic is in voice mode,
+    // so voice plays through the element there. The meter listens only (not connected to the speaker).
+    if (appleWeb) {
+      peer.audio.muted = false;
+      peer.voiceSource = ctx.createMediaStreamSource(stream);
+      peer.voiceMeter = ctx.createAnalyser();
+      peer.voiceMeter.fftSize = 256;
+      peer.voiceSource.connect(peer.voiceMeter);
+      return;
+    }
     peer.voiceSource = ctx.createMediaStreamSource(stream);
     peer.voiceGain = ctx.createGain();
     peer.voiceSource.connect(peer.voiceGain).connect(ctx.destination);
@@ -551,7 +562,7 @@ const makeTalkwaveBackend = (options = {}) => {
       // so a link created while the phone was locked or not recently tapped is never left silent.
       // The element stays attached but muted: Chrome only feeds remote WebRTC audio to Web Audio when it is.
       peer.audio.muted = true;
-      routeVoice(peer, stream);
+      routeVoice(peer, stream); // on iPad/iPhone web this unmutes the element instead
       applyAudible();
       if (voiceContext && voiceContext.state !== "running") {
         voiceContext.resume().catch(() => {});

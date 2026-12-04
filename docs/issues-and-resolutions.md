@@ -356,4 +356,10 @@ Times are on one machine; real phones add audio hardware and network time.
 ## iPad web: phones see the iPad talking but hear nothing (4 Dec 2026)
 
 - **Cause:** the iPad's mic recorded silence. Its diagnostics showed it sending the mic (1,010 packets per link); your phone received them at level 1 of 100, and the iPad's own level bar didn't move. Same in Chrome on iPad (Apple's engine underneath).
-- **Fix (web, iPad and iPhone only):** Apple's voice mic mode (echo cancellation on) and no latency setting; if the mic is silent for 0.8 s on air it is reopened once, then MIC SILENT · TAP TO FIX. Not yet tried on a real iPad.
+- **Fix (web, iPad and iPhone only):** Apple's voice mic mode (echo cancellation on) and no latency setting; if the mic is silent for 0.8 s on air it is reopened once, then MIC SILENT · TAP TO FIX. Confirmed working on your iPad on 4 Dec.
+
+## iPad web: the iPad receives a phone's voice but plays nothing (4 Dec 2026)
+
+- **Evidence:** the Fold sent its mic to the iPad (2,181 packets) and the iPad received them (2,501 in, decoding buffer 140 ms), but the iPad's speaker level for the Fold stayed 0.
+- **Likely cause (not confirmed):** Safari's Web Audio engine can play incoming WebRTC voice as silence once the mic is in Apple's voice mode, which the 4 Dec mic fix turned on.
+- **Fix (web, iPad and iPhone only):** incoming voice plays through the page's audio element instead of Web Audio; Web Audio only measures the level for diagnostics. Android and desktop unchanged. Waiting for your test on the iPad.

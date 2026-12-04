@@ -3178,3 +3178,9 @@ document.getElementById("copy-diagnostics")?.addEventListener("click", async () 
   try { await navigator.clipboard.writeText(text); notify("Diagnostics copied. Paste them to support."); }
   catch { window.prompt("Copy these diagnostics:", text); }
 });
+// Settings and the guide: opening one section closes the others in the same list.
+document.addEventListener("toggle", (event) => {
+  const opened = event.target;
+  if (!opened.matches?.("details.settings-section") || !opened.open) return;
+  opened.parentElement?.querySelectorAll(":scope > details.settings-section[open]").forEach((d) => { if (d !== opened) d.open = false; });
+}, true);
