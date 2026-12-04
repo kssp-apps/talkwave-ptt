@@ -867,7 +867,12 @@ const makeTalkwaveBackend = (options = {}) => {
     roomOwnerId = result.data?.host || roomOwnerId;
     roomLocked = Boolean(result.data?.locked);
     // The removed list can shrink too (let back in): voice links follow it from the next sync.
-    if (Array.isArray(result.data?.banned)) banned = new Set(result.data.banned.filter((id) => typeof id === "string"));
+    if (Array.isArray(result.data?.banned)) {
+      const before = banned;
+      banned = new Set(result.data.banned.filter((id) => typeof id === "string"));
+      // Someone let back in who is already here gets a voice link now (links are otherwise only built on joins and leaves).
+      if ([...before].some((id) => !banned.has(id))) syncPeers();
+    }
     applyAudible();
     if (transmitting && silenced(clientId) && roomOwnerId !== clientId) callbacks.onSilenced?.();
     emitPresence(channel);
@@ -937,6 +942,7 @@ const makeTalkwaveBackend = (options = {}) => {
     const result = await client.rpc("let_back_in", { p_topic: channel.subTopic || channel.topic.replace(/^realtime:/, ""), p_user: targetId });
     if (result.error) throw new Error(rpcError(result.error) === "not_host" ? "Only the host or a co-host can let someone back in." : result.error.message);
     banned.delete(targetId);
+    syncPeers();
     await loadRoster(channel);
     await channel.send({ type: "broadcast", event: "room-control", payload: { senderId: clientId, locked: roomLocked } });
   }
@@ -1003,14 +1009,16 @@ const makeTalkwaveBackend = (options = {}) => {
     for (const [id, peer] of peers) {
       const report = await peer.pc.getStats();
       const local = [], remote = [], pairs = [];
-      let inBytes = 0, inPackets = 0;
+      let inBytes = 0, inPackets = 0, outPackets = 0;
       report.forEach((s) => {
         if (s.type === "local-candidate") local.push(`${s.candidateType}/${s.protocol}`);
         if (s.type === "remote-candidate") remote.push(`${s.candidateType}/${s.protocol}`);
         if (s.type === "candidate-pair") pairs.push(s.state);
         if (s.type === "inbound-rtp" && s.kind === "audio") { inBytes = s.bytesReceived; inPackets = s.packetsReceived; }
+        if (s.type === "outbound-rtp" && s.kind === "audio") outPackets = s.packetsSent;
       });
-      out.push({ id, state: peer.pc.connectionState, ice: peer.pc.iceConnectionState, local, remote, pairs, inBytes, inPackets });
+      const sender = audioSender(peer.pc), track = sender?.track;
+      out.push({ id, state: peer.pc.connectionState, ice: peer.pc.iceConnectionState, local, remote, pairs, inBytes, inPackets, outPackets, sending: track ? (track === micTrack ? "mic" : "silence") : "nothing" });
     }
     return out;
   }

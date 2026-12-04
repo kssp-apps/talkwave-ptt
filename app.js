@@ -432,6 +432,7 @@ function connect({ recheck = false } = {}) {
     },
     onDirect: () => { /* direct PTT needs no call setup; older apps still send this */ },
     onTalking: ({ senderId, name, on, at, direct }) => {
+      if (on) { const link = backend?.links?.().find((l) => l.id === senderId)?.state || "no link"; dlog(`rx: ${String(senderId).slice(0, 6)} talking (${link})`); }
       return on ? addTalker(senderId, name, at, 4000, direct) : releaseTalker(senderId);
     },
     onSilenced: () => { stopTalking(); notify(state.selfMuted ? "The host muted you." : "You're listen-only on this channel."); },
@@ -775,10 +776,10 @@ function renderMap() {
   const scale = 120 / far, rad = Math.PI / 180;
   const xy = (p) => [150 + (p.lon - centre.lon) * 111320 * Math.cos(centre.lat * rad) * scale, 150 - (p.lat - centre.lat) * 110540 * scale];
   let html = '<circle cx="150" cy="150" r="120" class="ring"/><circle cx="150" cy="150" r="60" class="ring"/><text x="150" y="22" text-anchor="middle" class="map-n">N</text>';
-  html += `<text x="272" y="150" class="map-scale" text-anchor="end">${formatDistance(far)}</text>`;
+  html += `<text x="150" y="286" class="map-scale" text-anchor="middle">${formatDistance(far)}</text>`;
   for (const p of all) {
     const [x, y] = xy(p);
-    html += `<g class="pin${p.self ? " self" : ""}${p.talking ? " tx" : ""}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.self ? 7 : 6}"/><text x="${x.toFixed(1)}" y="${(y - 10).toFixed(1)}" text-anchor="middle">${escapeHTML(p.name).slice(0, 14)}</text></g>`;
+    html += `<g class="pin${p.self ? " self" : ""}${p.talking ? " tx" : ""}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.self ? 7 : 6}"/><text x="${x.toFixed(1)}" y="${(y - 10).toFixed(1)}" text-anchor="${x > 210 ? "end" : x < 90 ? "start" : "middle"}">${escapeHTML(p.name).slice(0, 14)}</text></g>`;
   }
   svg.innerHTML = html;
   list.innerHTML = points.length ? points.sort((a, b) => distanceM(centre, a) - distanceM(centre, b)).map((p) => {
@@ -2281,6 +2282,8 @@ function receiveSos(sos, channel) {
   sosAlarm();
   try { navigator.vibrate?.([600, 200, 600, 200, 600]); } catch { /* not supported */ }
   audioRoute?.sosAlert?.({ title: `SOS from ${who}`, text: `${channel?.name || "Channel"}${where ? " · location shared" : ""}` }).catch?.(() => {});
+  // The alert sound can pause voice playback for a moment on Android: start it again right after.
+  for (const ms of [800, 3000, 6000]) setTimeout(() => { backend?.resumeAudio?.(); monitors.forEach((m) => m.conn?.resumeAudio?.()); }, ms);
 }
 $("#sos-dismiss")?.addEventListener("click", () => $("#sos-dialog").close());
 $("#sos-location")?.addEventListener("change", (event) => {
@@ -3139,7 +3142,11 @@ document.getElementById("copy-diagnostics")?.addEventListener("click", async () 
   try { voice = `voice ${JSON.stringify(backend?.voiceLevels?.() || {})} links ${JSON.stringify(backend?.links?.().map((l) => l.state) || [])}`; } catch { /* optional */ }
   let delay = "";
   try { delay = state.offlineMode ? `nearby ${JSON.stringify(await offlineRadio?.stats?.())}` : `voice delay ${JSON.stringify(await backend?.voiceDelay?.())}`; } catch { /* optional */ }
-  const text = [...head, voice, delay, ...diag].join("\n");
+  let room = "";
+  try { room = `channel ${state.current?.code || "none"}, connected ${Boolean(backend?.isConnected?.())}, ${state.members.length} in channel: ${state.members.filter((m) => !m.self).map((m) => `${m.id.slice(0, 6)} ${backend?.links?.().find((l) => l.id === m.id)?.state || "no link"}`).join(", ") || "nobody else"}`; } catch { /* optional */ }
+  let links = "";
+  try { links = `links ${JSON.stringify((await backend?.linkStats?.() || []).map((l) => ({ id: l.id.slice(0, 6), state: l.state, in: l.inPackets, out: l.outPackets, sending: l.sending })))}`; } catch { /* optional */ }
+  const text = [...head, room, links, voice, delay, ...diag].join("\n");
   try { await navigator.clipboard.writeText(text); notify("Diagnostics copied. Paste them to support."); }
   catch { window.prompt("Copy these diagnostics:", text); }
 });

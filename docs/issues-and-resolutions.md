@@ -332,3 +332,23 @@ Times are on one machine; real phones add audio hardware and network time.
 - **Fix:** both keep one size; the side key stays at the larger 18 px. Colour still changes to red ON AIR.
 - **Second cause (from your screenshots):** the ▸/◂ arrow in TX ▸ NAME and RX ◂ NAME comes from a taller fallback font, so the status line grew about 5 px on air and moved everything below it. Now the status line has one fixed height (the on-air size). Checked in the browser: READY, TX and RX all 37 px.
 - **Update:** at your request the talk-button part was undone (press-down and side key widening are back as before); only the fixed-height status line stays.
+
+## Member map list squeezed and labels overlapping (3 Dec 2026)
+
+- **Cause:** the map list reused the members list styles, whose rows are a 5-column grid; with only a name in the row, the name went into the 32 px avatar column. The outer-ring distance was drawn at the right edge, over names there.
+- **Fix:** plain full-width rows; edge names line up inward; distance moved under the circle.
+
+## Re-added member not heard after sending SOS (3 Dec 2026, open)
+
+- Reported on phones: after a member was removed and let back in, then sent an SOS, the host and others could not hear them.
+- Not reproduced yet: the local test browsers could not reach the local server on 3 Dec. Nothing in the SOS code touches voice links; the Play build (2.1.7) does not have the let-back-in rejoin fix (in 2.1.8 and on the web).
+- You said both phones were Android for the SOS case, and the let-back-in case was web to Android.
+- **Cause found (4 Dec, in the code):** when someone is let back in, each app clears them from its removed list when it re-reads the member list, but it never builds a voice link to them then. Links were only built when someone joins or leaves, and the 15 s repair only fixes links that already exist. If the returning person's join arrived before an app re-read the list, that app had no link to them, so nobody using it heard them. The SOS itself doesn't touch voice links.
+- **Fix (pushed 4 Dec, in 2.1.9; not tested on phones):** when the removed list shrinks, the app builds the missing voice links at once; the host or co-host who taps LET BACK IN does it right away too. Only backend.js; the voice path and delay are unchanged. Android needs the next build.
+- **SOS checked (4 Dec):** sending or receiving an SOS does not open, close or hold the mic, and does not touch voice links. On the receiving Android phone the loud alert notification can pause voice playback for a moment; the 2 s link check already restarts it, and now the app also restarts playback 0.8, 3 and 6 s after an SOS arrives. No added delay.
+
+## Beeps but no voice from one person (4 Dec 2026)
+
+- Your diagnostics (Android, Galaxy Fold) showed `links []`: no voice link at all in the main channel at that moment, while the 2 listen channels were connected. Beeps and TX/RX come through the server, so they still arrive; the voice needs a link. This matches the let-back-in bug (the other person had left and joined again; no link was rebuilt).
+- **Fix:** the let-back-in link fix above. Diagnostics now also list the channel, each member with their link state (or "no link"), and an `rx:` line each time someone starts talking, with that person's link state. Pushed on 4 Dec; in 2.1.9.
+- **Second capture (4 Dec), both phones:** the link between you (Galaxy Fold) and the transmitter (S22 Ultra, d2dcac) was connected. The transmitter received your voice (buffer 37 ms, jitter 12 ms), but your phone had received no voice packets from them (buffer and jitter empty). Their mic was never silenced by the system (no 'mic track muted' line); their first press after start failed with NO MIC ACCESS, then the mic opened. So the link is up but their voice isn't reaching it; the cause is not yet known. Diagnostics now add per link: packets received, packets sent and what is being sent (mic, silence or nothing). No mic behaviour changed. Pushed on 4 Dec; in 2.1.9.

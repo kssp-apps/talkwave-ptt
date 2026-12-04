@@ -874,3 +874,5 @@ body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .removed-row[hidden] { display: none; }
 /* status line keeps one height: the ▸/◂ arrows come from a taller fallback font and used to grow it on air */
 .lcd-status{line-height:1.4;height:1.4em;min-height:0}
+/* member map list: plain rows (the member grid squeezed names into the avatar column) */
+#map-list li{display:block}
