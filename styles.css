@@ -384,6 +384,7 @@ dialog input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #3d4
 .google-web-button{display:flex;justify-content:center;min-height:44px}
 .google-web-button[hidden],.google-button[hidden]{display:none}
 .email-button{border:1px solid #4a4f55;border-radius:24px;padding:12px 18px;background:#2c3034;color:var(--key-ink);font:600 16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.segmented[hidden]{display:none}
 .segmented{display:grid;grid-template-columns:1fr 1fr;border:1px solid #4a4f55;border-radius:22px;overflow:hidden}
 .segmented button{border:0;background:transparent;color:#c9cdd1;padding:9px;font-weight:700}
 .segmented button[aria-selected="true"]{background:var(--ptt);color:#2a1405}
@@ -426,6 +427,7 @@ button.settings-link:last-child{border-bottom:0}
 .channel-manager .saved-channel-listen.is-talk{color:#2a1405;background:var(--ptt);border-color:var(--ptt);opacity:1}
 .channel-manager .saved-channel-delete{width:100%;padding:0}
 .channel-manager .manage-hint{margin:2px 0 0}
+.segmented[hidden]{display:none}
 .segmented{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:#16181a;border:1px solid #33373b}
 .segmented button{height:38px;border:0;border-radius:10px;background:transparent;color:#9aa0a6;font-weight:800;font-size:13px}
 .segmented button[aria-selected="true"]{background:#2e3236;color:var(--key-ink);box-shadow:0 1px 0 #ffffff14 inset}

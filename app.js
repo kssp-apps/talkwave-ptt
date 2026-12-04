@@ -2841,7 +2841,10 @@ function loginPanel(name) {
   $("#email-panel").hidden = name !== "email";
   $("#confirm-panel").hidden = name !== "confirm";
 }
+// Talkwave is invite only: the server refuses new accounts, so say so plainly instead of the raw error.
+const INVITE_ONLY = "Talkwave is invite only. Ask the admin for an account.";
 function setLoginMessage(message = "", ok = false) {
+  if (/signups? (are )?not allowed|signups? (is |are )?disabled/i.test(String(message))) { message = INVITE_ONLY; ok = false; }
   loginStatus.textContent = message;
   loginStatus.classList.toggle("ok", ok);
 }
