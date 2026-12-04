@@ -156,8 +156,10 @@ function renderChannels() {
 }
 
 // Removed or locked out: try once more (the host may have let you back in, or unlocked).
-function retryBlocked() {
+function retryBlocked({ quiet = false } = {}) {
   if (!blockedHere() || !state.power) return;
+  // Quiet: ask the server again without changing the screen; it stays REMOVED or LOCKED unless you're let in.
+  if (quiet) { connect({ recheck: true }); return; }
   state.connectionBlockedCode = null;
   state.blockedReason = "";
   connect();
@@ -363,10 +365,10 @@ function setStatus(kind, text) {
   renderSoon?.();
 }
 
-function connect() {
+function connect({ recheck = false } = {}) {
   if (!state.power || !state.current) return;
   if (state.offlineMode) return;
-  if (state.connectionBlockedCode === state.current?.code) return;
+  if (state.connectionBlockedCode === state.current?.code && !recheck) return;
   state.connectAt = Date.now();
   state.presenceReady = false; // no "joined" lines for the people already there
   if (state.directTo) endDirect("ended");
@@ -376,10 +378,13 @@ function connect() {
     render();
     return;
   }
-  setStatus("", "Connecting…");
+  if (!recheck) setStatus("", "Connecting…");
   backend.connect(state.current.code, state.current.name, {
     onStatus: (status) => {
-      if (status === "connected") { setStatus("live", "Live"); lastSent = null; if (state.myLocation) locationFix({ coords: { latitude: state.myLocation.lat, longitude: state.myLocation.lon, accuracy: state.myLocation.acc } }); }
+      if (status === "connected") {
+        // Let back in (or the channel was unlocked): you're in again without tapping anything.
+        if (blockedHere()) { state.connectionBlockedCode = null; state.blockedReason = ""; notify("You're back in the channel."); }
+        setStatus("live", "Live"); lastSent = null; if (state.myLocation) locationFix({ coords: { latitude: state.myLocation.lat, longitude: state.myLocation.lon, accuracy: state.myLocation.acc } }); }
       else if (status === "locked") setStatus("warn", "Locked");
       else if (status === "error") setStatus("warn", "Reconnecting");
     },
@@ -405,6 +410,7 @@ function connect() {
       render();
     },
     onAccessDenied: (message) => {
+      const again = blockedHere() && state.blockedReason === "locked"; // a quiet recheck: say it only once
       state.connectionBlockedCode = state.current?.code || null;
       state.blockedReason = "locked";
       state.roomLocked = true;
@@ -412,16 +418,17 @@ function connect() {
       state.members = [];
       setStatus("warn", "Locked");
       render();
-      notify(message || "You can't join this channel.");
+      if (!again) notify(message || "You can't join this channel.");
     },
     onRemovedFromChannel: () => {
+      const again = blockedHere() && state.blockedReason === "removed";
       state.connectionBlockedCode = state.current?.code || null;
       state.blockedReason = "removed";
       state.roomAdmin = false;
       state.members = [];
       setStatus("warn", "Out");
       render();
-      notify("The channel host removed you from this channel.");
+      if (!again) notify("The channel host removed you from this channel.");
     },
     onDirect: () => { /* direct PTT needs no call setup; older apps still send this */ },
     onTalking: ({ senderId, name, on, at, direct }) => {
@@ -1262,6 +1269,7 @@ async function beginTalking() {
     return;
   }
   if (state.connectionBlockedCode === state.current?.code) {
+    retryBlocked({ quiet: true }); // maybe let back in meanwhile: the next press then talks
     if (state.blockedReason === "removed") showBlock("REMOVED", "ASK THE HOST TO LET YOU BACK IN");
     else showBlock("CHANNEL LOCKED", "ASK THE HOST TO UNLOCK");
     return;
@@ -3092,12 +3100,11 @@ window.addEventListener("widgetpoweron", widgetPowerOn);
 window.addEventListener("poweroff", () => { if (!state.setupComplete) return; if (state.power) setPower(false, { fromNotification: true }); notify("Radio turned off."); });
 // Stay connected: reconnect after the network comes back or when the app returns to the screen.
 function ensureConnected() {
-  // Give a connection attempt 20 s before retrying.
-  if (state.setupComplete && state.power && backend?.configured() && !backend.isConnected() && Date.now() - (state.connectAt || 0) > 20000) {
-    // Removed or locked out: ask again once a minute, so being let back in (or an unlock) gets you in by itself.
-    if (blockedHere()) { if (Date.now() - (state.connectAt || 0) > 60000) retryBlocked(); return; }
-    connect();
-  }
+  if (!state.setupComplete || !state.power || !backend?.configured() || backend.isConnected()) return;
+  const since = Date.now() - (state.connectAt || 0);
+  // Removed or locked out: ask again quietly every 15 s, so being let back in (or an unlock) gets you in by itself.
+  if (blockedHere()) { if (since > 10000) retryBlocked({ quiet: true }); return; }
+  if (since > 20000) connect(); // give a connection attempt 20 s before retrying
 }
 window.addEventListener("online", ensureConnected);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) ensureConnected(); });

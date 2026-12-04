@@ -315,3 +315,8 @@ Times are on one machine; real phones add audio hardware and network time.
 
 - **Cause:** the hero's background glow (`.hero::before`, inset -20%) reached past both sides of the screen, so at 768 px the page was 921 px wide.
 - **Fix:** `.hero { overflow-x: clip }`, and `.explorer > * { min-width: 0 }` so the feature tabs scroll inside their row. Checked at 375, 768, 1024 and 1440 px.
+
+## Re-added member couldn't be heard (3 Dec 2026)
+
+- **Cause:** after the host let a removed person back in, that person's app didn't rejoin. It still showed REMOVED and only asked the server again once a minute or when they tapped the channel, so pressing talk sent nothing. The server and voice links were fine: after a rejoin, everyone heard them.
+- **Fix:** while removed or locked out, the app quietly asks again every 15 s, and pressing talk asks at once; once let in it says You're back in the channel. Tested on local Supabase with three users (web and Android).
