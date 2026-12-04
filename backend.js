@@ -70,6 +70,16 @@ const makeTalkwaveBackend = (options = {}) => {
   }
   const LINK_TIMEOUT_MS = 8000;
   const SIGNAL_HOLD_MS = 10000;
+  // A link that keeps failing is retried less often (8 s, 16 s, 32 s … up to 2 min), so one stuck member can't
+  // flood the channel with setup messages. Back to fast retries once it connects or the member rejoins.
+  const MAX_REPAIR_WAIT_MS = 120000;
+  const repairs = new Map(); // peerId -> { tries, onlineAt }
+  function repairWait(id) {
+    const onlineAt = activeChannel?.presenceState()[id]?.[0]?.online_at || "";
+    let r = repairs.get(id);
+    if (!r || r.onlineAt !== onlineAt) { r = { tries: 0, onlineAt }; repairs.set(id, r); }
+    return Math.min(LINK_TIMEOUT_MS * 2 ** r.tries, MAX_REPAIR_WAIT_MS);
+  }
 
   let client;
   let activeChannel;
@@ -115,7 +125,7 @@ const makeTalkwaveBackend = (options = {}) => {
     return String(own || window.TALKWAVE_DISPLAY_NAME || "Guest").slice(0, 32);
   }
   function presencePayload() {
-    return { name: myName(), online_at: ownOnlineAt, mode: presenceMode };
+    return { name: myName(), online_at: ownOnlineAt, mode: presenceMode, ices: 1 }; // ices: understands bundled network addresses
   }
 
   async function denyJoin(channel, message) {
@@ -554,6 +564,7 @@ const makeTalkwaveBackend = (options = {}) => {
     const peer = peers.get(peerId);
     if (!peer) return;
     peer.pc.onconnectionstatechange = null;
+    clearTimeout(peer.iceTimer);
     peer.pc.close();
     peer.drop();
     try { peer.voiceSource?.disconnect(); peer.voiceGain?.disconnect(); peer.voiceSink?.disconnect(); } catch { /* already gone */ }
@@ -577,7 +588,16 @@ const makeTalkwaveBackend = (options = {}) => {
       attachMic(pc);
     }
     pc.onicecandidate = ({ candidate }) => {
-      if (candidate) sendSignal(peerId, { type: "ice", candidate: candidate.toJSON(), id: peer.linkId }).catch(() => {});
+      if (!candidate) return;
+      // Members on newer versions get the addresses found within 100 ms in one message; older ones one each.
+      if (!activeChannel?.presenceState()[peerId]?.[0]?.ices) { sendSignal(peerId, { type: "ice", candidate: candidate.toJSON(), id: peer.linkId }).catch(() => {}); return; }
+      peer.iceOut = peer.iceOut || [];
+      peer.iceOut.push(candidate.toJSON());
+      if (!peer.iceTimer) peer.iceTimer = setTimeout(() => {
+        peer.iceTimer = null;
+        const list = peer.iceOut.splice(0);
+        if (list.length && peers.get(peerId) === peer) sendSignal(peerId, { type: "ices", candidates: list, id: peer.linkId }).catch(() => {});
+      }, 100);
     };
     pc.ontrack = (event) => {
       // Play incoming voice as soon as it arrives: no extra jitter buffering.
@@ -675,11 +695,14 @@ const makeTalkwaveBackend = (options = {}) => {
           await whileOpen(peer, peer.pc.setRemoteDescription(lowLatency(signal.description)));
           await whileOpen(peer, flushCandidates(peer));
         }
-      } else if (signal.type === "ice" && signal.candidate) {
+      } else if (signal.type === "ice" && signal.candidate || signal.type === "ices" && Array.isArray(signal.candidates)) {
         const peer = peers.get(from) || createPeer(from);
         if (signal.id && peer.linkId && signal.id !== peer.linkId) return; // candidate of a closed link
-        if (peer.pc.remoteDescription) await whileOpen(peer, peer.pc.addIceCandidate(signal.candidate).catch(() => {}));
-        else peer.candidates.push(signal.candidate);
+        const list = signal.type === "ices" ? signal.candidates.slice(0, 50) : [signal.candidate];
+        for (const candidate of list) {
+          if (peer.pc.remoteDescription) await whileOpen(peer, peer.pc.addIceCandidate(candidate).catch(() => {}));
+          else peer.candidates.push(candidate);
+        }
       }
     } catch (error) {
       // An out-of-date answer or offer that lost a race is harmless: the newer link is already set up.
@@ -730,8 +753,10 @@ const makeTalkwaveBackend = (options = {}) => {
     peers.forEach((peer, id) => {
       const state = peer.pc.connectionState;
       const healthy = state === "connected" || state === "connecting" && now - peer.created < LINK_TIMEOUT_MS;
-      if (healthy || now - Math.max(peer.created, peer.lastRepair) < LINK_TIMEOUT_MS) return;
+      if (state === "connected") { repairs.delete(id); return; }
+      if (healthy || now - Math.max(peer.created, peer.lastRepair) < repairWait(id)) return;
       peer.lastRepair = now;
+      repairs.get(id).tries++;
       if (shouldOffer(id)) restartPeer(id);
       else {
         // Start clean: a setup step that hangs here would block the new offer too. A link that is only
@@ -755,6 +780,7 @@ const makeTalkwaveBackend = (options = {}) => {
     privateTo = null;
     ownOnlineAt = null;
     clearInterval(watchdog);
+    repairs.clear();
     [...peers.keys()].forEach(dropPeer);
     heldSignals = [];
     const channel = activeChannel;

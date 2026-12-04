@@ -406,4 +406,11 @@ Not covered: iPad/iPhone (tested by you), Bluetooth, real phones' mics, Android 
 - **Cause:** the channel list lived only on each device (plus a backup file).
 - **Fix:** the list is saved to the account (new account_channels table, owner-only) and kept in step on every signed-in device; removals sync everywhere. Tested locally with two windows on one account.
 - **Found in testing:** a brand-new device pushed its empty default "My channel" into the account; the first sync on a device now drops it when the account already has channels.
-- **Live:** migration applied to the live project on 4 Dec. Still to do: update Play's Data safety form before the next Android release.
+- **Live:** migration applied to the live project on 4 Dec. Play Data safety form updated and 2.2.1 sent for review on 4 Dec.
+
+## Supabase Realtime messages running out (4 Dec 2026)
+
+- **Seen:** 888,044 of 2,000,000 free monthly messages used 7 days into the cycle, with a peak of only 12 online.
+- **Cause:** a voice link that never connects was retried every 8 s forever; each retry sent an offer and one message per network address, and every member received each one (about 13,000 messages an hour per stuck link in a 3-person channel).
+- **Fix:** retries back off to at most every 2 min, and network addresses go in one message to members on the new version. Local test with one member that can never connect: 601 setup messages in 8 min before, 96 after. Old and new versions still connect both ways. Not released yet.
+
